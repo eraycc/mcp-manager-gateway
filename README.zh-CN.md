@@ -249,7 +249,7 @@ Agent 使用 `gateway_mcp_proposals` 提交单条或批量配置。典型批量�
 
 ## Agent 如何渐进式使用工具
 
-按需发现模式的标准顺序是：
+按需发现模式默认提供三个核心工具，其他工具按 Token 权限启用。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -260,9 +260,9 @@ Agent 使用 `gateway_mcp_proposals` 提交单条或批量配置。典型批量�
 | `gateway_read_resource` | 可选：读取精确资源或提示词 URI；提示词支持字符串类型的 `arguments` |
 | `gateway_mcp_proposals` | 可选：管理员 Token 批量提交或查询 MCP 提议 |
 
-资源搜索与读取仍由创建/编辑 Token 时的“启用资源工具”勾选项同时控制，已启用的 Token 无需重建。升级后客户端重启或重连，刷新工具目录后使用新名称。网关工具使用简短参数说明，并分别在 `inputSchema.examples` 中提供一条最小调用示例；OAuth 提议说明包含完整的 `config.auth.auth_mode` 四态取值。
+资源搜索与读取仍由创建/编辑 Token 时的“启用资源工具”勾选项同时控制，已启用的 Token 无需重建。升级后重启或重连客户端可刷新工具定义。网关工具使用简短参数说明，并分别在 `inputSchema.examples` 中提供一条最小调用示例；OAuth 提议说明包含完整的 `config.auth.auth_mode` 四态取值。
 
-一个可靠的 Agent 不应猜测工具名或参数：先搜索 MCP，再搜索工具，最后使用返回的精确名称调用。搜索和目录分页不会唤醒 `lazy` 服务。
+已知工具名或任务关键词时，可直接用 `gateway_search_tools` 搜索。已知服务时用 `mcp` 缩小范围，需要先定位服务时用 `gateway_search_mcps`。调用时使用结果中的精确 `gateway_name` 和完整 `inputSchema`。需要输出契约时传 `include_output_schema: true`。网关在派发前拒绝参数时，可用字段错误和附带的 `inputSchema` 修正并重试。搜索和目录分页不会唤醒 `lazy` 服务。
 
 [渐进式发现](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/concepts/progressive-discovery.md)解释了搜索、分页、完整 Schema 与精确路由的契约。
 
@@ -410,4 +410,4 @@ MCP 配置可以启动本地进程、访问网络和读取数据，应当视为�
 
 Copyright 2026 eraycc. Licensed under the [Apache License 2.0](https://github.com/eraycc/mcp-manager-gateway/blob/master/LICENSE).
 
-大目录可用 `gateway_search_tools` 的 `names_only: true` 渐进获取名称摘要，不读取 Schema；调用前应去掉该参数，按精确名称查询完整定义。跟随 `next_cursor` 时保持原查询不变。原生工具/资源/提示词/模板列表与 `gateway_search_resources` 均分页；整个 MCP JSON-RPC 响应按 1 MiB 预算计入文本与结构化内容的重复占用。单个完整契约超限明确返回 `catalog_entry_too_large`，不截断 Schema。失败服务保留状态和原因，但不展示可执行工具；关键词搜索支持有界的单字符拼写容错，精确调用仍严格匹配名称。
+大目录可用 `gateway_search_tools` 的 `names_only: true` 渐进获取名称摘要，不读取 Schema；调用前应去掉该参数，按精确名称查询完整输入契约。跟随 `next_cursor` 时保持原查询不变。原生工具/资源/提示词/模板列表与 `gateway_search_resources` 均分页；整个 MCP JSON-RPC 响应按 1 MiB 预算计入文本与结构化内容的重复占用。单个完整契约超限明确返回 `catalog_entry_too_large`，不截断 Schema。失败服务保留状态和原因，但不展示可执行工具；关键词搜索支持有界的单字符拼写容错，精确调用仍严格匹配名称。

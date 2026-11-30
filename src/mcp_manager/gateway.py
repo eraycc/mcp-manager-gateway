@@ -25,13 +25,14 @@ from .paging import McpPageBuilder, decode_cursor
 from .proposals import list_proposals, resource_index, submit_proposals
 from .resource_notifications import ResourceNotifications, ResourceServer
 from .runtime import GatewayError
+from .schema_validation import ToolInputValidationError
 
 router = APIRouter(prefix="/gateway/v1")
 
 RESOURCE_TOOLS = [
     {
         "name": "gateway_search_resources",
-        "description": "Search authorized resource/prompt/template metadata; read content via gateway_read_resource. Paginated; does not start services.",
+        "description": "Find resources, prompts, or templates without starting services. Read via gateway_read_resource.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -40,15 +41,15 @@ RESOURCE_TOOLS = [
                 "keyword": {"type": "string", "maxLength": 2000, "default": "",
                             "description": "search term; empty or '*'=browse"},
                 "kind": {"enum": ["resource", "prompt", "template", "all"], "default": "all",
-                         "description": "resource/prompt/template/all (default all)"},
+                         "description": "Item kind; default all"},
                 "match": {"enum": ["exact", "fuzzy", "keyword_only"], "default": "fuzzy",
-                          "description": "exact/fuzzy/keyword_only (default fuzzy)"},
+                          "description": "Search mode; default fuzzy"},
                 "uri_prefix": {"type": "string", "maxLength": 2000, "default": "",
                                "description": "URI prefix filter"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20,
                           "description": "1-100 (default 20)"},
                 "cursor": {"type": "string", "maxLength": 2048,
-                           "description": "next_cursor from previous page; keep query/limit unchanged"},
+                           "description": "Use next_cursor with unchanged search arguments"},
             },
             "additionalProperties": False,
             "examples": [{"keyword": "config", "kind": "resource"}],
@@ -58,7 +59,7 @@ RESOURCE_TOOLS = [
     },
     {
         "name": "gateway_read_resource",
-        "description": "Read authorized resource or prompt content using a discovered URI.",
+        "description": "Read a resource or render a prompt by discovered URI.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -78,7 +79,7 @@ RESOURCE_TOOLS = [
 ]
 PROPOSAL_TOOL = {
     "name": "gateway_mcp_proposals",
-    "description": "Submit MCP configurations for administrator approval or list approval status. Approver alone sets mode/isolation/config_isolation; submission does not install services.",
+    "description": "Submit MCPs for approval or list proposals. Only approvers set mode, isolation, and config_isolation.",
     "inputSchema": {
         "type": "object",
         "oneOf": [
@@ -577,6 +578,8 @@ class Gateway:
             options = {"tool": query, "limit": arguments.get("limit", 50) if name == "gateway_search" else 1}
             if name == "gateway_search":
                 options["names_only"] = True
+            else:
+                options["include_output_schema"] = True
             if arguments.get("cursor"):
                 options["cursor"] = arguments["cursor"]
             result = await self.discovery.search("gateway_search_tools", options, request)
@@ -825,7 +828,11 @@ class Gateway:
             result = await catalog.call(
                 row, self.lease(request, user, token), original_name, arguments,
                 user=user, token=token, authorize=authorize, response_processor=process_response,
+                report_input_schema=discovery,
             )
+        except ToolInputValidationError as exc:
+            await authorize()
+            raise validation_error(exc.error, name=name, input_schema=exc.input_schema) from None
         except ValidationError as exc:
             if discovery:
                 raise validation_error(exc, name=name) from None

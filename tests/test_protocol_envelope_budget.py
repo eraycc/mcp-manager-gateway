@@ -59,6 +59,23 @@ async def test_single_schema_too_large_for_double_envelope_is_explicit_error(db_
     assert wire_bytes(result) <= 1048576
 
 
+async def test_invalid_argument_with_oversized_schema_keeps_field_error(db_app):
+    row, tools = await wide_catalog(db_app, count=1, text="x" * 600000)
+    context, _identity = await gateway_context(db_app)
+    from mcp_manager.catalog import alias
+
+    result = await invoke(db_app, context, "gateway_call", {
+        "name": alias(row.slug, tools[0]["name"]), "arguments": {"value": 42},
+    })
+
+    assert result.is_error
+    error = result.structured_content["error"]
+    assert error["code"] == "invalid_arguments" and error["path"] == "/value"
+    assert "inputSchema" not in error
+    assert "gateway_search_tools" in error["recovery"]
+    assert wire_bytes(result) <= 1048576
+
+
 async def test_native_tools_are_paged_and_schema_complete_without_legacy_directory(db_app, monkeypatch):
     _row, tools = await wide_catalog(db_app, count=8, text="x" * 180000)
     context, identity = await gateway_context(db_app)

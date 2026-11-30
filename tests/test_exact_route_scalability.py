@@ -88,7 +88,8 @@ async def test_exact_call_reuses_one_schema_validator(db_app, monkeypatch):
     assert constructed <= 1
 
 
-async def test_revocation_during_exact_definition_read_prevents_dispatch(db_app, monkeypatch):
+@pytest.mark.parametrize("arguments", [{}, {"field-0": 42}], ids=["valid", "invalid"])
+async def test_revocation_during_exact_definition_read_prevents_dispatch(db_app, monkeypatch, arguments):
     row, tools = await indexed_catalog(db_app, 1)
     context, identity = await gateway_context(db_app)
     calls = downstream(monkeypatch, db_app, tools)
@@ -101,7 +102,7 @@ async def test_revocation_during_exact_definition_read_prevents_dispatch(db_app,
         return result
     monkeypatch.setattr(db_app.app.state.catalog.artifacts, "read_json", delayed)
     task = asyncio.create_task(invoke(db_app, context, "gateway_call", {
-        "name": alias(row.slug, tools[0]["name"]), "arguments": {},
+        "name": alias(row.slug, tools[0]["name"]), "arguments": arguments,
     }))
     try:
         ready = asyncio.create_task(entered.wait())
@@ -116,7 +117,33 @@ async def test_revocation_during_exact_definition_read_prevents_dispatch(db_app,
         await asyncio.gather(ready, return_exceptions=True)
     result = await asyncio.wait_for(task, 5)
     assert result.is_error and result.structured_content["error"]["code"] == "permission_revoked"
+    assert "inputSchema" not in result.structured_content["error"]
     assert calls == []
+
+
+async def test_exact_call_returns_updated_schema_if_dispatch_rejects_arguments(db_app, monkeypatch):
+    row, tools = await indexed_catalog(db_app, 1)
+    context, _identity = await gateway_context(db_app)
+    catalog = db_app.app.state.catalog
+    tool = tools[0]
+    updated_schema = {**tool["inputSchema"], "required": ["field-0"]}
+
+    async def dispatch_after_refresh(spec, lease, name, arguments, *, authorize):
+        scope = await catalog.index_scope(row)
+        generation = await catalog.index.begin_refresh(scope)
+        await catalog.index.stage_page(generation.id, "tools", [{**tool, "inputSchema": updated_schema}])
+        await catalog.index.publish(generation.id, expected_scope=scope)
+        await authorize()
+        pytest.fail("The updated definition must reject the call before dispatch")
+
+    monkeypatch.setattr(db_app.app.state.runtime, "call", dispatch_after_refresh)
+    result = await invoke(db_app, context, "gateway_call", {
+        "name": alias(row.slug, tool["name"]), "arguments": {},
+    })
+
+    assert result.is_error
+    assert result.structured_content["error"]["code"] == "invalid_arguments"
+    assert result.structured_content["error"]["inputSchema"] == updated_schema
 
 
 async def test_cold_service_search_never_starts_a_lazy_downstream(db_app, monkeypatch):
@@ -215,8 +242,10 @@ async def test_mixed_compatibility_scores_only_metadata_and_reads_one_page_defin
             "name": "z-legacy", "slug": "z-legacy", "mode": "lazy", "transport": "stdio",
             "config": {"command": "never-launch"},
         })
+    output_schema = {"type": "object", "properties": {"value": {"type": "string"}}}
     catalog.save_cache(legacy, {
-        "tools": [{"name": "other", "inputSchema": {"type": "object"}}], "cache_status": "ready",
+        "tools": [{"name": "other", "inputSchema": {"type": "object"}, "outputSchema": output_schema}],
+        "cache_status": "ready",
     })
     context, _identity = await gateway_context(db_app)
     original, reads = catalog.artifacts.read_json, 0
@@ -230,6 +259,14 @@ async def test_mixed_compatibility_scores_only_metadata_and_reads_one_page_defin
     assert result.structured_content["total"] == 8
     assert result.structured_content["tools"][0]["gateway_name"] == alias(row.slug, tools[0]["name"])
     assert reads <= 1
+
+    query = {"mcp": legacy.id, "tools": ["other"]}
+    default = await invoke(db_app, context, "gateway_search_tools", query)
+    full = await invoke(db_app, context, "gateway_search_tools", {**query, "include_output_schema": True})
+    assert not default.is_error and not full.is_error
+    assert default.structured_content["tools"][0]["inputSchema"] == {"type": "object"}
+    assert "outputSchema" not in default.structured_content["tools"][0]
+    assert full.structured_content["tools"][0]["outputSchema"] == output_schema
 
 
 async def test_proposal_feature_cannot_be_bypassed_by_guessing_hidden_tool(db_app):

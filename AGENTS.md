@@ -17,13 +17,10 @@ MMG 是 MCP 网关，不是工具本身。
 
 ## 2. 标准工具调用流程
 
-严格遵循“搜索服务 → 搜索工具 → 精确调用”：
-
-1. 调用 `gateway_search_mcps` 找到服务。
-2. 调用 `gateway_search_tools` 获取完整 `inputSchema` 和精确 `gateway_name`。
-3. 按 Schema 构造参数。
-4. 调用 `gateway_call`，`name` 必须使用搜索结果中的精确名称。
-5. 对分页结果保持原查询不变并跟随 `next_cursor`。
+1. 已知工具名或任务关键词时，直接用 `gateway_search_tools`，已知服务时用 `mcp` 缩小范围。需要先定位服务时，使用 `gateway_search_mcps`。
+2. 从搜索结果获取完整 `inputSchema` 和精确 `gateway_name`。需要输出契约时传 `include_output_schema: true`。
+3. 按 Schema 构造参数，用精确 `gateway_name` 作为 `gateway_call.name`。
+4. 对分页结果保持原查询不变并跟随 `next_cursor`。
 
 规则：
 
@@ -31,7 +28,7 @@ MMG 是 MCP 网关，不是工具本身。
 - 不把自然语言描述当作 `gateway_name`；
 - 不因为列表中已有缓存就假设下游进程正在运行；
 - 发现失败时报告 `status`、失败范围和可操作原因；
-- 参数校验失败时依据字段路径修正，不用模糊匹配绕过；
+- 参数校验失败时按错误的字段路径和附带的 `inputSchema` 修正，再调用同一精确工具；
 - `outcome_unknown` 表示副作用可能已发生，禁止自动重试。
 
 资源工作流：

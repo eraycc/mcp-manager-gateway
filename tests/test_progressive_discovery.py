@@ -124,18 +124,21 @@ async def test_services_are_separate_from_tools_and_wildcard_is_complete(discove
     assert app.state.runtime.status() == []
 
 
-async def test_search_tools_declares_exact_multi_selector(discovery_env):
+async def test_search_tools_declares_projection_and_exact_multi_selector(discovery_env):
     app, *_ = discovery_env
     listing = await app.state.gateway.list_tools(discovery_env[3], None)
     schema = next(tool for tool in listing.tools if tool.name == "gateway_search_tools").input_schema
 
-    assert schema["properties"]["tools"] == {
+    assert schema["properties"]["include_output_schema"]["type"] == "boolean"
+    assert schema["properties"]["include_output_schema"]["default"] is False
+    assert schema["not"]["required"] == ["tool", "tools"]
+    selector = schema["properties"]["tools"]
+    assert {key: value for key, value in selector.items() if key != "description"} == {
         "type": "array",
         "items": {"type": "string", "minLength": 1, "maxLength": 128},
         "minItems": 1,
         "maxItems": 50,
         "uniqueItems": True,
-        "description": "Exact original names/gateway_names; cannot combine with tool",
     }
 
 
@@ -345,9 +348,14 @@ async def test_invalid_nested_arguments_report_path_without_execution(discovery_
     assert error["code"] == "invalid_arguments"
     assert error["path"] == "/options/limit"
     assert error["expected"] == "integer"
-    assert error["recovery"]
+    assert error["inputSchema"] == SCHEMA
     assert calls == []
     assert json.loads(result.content[0].text) == result.structured_content
+
+    retry = await invoke("gateway_call", {"name": error["tool"],
+                                         "arguments": error["inputSchema"]["examples"][0]})
+    assert not retry.is_error
+    assert calls == [("files", "read_file", SCHEMA["examples"][0])]
 
 
 async def test_field_search_typos_and_unknown_scope_do_not_expand(discovery_env):
@@ -368,6 +376,11 @@ async def test_pagination_has_no_duplicates_and_rejects_changed_catalog(discover
     assert "tool" in first["hint"]
     names = [first["tools"][0]["gateway_name"]]
     cursor = first["next_cursor"]
+    changed_projection = await invoke("gateway_search_tools", {
+        "limit": 1, "cursor": cursor, "include_output_schema": True,
+    })
+    assert changed_projection.is_error
+    assert changed_projection.structured_content["error"]["code"] == "catalog_changed"
     while cursor:
         page = payload(await invoke("gateway_search_tools", {"limit": 1, "cursor": cursor}))
         names.extend(t["gateway_name"] for t in page["tools"])

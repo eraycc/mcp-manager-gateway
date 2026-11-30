@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator, SchemaError, ValidationError
 from mcp import types
 from referencing.exceptions import Unresolvable
 
-from .paging import McpPageBuilder, decode_cursor
+from .paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
 from .runtime import GatewayError
 from .schema_validation import LOCAL_SCHEMA_REGISTRY
 from .tool_index import document, fingerprint, normalize, query_text, rank, schema_text
@@ -16,11 +16,11 @@ PAGING = {
     "limit": {"type": "integer", "minimum": 1, "maximum": 100,
               "description": "1-100 (default 20)"},
     "cursor": {"type": "string", "maxLength": 2048,
-               "description": "next_cursor from previous page; keep query/limit unchanged"},
+               "description": "Use next_cursor with unchanged search arguments"},
 }
 DISCOVERY = [
     {"name": "gateway_search_mcps",
-     "description": "Search authorized service summaries, not tool schemas; then gateway_search_tools. Paginated; does not start services.",
+     "description": "Find authorized service IDs without starting services.",
      "inputSchema": {"type": "object", "properties": {
          "query": {"type": "string", "maxLength": 2000, "default": "",
                    "description": "Service name/slug/purpose; empty or '*'=browse"},
@@ -30,28 +30,30 @@ DISCOVERY = [
      "annotations": {"readOnlyHint": True, "destructiveHint": False,
                      "idempotentHint": True, "openWorldHint": False}},
     {"name": "gateway_search_tools",
-     "description": "Search tools; return full inputSchema unless names_only. Use exact gateway_name with gateway_call. Paginated; does not start services.",
+     "description": "Find authorized tools and callable schemas without starting services.",
      "inputSchema": {"type": "object", "properties": {
          "mcp": {"type": "string", "maxLength": 2000, "default": "",
-                 "description": "Service id/slug/name/purpose; prefer returned id; empty or '*'=all"},
+                 "description": "Service ID preferred; slug/name/purpose accepted; empty or '*'=all"},
          "tool": {"type": "string", "maxLength": 2000, "default": "",
-                  "description": "Name/gateway_name/purpose/parameter keyword; empty or '*'=browse; cannot combine with tools"},
+                  "description": "Name/purpose/parameter keyword; empty or '*'=browse"},
          "tools": {"type": "array",
                    "items": {"type": "string", "minLength": 1, "maxLength": 128},
                    "minItems": 1, "maxItems": 50, "uniqueItems": True,
-                   "description": "Exact original names/gateway_names; cannot combine with tool"},
+                   "description": "Exact original names or gateway_names; replaces tool"},
          "names_only": {"type": "boolean", "default": False,
-                        "description": "Summaries only; fetch full inputSchema before gateway_call"},
+                        "description": "Summaries only; omit to get inputSchema"},
+         "include_output_schema": {"type": "boolean", "default": False,
+                                   "description": "Include outputSchema; ignored for names_only"},
          **PAGING}, "not": {"required": ["tool", "tools"]}, "additionalProperties": False,
          "examples": [{"mcp": "<service-id>", "tool": "<tool-name>"}]},
      "annotations": {"readOnlyHint": True, "destructiveHint": False,
                      "idempotentHint": True, "openWorldHint": False}},
     {"name": "gateway_call",
-     "description": "Call one discovered tool. Copy exact gateway_name and match arguments to its gateway_search_tools inputSchema; never guess names.",
+     "description": "Execute one discovered MCP tool.",
      "inputSchema": {"type": "object", "properties": {
          "name": {"type": "string", "minLength": 1, "maxLength": 128,
                   "description": "Exact gateway_name from gateway_search_tools"},
-         "arguments": {"type": "object", "description": "Parameters matching the discovered tool's inputSchema"}},
+         "arguments": {"type": "object", "description": "Arguments matching the tool's inputSchema"}},
          "required": ["name", "arguments"], "additionalProperties": False,
          "examples": [{"name": "<gateway_name>", "arguments": {}}]},
      "annotations": {"readOnlyHint": False, "destructiveHint": True,
@@ -66,11 +68,24 @@ class DiscoveryError(GatewayError):
         self.details = details
 
 
-def validation_error(exc, *, name=None, code="invalid_arguments"):
+def validation_error(exc, *, name=None, code="invalid_arguments", input_schema=None):
     path = "/" + "/".join(str(p).replace("~", "~0").replace("/", "~1") for p in exc.absolute_path)
-    return DiscoveryError(code, exc.message, path=path if path != "/" else "",
-                          expected=exc.validator_value, tool=name,
-                          recovery="Read gateway_search_tools inputSchema for this exact tool, correct arguments, then retry.")
+    path = path if path != "/" else ""
+    recovery = "Read gateway_search_tools inputSchema for this exact tool, correct arguments, then retry."
+    details = {"path": path, "expected": exc.validator_value, "tool": name, "recovery": recovery}
+    if input_schema is None:
+        return DiscoveryError(code, exc.message, **details)
+
+    error = {"code": code, "message": exc.message, **details}
+    enriched = error | {"inputSchema": input_schema, "recovery": "Correct arguments using inputSchema, then retry."}
+    if envelope_bytes(result_json({"error": enriched}, error=True)) <= MAX_MCP_BYTES:
+        return DiscoveryError(code, exc.message, **(details | {
+            "inputSchema": input_schema, "recovery": enriched["recovery"],
+        }))
+    if envelope_bytes(result_json({"error": error}, error=True)) <= MAX_MCP_BYTES:
+        return DiscoveryError(code, exc.message, **details)
+    return DiscoveryError(code, "Arguments do not match inputSchema",
+                          path=path if len(path) <= 2048 else "", tool=name, recovery=recovery)
 
 
 def validate_meta(name, args):
@@ -238,7 +253,7 @@ def template_value(schema, root, *, depth=0, refs=frozenset()):
 
 
 def tool_contract(row, original, exposed):
-    result = copy.deepcopy(exposed)
+    result = dict(exposed)
     result.update(gateway_name=exposed["name"], original_name=original["name"],
                   mcp_id=row.id, mcp_name=row.name, mcp_slug=row.slug)
     schema = original.get("inputSchema", {})
@@ -261,12 +276,14 @@ def tool_contract(row, original, exposed):
     return result
 
 
-def compact_tool(tool):
+def compact_tool(tool, *, include_output_schema=False):
     result = {
         "gateway_name": tool["gateway_name"],
         "inputSchema": copy.deepcopy(tool.get("inputSchema", {})),
     }
     for key in ("title", "description", "outputSchema", "annotations", "examples", "invocation"):
+        if key == "outputSchema" and not include_output_schema:
+            continue
         value = tool.get(key)
         if value not in (None, "", [], {}):
             result[key] = copy.deepcopy(value)
@@ -403,6 +420,8 @@ class Discovery:
         selected = [by_id[doc["id"]] | {"match": match} for doc, match in matched]
         await authorize()
         query = {key: arguments.get(key) for key in ("query", "mcp", "tool", "tools", "limit", "names_only") if key in arguments}
+        if arguments.get("include_output_schema") and not query.get("names_only"):
+            query["include_output_schema"] = True
         version = fingerprint([expected, name, query, config_version])
         if name == "gateway_search_mcps":
             offset = decode_cursor(arguments.get("cursor"), version, state.config.jwt_secret)
@@ -565,7 +584,9 @@ class Discovery:
                 if original is None:
                     raise DiscoveryError("catalog_changed", "Catalog changed while reading a page")
                 full = await asyncio.to_thread(tool_contract, row, original, dict(original, name=entry.gateway_name))
-                contract = await asyncio.to_thread(compact_tool, full)
+                contract = await asyncio.to_thread(
+                    compact_tool, full, include_output_schema=arguments.get("include_output_schema", False),
+                )
             if not await asyncio.to_thread(builder.add, self.page_entry(row, contract)):
                 break
         await authorize()
@@ -644,7 +665,9 @@ class Discovery:
                 if original is None:
                     raise DiscoveryError("catalog_changed", "Catalog changed while reading a page")
                 full = await asyncio.to_thread(tool_contract, row, original, dict(original, name=item["gateway_name"]))
-                contract = await asyncio.to_thread(compact_tool, full)
+                contract = await asyncio.to_thread(
+                    compact_tool, full, include_output_schema=arguments.get("include_output_schema", False),
+                )
             if not await asyncio.to_thread(builder.add, self.page_entry(row, contract)):
                 break
         await authorize()

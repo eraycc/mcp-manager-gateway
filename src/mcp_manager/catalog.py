@@ -13,7 +13,7 @@ from weakref import WeakValueDictionary
 
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
@@ -29,7 +29,7 @@ from .diagnostics import SECRET_KEYS, safe_gateway_error
 from .identity import public as public_model
 from .identity import revalidate_user
 from .runtime import GatewayError, ServerSpec
-from .schema_validation import LOCAL_SCHEMA_REGISTRY, validate_local
+from .schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .storage_async import run_blocking
 from .transports import validate_service_config
 
@@ -1039,7 +1039,7 @@ class Catalog:
         tool = next((value for value in self.cached_view(row, user_id)["tools"] if value["name"] == name), None)
         return await asyncio.to_thread(copy.deepcopy, tool) if tool is not None else None
 
-    async def validate_tool_arguments(self, tool, arguments):
+    async def validate_tool_arguments(self, tool, arguments, *, report_input_schema=False):
         schema = tool.get("inputSchema", {"type": "object"})
         def identity_and_cost():
             import sys
@@ -1076,11 +1076,16 @@ class Catalog:
         else:
             self._validators.move_to_end(key)
             validator = cached[0]
-        await asyncio.to_thread(validate_local, validator, arguments)
+        try:
+            await asyncio.to_thread(validate_local, validator, arguments)
+        except ValidationError as exc:
+            if report_input_schema:
+                raise ToolInputValidationError(exc, schema) from None
+            raise
 
     @tracked("call")
     async def call(self, row, lease, name, arguments, *, user=None, token=None, authorize=None, source="gateway",
-                   response_processor=None):
+                   response_processor=None, report_input_schema=False):
         if authorize:
             await authorize()
         _prepared, prepared_scope = await self.prepare_scope(row, user.id if user else None, authorize=authorize)
@@ -1102,7 +1107,7 @@ class Catalog:
         try:
             if tool is None:
                 raise GatewayError("tool_not_found", "Tool is absent from the current MCP directory")
-            await self.validate_tool_arguments(tool, arguments)
+            await self.validate_tool_arguments(tool, arguments, report_input_schema=report_input_schema)
             if authorize:
                 await authorize()
             spec, _scope = await self.prepare_scope(row, user.id if user else None, authorize=authorize)
@@ -1116,7 +1121,7 @@ class Catalog:
                 current_tool = await self.tool_definition(row, name, user.id if user else None)
                 if current_tool is None:
                     raise GatewayError("tool_not_found", "Tool is absent from the current MCP directory")
-                await self.validate_tool_arguments(current_tool, arguments)
+                await self.validate_tool_arguments(current_tool, arguments, report_input_schema=report_input_schema)
                 validate_header_schema(current_tool.get("inputSchema", {}))
                 context["tool"] = current_tool
                 if authorize:
