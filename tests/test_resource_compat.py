@@ -1,7 +1,9 @@
 """Regression coverage for embedded resources and cold HTTP parameter headers."""
+import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
+import pytest
 from starlette.requests import Request
 from test_catalog_paged_api import indexed_catalog
 from test_exact_route_scalability import gateway_context, invoke
@@ -136,6 +138,61 @@ async def test_resource_vectors_include_descriptions_without_uris(db_app, monkey
     assert result.structured_content["count"] == 2
     assert result.structured_content["search"]["semantic_status"] == "ready"
     assert inputs == ["power level"]
+
+
+@pytest.mark.parametrize("timeout", [0, 600])
+async def test_resource_cold_search_starts_one_background_build_and_recovers(db_app, monkeypatch, timeout):
+    row, _ = await resource_catalog(db_app)
+    state = db_app.app.state
+    ctx, _sid = await enabled_context(db_app, inject=False)
+    entered, release, built = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    budgets = []
+
+    async def no_periodic_build(*args, **kwargs):
+        return {"built": 0}
+
+    async def embed(endpoint, model, key, limit, texts, **kwargs):
+        budgets.append(limit)
+        if len(texts) > 1:
+            entered.set()
+            await release.wait()
+        return [[1.0, 0.0] for _ in texts]
+
+    real_build = state.embeddings.build_generation_vectors
+
+    async def tracked_build(*args, **kwargs):
+        result = await real_build(*args, **kwargs)
+        built.set()
+        return result
+
+    monkeypatch.setattr(state.embeddings, "build_pending", no_periodic_build)
+    monkeypatch.setattr(state.embeddings, "build_generation_vectors", tracked_build)
+    monkeypatch.setattr(state.embeddings, "_embed", embed)
+    configured = await db_app.web.patch("/api/v1/settings/embedding", json={
+        "enabled": True, "base_url": "https://embedding.invalid/v1", "model": "test-model",
+        "timeout_seconds": timeout, "build_timeout_seconds": timeout,
+    })
+    assert configured.status_code == 200
+
+    query = {"kind": "resource", "mcp": row.id, "keyword": "battery status"}
+    first = await invoke(db_app, ctx, "gateway_search_resources", query)
+    assert first.structured_content["search"]["reason"] == "cold_index"
+    assert [item["name"] for item in first.structured_content["items"]] == ["health"]
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        repeat = await invoke(db_app, ctx, "gateway_search_resources", query)
+        assert repeat.structured_content["search"]["reason"] == "cold_index"
+        assert budgets == [timeout]
+    finally:
+        release.set()
+    await asyncio.wait_for(built.wait(), 5)
+    ready = await invoke(db_app, ctx, "gateway_search_resources", query)
+    assert ready.structured_content["search"] == {"mode": "hybrid", "semantic_status": "ready"}
+    assert ready.structured_content["items"][0]["semantic_similarity"] == 1.0
+    tools = await invoke(db_app, ctx, "gateway_search_tools", {"mcp": row.id, "tool": "Useful description"})
+    assert tools.structured_content["search"]["semantic_status"] == "ready"
+    assert budgets == [timeout, timeout, timeout]
+    assert state.runtime.status() == []
 
 
 def test_embedded_cache_binary_expiry_and_capacity():

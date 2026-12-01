@@ -261,10 +261,7 @@ async def _scheduled_refresh(app):
 async def _build_embeddings(app):
     from .embedding_api import load_embedding_config
 
-    await app.state.embeddings.build_pending(
-        await load_embedding_config(app.state),
-        generation_limit=1,
-    )
+    app.state.embeddings.schedule_pending_build(await load_embedding_config(app.state))
 
 
 async def _log_retention(app):
@@ -405,6 +402,7 @@ def create_app(config=None):
                 artifacts=state.catalog.artifacts,
             )
             stores.callback(state.embeddings.store.close)
+            workers.push_async_callback(state.embeddings.close_builds)
             state.oauth = OAuth(state.catalog, state.credentials)
             state.catalog.oauth = state.oauth
             state.runtime.on_starting = state.catalog.connection_starting

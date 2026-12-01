@@ -17,8 +17,8 @@ DEFAULTS = {
     "base_url": "",
     "model": "",
     "api_key": "",
-    "timeout_seconds": 2.0,
-    "build_timeout_seconds": 30.0,
+    "timeout_seconds": 2,
+    "build_timeout_seconds": 30,
     "min_similarity": 0.5,
 }
 
@@ -27,7 +27,7 @@ def _valid_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
-def _validate(value: dict) -> dict:
+def _validate(value: dict, *, updated) -> dict:
     if set(value) != set(DEFAULTS):
         raise HTTPException(422, "Invalid embedding settings")
     if not isinstance(value["enabled"], bool):
@@ -47,9 +47,14 @@ def _validate(value: dict) -> dict:
             _ = parsed.port
         except (ValueError, TypeError):
             raise HTTPException(422, "base_url must be an HTTP(S) API base or embeddings endpoint") from None
+    timeouts = {}
     for key in ("timeout_seconds", "build_timeout_seconds"):
-        if not _valid_number(value[key]) or not 0 < float(value[key]) <= 60:
-            raise HTTPException(422, key + " must be greater than 0 and at most 60")
+        seconds = value[key]
+        if (type(seconds) not in (int, float) or not 0 <= seconds <= 600
+                or (key in updated and seconds != int(seconds))):
+            raise HTTPException(422, key + " must be an integer from 0 to 600; 0 sets no local wait limit")
+        # Retain fractional values written by older releases until explicitly edited.
+        timeouts[key] = int(seconds) if seconds == int(seconds) else seconds
     if not _valid_number(value["min_similarity"]) or not -1 <= float(value["min_similarity"]) <= 1:
         raise HTTPException(422, "min_similarity must be between -1 and 1")
     if value["enabled"] and (not base_url or not model):
@@ -59,8 +64,7 @@ def _validate(value: dict) -> dict:
         "base_url": base_url,
         "model": model,
         "api_key": value["api_key"],
-        "timeout_seconds": float(value["timeout_seconds"]),
-        "build_timeout_seconds": float(value["build_timeout_seconds"]),
+        **timeouts,
         "min_similarity": float(value["min_similarity"]),
     }
 
@@ -102,7 +106,7 @@ async def update_embedding_settings(data: dict, request: Request, user=ADMIN):
             if key == "api_key" and value == REDACTED:
                 continue
             candidate[key] = value
-        candidate = _validate(candidate)
+        candidate = _validate(candidate, updated=data)
         sealed = request.app.state.catalog.seal(candidate)
         if row is None:
             session.add(SystemSetting(key=SETTING_KEY, value=sealed))

@@ -130,26 +130,32 @@ async def resource_page(gateway, request, arguments):
         lexical_ids.update(await asyncio.to_thread(
             lambda: {entry.id for entry in candidates if typo_match(query, entry.search_text)}))
         scores, search = await state.embeddings.score_candidates(
-            scopes, candidates, query, config, deadline=2.0, authorize=authorize)
+            scopes, candidates, query, config, authorize=authorize)
         semantic_order = {key: pos for pos, key in enumerate(sorted(scores, key=lambda k: (-scores[k], k)), 1)}
         lexical_order = {entry.id: pos for pos, entry in enumerate(
             [entry for entry in candidates if entry.id in lexical_ids], 1)}
-        candidates = [entry for entry in candidates if entry.id in lexical_ids or
-                      state.embeddings.candidate_key(entry) in scores]
+        matched = [entry for entry in candidates if entry.id in lexical_ids or
+                   state.embeddings.candidate_key(entry) in scores]
         def rank(entry):
             semantic = semantic_order.get(state.embeddings.candidate_key(entry))
             lexical_rank = lexical_order.get(entry.id)
             score = (1 / (60 + lexical_rank) if lexical_rank else 0) + (1 / (60 + semantic) if semantic else 0)
             return -score, entry.server_id, entry.original_name
-        candidates.sort(key=rank)
-        items = dynamic + [public_summary(by_id[entry.server_id], labels[entry.id], entry.summary)
-                           for entry in candidates]
+        items = list(dynamic)
+        for entry in sorted(matched, key=rank):
+            item = public_summary(by_id[entry.server_id], labels[entry.id], entry.summary)
+            score = scores.get(state.embeddings.candidate_key(entry))
+            if score is not None:
+                item["semantic_similarity"] = round(score, 6)
+            items.append(item)
         version = fingerprint([*version_parts, [item.get("uri", item.get("uriTemplate", item.get("name")))
                                                for item in items], search])
         page = await asyncio.to_thread(bounded_mcp_page, items, envelope=envelope,
             cursor=arguments.get("cursor"), limit=arguments.get("limit", 20), version=version,
             signing_key=state.config.jwt_secret)
         await check()
+        if search.get("reason") in {"cold_index", "timeout"}:
+            state.embeddings.schedule_candidate_builds(scopes, candidates, config)
         return envelope(page)
 
     options = {"uri_prefix": prefix}

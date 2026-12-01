@@ -116,14 +116,15 @@ async def test_semantic_timeout_and_revocation_fall_back_safely(dual_db, db_sett
             await authorize()
         return [[float(len(value) + 1), 1.0] for value in inputs]
 
-    monkeypatch.setattr(embeddings, "_embed", fake_embed)
-    await embeddings.build_generation_vectors(scope, generation.id, CONFIG)
+    with monkeypatch.context() as patch:
+        patch.setattr(embeddings, "_embed", fake_embed)
+        await embeddings.build_generation_vectors(scope, generation.id, CONFIG)
 
-    async def slow_embed(*_args, **_kwargs):
+    async def slow_post(*_args, **_kwargs):
         await asyncio.sleep(0.05)
         return [[1.0, 1.0]]
 
-    monkeypatch.setattr(embeddings, "_embed", slow_embed)
+    monkeypatch.setattr(embeddings, "_post", slow_post)
     scores, status = await embeddings.score_candidates(
         scope, candidates, "weather", CONFIG, deadline=0.001
     )

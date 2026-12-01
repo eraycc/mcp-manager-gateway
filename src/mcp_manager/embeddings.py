@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import math
 from urllib.parse import urlsplit, urlunsplit
 from weakref import WeakValueDictionary
@@ -28,6 +29,9 @@ MAX_BATCH_INPUTS = 32
 MAX_BATCH_CHARS = 256_000
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 PROBE_TEXT = "MCP semantic discovery probe"
+ZERO_BUDGET_CONNECT_TIMEOUT = 10.0
+MAX_BACKGROUND_BUILDS = 4
+logger = logging.getLogger(__name__)
 
 
 class _EmbeddingError(Exception):
@@ -67,13 +71,13 @@ def _settings(config: dict) -> tuple[str, str, str, float, float]:
     endpoint = _safe_endpoint(config.get("base_url", ""))
     model = config.get("model", "")
     api_key = config.get("api_key", "")
-    timeout = config.get("timeout_seconds", 10.0)
+    timeout = config.get("timeout_seconds", 2)
     minimum = config.get("min_similarity", 0.5)
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
         raise _EmbeddingError("invalid_config")
     if not isinstance(api_key, str) or len(api_key) > 4096:
         raise _EmbeddingError("invalid_config")
-    if not _number(timeout) or not 0 < float(timeout) <= 60:
+    if not _number(timeout) or not 0 <= timeout <= 600:
         raise _EmbeddingError("invalid_config")
     if not _number(minimum) or not -1 <= float(minimum) <= 1:
         raise _EmbeddingError("invalid_config")
@@ -141,6 +145,7 @@ class EmbeddingIndex:
         self.authority = db
         self.artifacts = artifacts
         self._locks = WeakValueDictionary()
+        self._build_tasks = {}
         self._transport = None
 
     def _lock(self, endpoint: str, model: str, scope: str) -> asyncio.Lock:
@@ -168,7 +173,9 @@ class EmbeddingIndex:
                     trust_env=False,
                     follow_redirects=False,
                     verify=True,
-                    timeout=httpx.Timeout(timeout),
+                    timeout=httpx.Timeout(timeout) if timeout else httpx.Timeout(
+                        None, connect=ZERO_BUDGET_CONNECT_TIMEOUT,
+                    ),
                 ) as client,
                 client.stream("POST", endpoint, headers=headers, json={
                     "model": model,
@@ -206,25 +213,26 @@ class EmbeddingIndex:
 
     async def _embed(self, endpoint: str, model: str, api_key: str, timeout: float,
                      inputs: list[str], *, authorize=None) -> list[list[float]]:
+        async def send(batch):
+            if authorize:
+                await authorize()
+            try:
+                async with asyncio.timeout(timeout or None):
+                    return await self._post(endpoint, model, api_key, timeout, batch)
+            except TimeoutError:
+                raise _EmbeddingError("timeout") from None
+
         results = []
         batch = []
         batch_chars = 0
-        try:
-            async with asyncio.timeout(timeout):
-                for value in inputs:
-                    if batch and (len(batch) >= MAX_BATCH_INPUTS or batch_chars + len(value) > MAX_BATCH_CHARS):
-                        if authorize:
-                            await authorize()
-                        results.extend(await self._post(endpoint, model, api_key, timeout, batch))
-                        batch, batch_chars = [], 0
-                    batch.append(value)
-                    batch_chars += len(value)
-                if batch:
-                    if authorize:
-                        await authorize()
-                    results.extend(await self._post(endpoint, model, api_key, timeout, batch))
-        except TimeoutError:
-            raise _EmbeddingError("timeout") from None
+        for value in inputs:
+            if batch and (len(batch) >= MAX_BATCH_INPUTS or batch_chars + len(value) > MAX_BATCH_CHARS):
+                results.extend(await send(batch))
+                batch, batch_chars = [], 0
+            batch.append(value)
+            batch_chars += len(value)
+        if batch:
+            results.extend(await send(batch))
         return results
 
     async def scores(self, scope: str, documents: list[dict], query: str,
@@ -273,58 +281,57 @@ class EmbeddingIndex:
             if len(query) > MAX_TEXT_CHARS:
                 metadata["truncated_query"] = True
 
-            async with asyncio.timeout(timeout):
-                async with self._lock(endpoint, model, scope):
-                    vectors = {}
-                    missing = []
-                    for document_id, text, content_hash in prepared:
-                        key = self._cache_key(endpoint, model, scope, document_id, content_hash)
-                        cached = _valid_cached(self.store.get(key))
-                        if cached is None:
-                            missing.append((document_id, text, key))
-                        else:
-                            vectors[document_id] = cached
-
-                    # Empty document id is reserved for query vectors (document ids are nonempty).
-                    # Reuse the same query vector so provider numerical jitter cannot invalidate pagination.
-                    query_key = self._cache_key(endpoint, model, scope, "", hashlib.sha256(query.encode()).hexdigest())
-                    query_vector = _valid_cached(self.store.get(query_key))
-                    if query_vector is None:
-                        missing.insert(0, ("", query_text, query_key))
+            async with self._lock(endpoint, model, scope):
+                vectors = {}
+                missing = []
+                for document_id, text, content_hash in prepared:
+                    key = self._cache_key(endpoint, model, scope, document_id, content_hash)
+                    cached = _valid_cached(self.store.get(key))
+                    if cached is None:
+                        missing.append((document_id, text, key))
                     else:
-                        vectors[""] = query_vector
-                    embedded = await self._embed(
-                        endpoint, model, api_key, timeout,
-                        [text for _document_id, text, _key in missing],
-                        authorize=authorize,
-                    )
-                    cache_failed = False
-                    query_refs = sorted({tuple(ref) for ref in cache_refs.values()})
-                    hashes = {identity: content_hash for identity, _text, content_hash in prepared}
-                    for (document_id, _text, key), vector in zip(missing, embedded, strict=True):
-                        vectors[document_id] = vector
-                        try:
-                            await run_blocking(self.store.set, key, {
-                                "vector": vector, "cache_version": 2,
-                                "capability": cache_capabilities.get(document_id),
-                                "content_hash": hashes.get(document_id),
-                                "model_hash": self._model_hash(endpoint, model),
-                                "references": [cache_refs[document_id]] if document_id in cache_refs else (
-                                    [list(ref) for ref in query_refs] if not document_id else []
-                                ),
-                            })
-                        except OSError:
-                            cache_failed = True
-                    if cache_failed:
-                        metadata["reason"] = "cache_write_failed"
+                        vectors[document_id] = cached
 
-                    query_vector = vectors[""]
-                    result = {}
-                    for document_id, _text, _content_hash in prepared:
-                        score = _cosine(query_vector, vectors[document_id])
-                        if score >= minimum:
-                            result[document_id] = score
-                    return result, metadata
+                # Empty document id is reserved for query vectors (document ids are nonempty).
+                # Reuse the same query vector so provider numerical jitter cannot invalidate pagination.
+                query_key = self._cache_key(endpoint, model, scope, "", hashlib.sha256(query.encode()).hexdigest())
+                query_vector = _valid_cached(self.store.get(query_key))
+                if query_vector is None:
+                    missing.insert(0, ("", query_text, query_key))
+                else:
+                    vectors[""] = query_vector
+                embedded = await self._embed(
+                    endpoint, model, api_key, timeout,
+                    [text for _document_id, text, _key in missing],
+                    authorize=authorize,
+                )
+                cache_failed = False
+                query_refs = sorted({tuple(ref) for ref in cache_refs.values()})
+                hashes = {identity: content_hash for identity, _text, content_hash in prepared}
+                for (document_id, _text, key), vector in zip(missing, embedded, strict=True):
+                    vectors[document_id] = vector
+                    try:
+                        await run_blocking(self.store.set, key, {
+                            "vector": vector, "cache_version": 2,
+                            "capability": cache_capabilities.get(document_id),
+                            "content_hash": hashes.get(document_id),
+                            "model_hash": self._model_hash(endpoint, model),
+                            "references": [cache_refs[document_id]] if document_id in cache_refs else (
+                                [list(ref) for ref in query_refs] if not document_id else []
+                            ),
+                        })
+                    except OSError:
+                        cache_failed = True
+                if cache_failed:
+                    metadata["reason"] = "cache_write_failed"
+
+                query_vector = vectors[""]
+                result = {}
+                for document_id, _text, _content_hash in prepared:
+                    score = _cosine(query_vector, vectors[document_id])
+                    if score >= minimum:
+                        result[document_id] = score
+                return result, metadata
         except (asyncio.CancelledError, GatewayError, HTTPException):
             raise
         except TimeoutError:
@@ -390,10 +397,9 @@ class EmbeddingIndex:
             raise _EmbeddingError("invalid_input")
         endpoint, model, api_key, _timeout, _minimum = _settings(config)
         model_hash = self._model_hash(endpoint, model)
-        build_timeout = config.get("build_timeout_seconds", 30.0)
-        if not _number(build_timeout):
-            build_timeout = 30.0
-        build_timeout = max(0.1, min(30.0, float(build_timeout)))
+        build_timeout = config.get("build_timeout_seconds", 30)
+        if not _number(build_timeout) or not 0 <= build_timeout <= 600:
+            build_timeout = 30
         built = 0
         async with self._lock(endpoint, model, "build:" + generation):
             await self._validate_generations({scope.server_id: scope}, {generation})
@@ -506,6 +512,42 @@ class EmbeddingIndex:
                     break
         return {"status": "ready", "built": built, "model_hash": model_hash}
 
+    def _schedule_build(self, key, build, *args):
+        if key not in self._build_tasks and len(self._build_tasks) < MAX_BACKGROUND_BUILDS:
+            self._build_tasks[key] = asyncio.create_task(self._run_build(key, build, *args))
+
+    async def _run_build(self, key, build, *args):
+        try:
+            await build(*args)
+        except Exception as exc:  # noqa: BLE001 -- keep background failures out of search responses.
+            logger.debug("Embedding index build ended: %s", type(exc).__name__)
+        finally:
+            self._build_tasks.pop(key, None)
+
+    def schedule_pending_build(self, config):
+        if config.get("enabled") is True:
+            self._schedule_build(None, self.build_pending, config)
+
+    def schedule_candidate_builds(self, scopes, candidates, config):
+        if self.db is None or self.artifacts is None or not candidates:
+            return
+        endpoint, model, *_ = _settings(config)
+        for ref in candidates:
+            if len(self._build_tasks) >= MAX_BACKGROUND_BUILDS:
+                break
+            generation = ref.generation_id
+            scope = scopes.get(ref.server_id)
+            if (scope is not None and generation not in self._build_tasks
+                    and not self._lock(endpoint, model, "build:" + generation).locked()):
+                self._schedule_build(generation, self.build_generation_vectors, scope, generation, config)
+
+    async def close_builds(self):
+        tasks = list(self._build_tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._build_tasks.clear()
+
     async def build_pending(self, config: dict, *, generation_limit: int = 1) -> dict:
         """Incrementally build vectors for current ready generations."""
         if not isinstance(config, dict) or config.get("enabled") is not True:
@@ -537,21 +579,25 @@ class EmbeddingIndex:
                             CatalogGeneration.status == "ready",
                             CatalogHead.status == "ready",
                             missing_vector,
+                            CatalogGeneration.id.not_in([key for key in self._build_tasks if key is not None]),
                         )
                         .order_by(CatalogGeneration.published_at, CatalogGeneration.id)
                         .limit(max(1, min(16, generation_limit)))
                     )
                 ).all()
             )
-        total = 0
+        total = completed = 0
         for generation in generations:
+            if generation.id in self._build_tasks:
+                continue
             result = await self.build_generation_vectors(
                 generation_scope(generation),
                 generation.id,
                 config,
             )
             total += result["built"]
-        return {"status": "ready", "generations": len(generations), "built": total}
+            completed += 1
+        return {"status": "ready", "generations": completed, "built": total}
 
     async def score_candidates(
         self,
@@ -560,7 +606,7 @@ class EmbeddingIndex:
         query: str,
         config: dict,
         *,
-        deadline: float = 2.0,
+        deadline: float | None = None,
         authorize=None,
     ) -> tuple[dict[str, float], dict]:
         """Embed only the query and score at most 200 preselected catalog references."""
@@ -580,71 +626,71 @@ class EmbeddingIndex:
             if authorize:
                 await authorize()
             entry_ids = [row.id for row in candidates]
-            async with asyncio.timeout(max(0.001, min(float(deadline), timeout))):
-                async with self.db.session() as session:
-                    metadata = list(
-                        (
-                            await session.scalars(
-                                select(EmbeddingVector).where(
-                                    EmbeddingVector.entry_id.in_(entry_ids),
-                                    EmbeddingVector.model_hash == model_hash,
-                                )
+            budget = timeout if deadline is None else (min(timeout, deadline) if timeout and deadline else 0)
+            async with self.db.session() as session:
+                metadata = list(
+                    (
+                        await session.scalars(
+                            select(EmbeddingVector).where(
+                                EmbeddingVector.entry_id.in_(entry_ids),
+                                EmbeddingVector.model_hash == model_hash,
                             )
-                        ).all()
-                    )
-                by_entry = {row.entry_id: row for row in metadata}
-                if len(by_entry) != len(candidates):
-                    raise _EmbeddingError("cold_index")
-                for candidate in candidates:
-                    vector = by_entry[candidate.id]
-                    expected_scope = scopes.get(candidate.server_id)
-                    if (
-                        expected_scope is None
-                        or vector.generation_id != candidate.generation_id
-                        or vector.scope_key != scope_key(expected_scope)
-                        or vector.owner != expected_scope.owner
-                        or vector.content_hash
-                        != hashlib.sha256(candidate.search_text.encode()).hexdigest()
-                    ):
-                        raise _EmbeddingError("cold_index")
-                artifacts = {}
-                for vector in metadata:
-                    if vector.artifact_id not in artifacts:
-                        artifacts[vector.artifact_id] = await self.artifacts.read_json(
-                            ArtifactRef(
-                                vector.artifact_id,
-                                vector.artifact_bytes,
-                                vector.artifact_id,
-                            ),
-                            max_bytes=MAX_RESPONSE_BYTES,
                         )
-                query_vector = (
-                    await self._embed(
-                        endpoint,
-                        model,
-                        api_key,
-                        min(timeout, float(deadline)),
-                        [query[:MAX_TEXT_CHARS]],
-                        authorize=authorize,
+                    ).all()
+                )
+            by_entry = {row.entry_id: row for row in metadata}
+            if len(by_entry) != len(candidates):
+                raise _EmbeddingError("cold_index")
+            for candidate in candidates:
+                vector = by_entry[candidate.id]
+                expected_scope = scopes.get(candidate.server_id)
+                if (
+                    expected_scope is None
+                    or vector.generation_id != candidate.generation_id
+                    or vector.scope_key != scope_key(expected_scope)
+                    or vector.owner != expected_scope.owner
+                    or vector.content_hash
+                    != hashlib.sha256(candidate.search_text.encode()).hexdigest()
+                ):
+                    raise _EmbeddingError("cold_index")
+            artifacts = {}
+            for vector in metadata:
+                if vector.artifact_id not in artifacts:
+                    artifacts[vector.artifact_id] = await self.artifacts.read_json(
+                        ArtifactRef(
+                            vector.artifact_id,
+                            vector.artifact_bytes,
+                            vector.artifact_id,
+                        ),
+                        max_bytes=MAX_RESPONSE_BYTES,
                     )
-                )[0]
-                if authorize:
-                    await authorize()
-                await self._validate_generations(scopes, generation_ids)
-                scores = {}
-                for candidate in candidates:
-                    metadata_row = by_entry[candidate.id]
-                    payload = artifacts[metadata_row.artifact_id]
-                    vectors = payload.get("vectors") if isinstance(payload, dict) else None
-                    if (
-                        not isinstance(vectors, list)
-                        or not 0 <= metadata_row.vector_index < len(vectors)
-                    ):
-                        raise _EmbeddingError("invalid_response")
-                    score = _cosine(query_vector, vectors[metadata_row.vector_index])
-                    if score >= minimum:
-                        scores[self.candidate_key(candidate)] = score
-                return scores, {"mode": "hybrid", "semantic_status": "ready"}
+            query_vector = (
+                await self._embed(
+                    endpoint,
+                    model,
+                    api_key,
+                    budget,
+                    [query[:MAX_TEXT_CHARS]],
+                    authorize=authorize,
+                )
+            )[0]
+            if authorize:
+                await authorize()
+            await self._validate_generations(scopes, generation_ids)
+            scores = {}
+            for candidate in candidates:
+                metadata_row = by_entry[candidate.id]
+                payload = artifacts[metadata_row.artifact_id]
+                vectors = payload.get("vectors") if isinstance(payload, dict) else None
+                if (
+                    not isinstance(vectors, list)
+                    or not 0 <= metadata_row.vector_index < len(vectors)
+                ):
+                    raise _EmbeddingError("invalid_response")
+                score = _cosine(query_vector, vectors[metadata_row.vector_index])
+                if score >= minimum:
+                    scores[self.candidate_key(candidate)] = score
+            return scores, {"mode": "hybrid", "semantic_status": "ready"}
         except (asyncio.CancelledError, GatewayError, HTTPException):
             raise
         except TimeoutError:

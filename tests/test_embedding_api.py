@@ -47,6 +47,36 @@ async def login_admin(client):
     client.headers["X-CSRF-Token"] = client.cookies["mcp_csrf"]
 
 
+@pytest.mark.parametrize("status_code", [200, 503])
+async def test_zero_timeout_waits_for_upstream_and_uses_its_outcome(tmp_path, status_code):
+    index = EmbeddingIndex(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+    limits = []
+
+    async def handler(request):
+        limits.append(request.extensions["timeout"])
+        entered.set()
+        await release.wait()
+        return httpx.Response(status_code, json={"data": [{"index": 0, "embedding": [1.0, 0.0]}]})
+
+    index._transport = httpx.MockTransport(handler)
+    task = asyncio.create_task(index.probe({
+        "enabled": True, "base_url": "https://embedding.invalid/v1", "model": "fixture", "timeout_seconds": 0,
+    }))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert not task.done()
+        assert limits == [{"connect": 10.0, "read": None, "write": None, "pool": None}]
+    finally:
+        release.set()
+        result = await asyncio.wait_for(task, 2)
+        index.store.close()
+    if status_code == 200:
+        assert result["status"] == "ready"
+    else:
+        assert result == {"status": "unavailable", "semantic_status": "unavailable", "reason": "upstream_error"}
+
+
 async def test_embedding_settings_require_admin(api):
     _app, client = api
     assert (await client.get("/api/v1/settings/embedding")).status_code == 401
@@ -128,8 +158,12 @@ async def test_masked_patch_merges_inside_write_lock_and_keeps_concurrent_key_ro
     {"unknown": True},
     {"enabled": "yes"},
     {"timeout_seconds": True},
-    {"timeout_seconds": 0},
-    {"timeout_seconds": 61},
+    {"timeout_seconds": -1},
+    {"timeout_seconds": 60.5},
+    {"timeout_seconds": 601},
+    {"build_timeout_seconds": -1},
+    {"build_timeout_seconds": 60.5},
+    {"build_timeout_seconds": 601},
     {"min_similarity": -1.1},
     {"min_similarity": 1.1},
     {"base_url": "ftp://embedding.test/v1"},
@@ -140,6 +174,16 @@ async def test_patch_rejects_unknown_or_invalid_values(api, payload):
     await login_admin(client)
     response = await client.patch("/api/v1/settings/embedding", json=payload)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("timeout", [0, 1, 600])
+async def test_patch_accepts_both_timeout_bounds(api, timeout):
+    _app, client = api
+    await login_admin(client)
+    values = {"timeout_seconds": timeout, "build_timeout_seconds": timeout}
+    response = await client.patch("/api/v1/settings/embedding", json=values)
+    assert response.status_code == 200
+    assert {key: response.json()[key] for key in values} == values
 
 
 @pytest.mark.parametrize("payload", [

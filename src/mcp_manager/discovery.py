@@ -518,7 +518,6 @@ class Discovery:
                 candidates,
                 query,
                 config,
-                deadline=2.0,
                 authorize=authorize,
             )
             if semantic:

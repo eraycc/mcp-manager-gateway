@@ -137,41 +137,49 @@ async def test_total_timeout_degrades_to_keyword(tmp_path):
     assert metadata["reason"] == "timeout"
 
 
-async def test_total_timeout_includes_waiting_for_same_scope_lock(tmp_path):
+async def test_request_timeout_excludes_waiting_for_same_scope_lock(tmp_path):
     import asyncio
 
-    entered, release = asyncio.Event(), asyncio.Event()
-    call_count = 0
+    first_entered = asyncio.Event()
+    release_first = asyncio.Event()
+    second_started = asyncio.Event()
+    batches = []
+    request_timeout = 0.1
+    documents = [{"id": "doc", "text": "document"}]
 
     async def handler(request):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            entered.set()
-            await release.wait()
-        payload = json.loads(request.content)
+        inputs = json.loads(request.content)["input"]
+        batches.append(inputs)
+        if inputs[0] == "first":
+            first_entered.set()
+            await release_first.wait()
         return httpx.Response(200, json={"data": [
-            {"index": position, "embedding": [1.0, float(position + 1)]}
-            for position in range(len(payload["input"]))
+            {"index": position, "embedding": [1.0]}
+            for position in range(len(inputs))
         ]})
 
     index = EmbeddingIndex(tmp_path)
     install_transport(index, handler)
-    first = asyncio.create_task(index.scores(
-        "same-scope", [{"id": "doc", "text": "document"}], "first", config(timeout_seconds=2)
-    ))
-    await asyncio.wait_for(entered.wait(), 1)
-    second = asyncio.create_task(index.scores(
-        "same-scope", [{"id": "doc", "text": "document"}], "second", config(timeout_seconds=0.01)
-    ))
-    await asyncio.sleep(0.03)
-    release.set()
 
-    _first_result, second_result = await asyncio.gather(first, second)
-    assert second_result == (
-        {},
-        {"mode": "keyword", "semantic_status": "unavailable", "reason": "timeout"},
-    )
+    async def score_second():
+        second_started.set()
+        return await index.scores(
+            "same-scope", documents, "second", config(timeout_seconds=request_timeout)
+        )
+
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(index.scores(
+            "same-scope", documents, "first", config(timeout_seconds=5)
+        ))
+        await asyncio.wait_for(first_entered.wait(), 2)
+        second = tasks.create_task(score_second())
+        await second_started.wait()
+        completed_while_locked, _ = await asyncio.wait({second}, timeout=3 * request_timeout)
+        release_first.set()
+
+    assert second.result() == ({"doc": 1.0}, {"mode": "hybrid", "semantic_status": "ready"})
+    assert not completed_while_locked
+    assert batches == [["first", "document"], ["second"]]
 
 
 async def test_incremental_cache_is_persistent_and_isolated_by_scope_model_endpoint_and_content(tmp_path):
