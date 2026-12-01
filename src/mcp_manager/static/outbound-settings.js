@@ -3,7 +3,7 @@ import{api,el,field,selectField,check,date}from './core.js';
 export async function outboundSettings(signal){
  let current=await api('/settings/outbound-proxy',{signal});
  const enabled=check('启用出站代理',current.enabled);
- const mode=selectField('代理模式',current.mode==='env'?'env':'manual',[['manual','手动配置'],['env','跟随环境变量（高级）']]);
+ const mode=selectField('代理模式',current.mode==='env'?'env':'manual',[['manual','手动配置'],['env','跟随系统代理环境变量（自动）']]);
  const scheme=selectField('代理协议',current.scheme,['http','https','socks5','socks5h']);
  const host=field('代理主机',current.host),port=field('代理端口',current.port,'number');
  port.input.min=1;port.input.max=65535;
@@ -16,9 +16,15 @@ export async function outboundSettings(signal){
  entries.input.setAttribute('aria-label','目标名单');
  const ssl=selectField('SSL 验证',current.ssl_verify,[['default','默认验证'],['custom_ca','自定义 CA'],['insecure','关闭验证（临时调试）']]);
  const target=field('代理校验 URL',current.validation_url,'url','连接测试通过代理请求此地址；结果仅供参考，不影响保存。可改为部署环境可达的轻量端点。');
+ const domainConnect=check('允许 OAuth 通过代理按域名连接',current.oauth_domain_connect);
+ const domainHelp=el('small',{class:'muted',id:'oauth-domain-connect-help'},'默认关闭。启用后，名单内实际走 HTTP(S) 代理的公共 OAuth 请求由代理解析域名并校验目标 IP，仅在启用 TLS 验证时生效。请确认代理会在建连前拒绝私有、回环、链路本地等非公网地址。');
+ domainConnect.input.setAttribute('aria-describedby',domainHelp.id);
+ const domainHosts=field('允许的 OAuth 域名',(current.oauth_domain_hosts||[]).join('\n'),'textarea','每行一个完整域名，例如 auth.example.com。仅匹配 HTTPS 443 端口。');
+ domainHosts.input.setAttribute('aria-label','允许的 OAuth 域名');
  const warning=el('p',{class:'error',hidden:true},'关闭 SSL 验证存在证书冒用风险，仅用于临时调试。');
  const socks=el('p',{class:'notice',hidden:true},'SOCKS 需要 httpx[socks]（标准安装已包含）；当前 socks5 / socks5h 均由代理解析 DNS。');
- const controls=[mode,scheme,host,port,auth,username,password,listMode,entries,ssl,target];
+ const manualProxy=[scheme,host,port,auth];
+ const controls=[mode,...manualProxy,username,password,listMode,entries,ssl,target];
  const status=el('div',{role:'status','aria-live':'polite',hidden:true});
  const save=el('button',{type:'button',class:'primary'},'保存代理设置');
  const test=el('button',{type:'button'},'测试代理连接');
@@ -34,8 +40,12 @@ export async function outboundSettings(signal){
  const sync=()=>{
   const on=enabled.input.checked,manual=mode.input.value==='manual',basic=manual&&auth.input.value==='basic';
   for(const control of controls)control.input.disabled=busy||!on;
-  for(const control of [scheme,host,port,auth,username,password,listMode,entries])control.input.disabled=busy||!on||!manual;
+  for(const control of manualProxy){control.node.hidden=!manual;control.input.disabled=busy||!on||!manual}
+  for(const control of [listMode,entries])control.input.disabled=busy||!on||!manual;
   for(const control of [username,password]){control.node.hidden=!basic;control.input.disabled=busy||!on||!basic}
+  domainConnect.input.disabled=busy||!on;
+  domainHosts.node.hidden=!on||!domainConnect.input.checked;
+  domainHosts.input.disabled=busy||domainHosts.node.hidden;
   ca.hidden=ssl.input.value!=='custom_ca';
   upload.disabled=uploadButton.disabled=busy||!on;
   remove.hidden=!current.custom_ca;remove.disabled=busy||!on;
@@ -47,17 +57,23 @@ export async function outboundSettings(signal){
   socks.hidden=!on||!manual||!scheme.input.value.startsWith('socks');
   enabled.input.disabled=busy;save.disabled=busy;test.disabled=busy||!on;
  };
- const value=()=>({...current,enabled:enabled.input.checked,mode:enabled.input.checked?mode.input.value:'disabled',
-  scheme:scheme.input.value,host:host.input.value,port:Number(port.input.value),auth_type:auth.input.value,
-  username:username.input.value,password:password.input.value,list_mode:listMode.input.value,
-  list_entries:entries.input.value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean),
-  ssl_verify:ssl.input.value,validation_url:target.input.value});
+ const value=()=>{
+  const on=enabled.input.checked,selectedMode=mode.input.value;
+  const base={version:current.version,enabled:on,mode:on?selectedMode:'disabled',
+   ssl_verify:ssl.input.value,validation_url:target.input.value,oauth_domain_connect:domainConnect.input.checked,
+   oauth_domain_hosts:domainHosts.input.value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean)};
+  if(selectedMode==='env')return base;
+  return {...base,scheme:scheme.input.value,host:host.input.value,port:Number(port.input.value),
+   auth_type:auth.input.value,username:username.input.value,password:password.input.value,
+   list_mode:listMode.input.value,list_entries:entries.input.value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean)};
+ };
  const node=el('section',{class:'card stack outbound-settings'},el('h2',{},'网络与代理'),
-  el('p',{class:'notice'},'默认直连并忽略环境变量代理。配置跨 Windows、Linux、macOS 一致生效；保存成功后的下一个出站请求使用新配置，进行中的请求继续完成。'),
+  el('p',{class:'notice'},'默认直连。自动模式优先使用网关进程的代理变量，否则读取系统代理，并使用对应的绕过规则。下方目标名单用于手动配置。'),
   enabled.node,el('div',{class:'form-grid settings-grid'},mode.node,scheme.node,host.node,port.node,auth.node,
    username.node,password.node,listMode.node,entries.node,ssl.node,ca,target.node),
+  el('div',{class:'stack'},domainConnect.node,domainHelp,domainHosts.node),
   socks,warning,status,el('div',{class:'actions'},save,test));
- for(const control of [enabled,mode,auth,scheme,ssl])control.input.addEventListener('change',sync);
+ for(const control of [enabled,mode,auth,scheme,ssl,domainConnect])control.input.addEventListener('change',sync);
  node.addEventListener('keydown',event=>{if(event.key==='Enter'&&['INPUT','SELECT'].includes(event.target.tagName)&&event.target.type!=='file'){event.preventDefault();save.click()}});
  const action=async(kind,file)=>{
   if(busy)return;
@@ -78,7 +94,7 @@ export async function outboundSettings(signal){
    }else{
     const draft=value();
     current=await api('/settings/outbound-proxy',{method:'PATCH',body:draft,signal});
-    password.input.value=current.password;
+    if('password' in draft)password.input.value=current.password;
     status.textContent=draft.enabled?'代理设置已保存，下一个出站请求生效；可测试连接查看建议':'代理已关闭，出站使用直连';
     status.className='success';
    }

@@ -1,11 +1,12 @@
 """Outbound proxy routing, validation, and hot changes."""
 import json
+from types import SimpleNamespace
 
 import httpx
 import httpx2
 import pytest
 
-from mcp_manager import outbound
+from mcp_manager import outbound, system_proxy
 from mcp_manager.database import SystemSetting
 
 
@@ -116,6 +117,32 @@ async def test_settings_format_only_save_and_advisory_probe(db_app, monkeypatch)
     assert (await outbound.load_config(state))["password"] == "test-only-secret"
 
 
+async def test_oauth_domain_proxy_settings_upgrade_and_validation(db_app):
+    state, web = db_app.app.state, db_app.web
+    path = "/api/v1/settings/outbound-proxy"
+    legacy = {name: value for name, value in manual().items() if not name.startswith("oauth_domain_")}
+    async with state.db.locked() as session:
+        session.add(SystemSetting(key="outbound_proxy", value=state.catalog.seal(legacy)))
+
+    original = (await web.get(path)).json()
+    assert original["oauth_domain_connect"] is False and original["oauth_domain_hosts"] == []
+    for hosts in ([], ["*.example.com"], ["127.0.0.1"], ["127.1"], ["service.local"], ["auth.example.com:443"]):
+        assert (await web.patch(path, json={"oauth_domain_connect": True, "oauth_domain_hosts": hosts})).status_code == 422
+    assert (await web.get(path)).json() == original
+
+    response = await web.patch(path, json={
+        "version": original["version"], "oauth_domain_connect": True,
+        "oauth_domain_hosts": [" Auth.Example.Com. ", "auth.example.com", "mcp.example.com"],
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["oauth_domain_hosts"] == ["auth.example.com", "mcp.example.com"]
+    assert (await web.get(path)).json()["oauth_domain_connect"] is True
+    response = await web.patch(path, json={"oauth_domain_connect": False})
+    assert response.status_code == 200
+    assert response.json()["oauth_domain_connect"] is False
+    assert response.json()["oauth_domain_hosts"] == ["auth.example.com", "mcp.example.com"]
+
+
 async def test_connection_validation_errors_do_not_disclose_credentials(monkeypatch):
     config = manual(auth_type="basic", username="tester", password="test-only-secret")
     def client(*args, **kwargs):
@@ -128,18 +155,98 @@ async def test_connection_validation_errors_do_not_disclose_credentials(monkeypa
     assert "test-only-secret" not in str(error.value)
 
 
-def test_env_mode_uses_only_process_variables_and_honors_no_proxy(monkeypatch):
-    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
-                "http_proxy", "https_proxy", "all_proxy", "no_proxy"):
-        monkeypatch.delenv(key, raising=False)
+def test_env_mode_prefers_process_proxy_then_falls_back_to_system(monkeypatch):
+    env, calls = {}, []
+    url = "https://service.example"
+    config = outbound.normalize_config({"enabled": True, "mode": "env",
+                                        "list_mode": "whitelist", "list_entries": ["other.example"]})
+
+    def system_proxy(target):
+        calls.append(target)
+        return "http://system.example:8080" if target == url else None
+
+    monkeypatch.setattr(outbound, "getproxies_environment", lambda: env)
+    monkeypatch.setattr(outbound, "system_proxy", system_proxy, raising=False)
+    assert outbound.client_options(config, url).get("proxy") == "http://system.example:8080"
+    assert outbound.client_options(config, "https://other.example") == {"trust_env": False}
+    assert calls == [url, "https://other.example"]
+    calls.clear()
+
+    env["https"] = "http://env.example:8080"
+    assert outbound.client_options(config, url) == {"proxy": env["https"], "trust_env": True}
+    env["no"] = "service.example"
+    assert outbound.client_options(config, url) == {"trust_env": False}
+    env["http"] = env.pop("https")
+    assert outbound.client_options(config, "https://other.example") == {"trust_env": False}
+    assert not calls
+
+
+async def test_env_proxy_diagnostic_does_not_report_direct_connection_as_success(monkeypatch):
     config = outbound.normalize_config({"enabled": True, "mode": "env"})
-    assert "proxy" not in outbound.client_options(config, "https://service.example")
-    monkeypatch.setenv("HTTPS_PROXY", "http://env.example:8080")
-    options = outbound.client_options(config, "https://service.example")
-    assert options == {"proxy": "http://env.example:8080", "trust_env": True}
-    assert not {"transport", "mounts"} & options.keys()
-    monkeypatch.setenv("NO_PROXY", "service.example")
-    assert outbound.client_options(config, "https://service.example") == {"trust_env": False}
+    monkeypatch.setattr(outbound, "getproxies_environment", lambda: {"https": "http://env.example:8080", "no": "*"})
+    monkeypatch.setattr(outbound, "build_client", lambda *args, **kwargs: pytest.fail("diagnostic used a direct client"))
+    with pytest.raises(outbound.ProxyDiagnosticError, match="未使用代理"):
+        await outbound.validate_connection(config)
+
+
+def test_windows_system_proxy_uses_scheme_and_registry_bypass(monkeypatch):
+    winreg = pytest.importorskip("winreg")
+    values = {"ProxyEnable": 1, "ProxyServer": "http=one.example:8080;https=two.example:8443"}
+    monkeypatch.setattr(winreg, "OpenKey", lambda *args: SimpleNamespace(Close=lambda: None))
+
+    def query(key, name):
+        if name not in values:
+            raise FileNotFoundError(name)
+        return values[name], 0
+
+    monkeypatch.setattr(winreg, "QueryValueEx", query)
+    assert system_proxy.system_proxy("http://service.example") == "http://one.example:8080"
+    assert system_proxy.system_proxy("https://service.example") == "http://two.example:8443"
+    values["ProxyOverride"] = "*.internal.example;<local>"
+    assert system_proxy.system_proxy("https://svc.internal.example") is None
+    assert system_proxy.system_proxy("https://intranet") is None
+    values["ProxyEnable"] = 0
+    assert system_proxy.system_proxy("https://service.example") is None
+
+
+def test_macos_system_proxy_honors_native_exceptions(monkeypatch):
+    monkeypatch.setattr(system_proxy, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(system_proxy.request, "getproxies_macosx_sysconf",
+                        lambda: {"https": "http://mac.example:8080"}, raising=False)
+    monkeypatch.setattr(system_proxy.request, "proxy_bypass_macosx_sysconf",
+                        lambda host: host == "local.example", raising=False)
+    assert system_proxy.system_proxy("https://service.example") == "http://mac.example:8080"
+    assert system_proxy.system_proxy("https://local.example") is None
+    assert system_proxy.system_proxy("http://service.example") is None
+
+
+def test_linux_system_proxy_reads_gnome_manual_routing(monkeypatch):
+    monkeypatch.setattr(system_proxy, "sys", SimpleNamespace(platform="linux"))
+    settings = {
+        ("", "mode"): "'manual'",
+        ("", "ignore-hosts"): "['*.internal.example', '127.0.0.0/8']",
+        (".http", "host"): "'2001:db8::2'",
+        (".http", "port"): "8080",
+        (".https", "host"): "''",
+        (".socks", "host"): "''",
+    }
+
+    def run(args, **kwargs):
+        assert args[:2] == ["gsettings", "get"]
+        _, _, schema, key = args
+        return SimpleNamespace(stdout=settings[(schema.removeprefix("org.gnome.system.proxy"), key)])
+
+    monkeypatch.setattr(system_proxy.subprocess, "run", run)
+    system_proxy._gnome_proxy.cache_clear()
+    try:
+        assert system_proxy.system_proxy("https://service.example") == "http://[2001:db8::2]:8080"
+        assert system_proxy.system_proxy("https://svc.internal.example") is None
+        assert system_proxy.system_proxy("https://127.0.0.2") is None
+        settings[("", "mode")] = "'auto'"
+        system_proxy._gnome_proxy.cache_clear()
+        assert system_proxy.system_proxy("https://service.example") is None
+    finally:
+        system_proxy._gnome_proxy.cache_clear()
 
 
 async def test_clients_reuse_pool_until_policy_changes():

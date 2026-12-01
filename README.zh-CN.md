@@ -317,7 +317,7 @@ CIMD 支持两种元数据托管方式。本机／内网 MMG 可选 **外部静�
 
 ## 出站网络与代理
 
-管理员可在**系统设置 → 网络与代理**配置服务端 MCP、OAuth、嵌入与版本检查请求。默认关闭并忽略环境变量代理；保存只检查格式，连接测试仅作建议。新请求动态生效，进行中的响应流继续完成。Windows、Linux、macOS 共用手动 HTTP/SOCKS、黑白名单、TLS 与环境变量模式，详见[出站代理指南](wiki/operations/outbound-proxy.md)。 自定义 CA 通过控制台上传并校验，名单支持精确 hostname/IP、仅 IP 字面量的 CIDR 及子域名通配。OAuth 发现及令牌请求通过 HTTP/HTTPS 代理时仍连接已校验 IP，并使用原域名验证 TLS。
+管理员可在**系统设置 → 网络与代理**配置服务端 MCP、OAuth、嵌入与版本检查请求。默认关闭代理。自动模式优先使用网关进程的代理变量，其次读取 Windows、macOS 或 GNOME Linux 的静态系统代理。保存只检查格式，连接测试会提示校验目标是否走直连。新请求动态生效，进行中的响应流继续完成。手动 HTTP/SOCKS、黑白名单、TLS 与自定义 CA 详见[出站代理指南](wiki/operations/outbound-proxy.md)。公共 OAuth 通常连接已校验 IP，并使用原域名验证 TLS。Hugging Face MCP 的官方 OAuth 端点可在启用 TLS 验证时使用按域名放行的代理。管理员也可以为指定 OAuth 域名启用域名 CONNECT，由具备公网地址校验能力的代理负责校验。
 
 ## 配置与数据
 

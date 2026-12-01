@@ -11,7 +11,7 @@ ADMIN = Depends(admin_user)
 
 
 def public(value):
-    result = dict(value)
+    result = outbound.DEFAULTS | value
     result["password"] = outbound.REDACTED if value.get("password") else ""
     result["custom_ca"] = outbound_ca.ca_metadata(result.pop("custom_ca_path", None))
     return result
@@ -56,7 +56,7 @@ async def update_proxy_settings(data: dict, request: Request, user=ADMIN):
     invalidate_setting_cache(state.db, ["outbound_proxy"])
     await state.logs.audit("settings.outbound_proxy.update", actor.id, {
         "mode": value["mode"], "version": value["version"],
-        "changed_fields": [key for key in value if key != "version" and value[key] != previous[key]],
+        "changed_fields": [key for key in value if key != "version" and value[key] != previous.get(key, outbound.DEFAULTS[key])],
     }, target_type="settings")
     return public(value)
 

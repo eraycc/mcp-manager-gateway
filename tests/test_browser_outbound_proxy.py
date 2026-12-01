@@ -57,9 +57,47 @@ async def test_proxy_settings_disabled_validation_and_persistence(running_gatewa
         await page.reload()
         await expect(host).to_have_value("proxy.example")
         await expect(page.get_by_label("启用出站代理", exact=True)).to_be_checked()
+        mode = page.get_by_label("代理模式", exact=True)
+        await mode.select_option(label="跟随系统代理环境变量（自动）")
+        for label in ("代理协议", "代理主机", "代理端口", "代理认证", "代理用户名", "代理密码"):
+            await expect(page.get_by_label(label, exact=True)).to_be_hidden()
+        ssl = page.get_by_label("SSL 验证", exact=True)
+        await expect(ssl).to_be_enabled()
+        await ssl.select_option("custom_ca")
+        await expect(page.get_by_role("group", name="自定义 CA 文件", exact=True)).to_be_visible()
+        await ssl.select_option("default")
+        await expect(page.get_by_label("目标名单", exact=True)).to_be_visible()
+        await expect(page.get_by_label("目标名单", exact=True)).to_be_disabled()
+        await expect(page.get_by_label("代理校验 URL")).to_be_enabled()
+        domain_connect = page.get_by_role("checkbox", name="允许 OAuth 通过代理按域名连接", exact=True)
+        domain_hosts = page.get_by_label("允许的 OAuth 域名", exact=True)
+        await expect(domain_connect).not_to_be_checked()
+        await expect(domain_hosts).to_be_hidden()
+        await domain_connect.check()
+        await domain_hosts.fill("auth.example.com\nmcp.example.com")
+        manual_fields = {"scheme", "host", "port", "auth_type", "username", "password"}
+        async with page.expect_response(lambda r: r.url.endswith("/settings/outbound-proxy/test") and r.request.method == "POST") as response:
+            await page.get_by_role("button", name="测试代理连接", exact=True).click()
+        assert not manual_fields & (await response.value).request.post_data_json.keys()
+        async with page.expect_response(lambda r: r.url.endswith("/settings/outbound-proxy") and r.request.method == "PATCH") as response:
+            await page.get_by_role("button", name="保存代理设置", exact=True).click()
+        saved = await response.value
+        assert saved.status == 200
+        assert not manual_fields & saved.request.post_data_json.keys()
+        await page.reload()
+        await expect(mode).to_have_value("env")
+        await expect(domain_connect).to_be_checked()
+        await expect(domain_hosts).to_have_value("auth.example.com\nmcp.example.com")
+        assert saved.request.post_data_json["oauth_domain_hosts"] == ["auth.example.com", "mcp.example.com"]
+        await mode.select_option("manual")
+        await expect(domain_connect).to_be_checked()
+        await domain_connect.uncheck()
+        await expect(domain_hosts).to_be_hidden()
+        await expect(host).to_have_value("proxy.example")
+        await expect(page.get_by_label("代理用户名", exact=True)).to_have_value("user")
         await page.set_viewport_size({"width": 390, "height": 844})
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        assert len(calls) == 1
+        assert [call["mode"] for call in calls] == ["manual", "env"]
         assert not errors
         await browser.close()
 

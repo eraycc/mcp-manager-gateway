@@ -38,6 +38,10 @@ def canonical_resource(value):
 def normalized_prm_resource(value):
     """Normalize only PRM comparisons; preserve request and token resource bindings."""
     parsed = urlsplit(canonical_resource(value))
+    # HF advertises the canonical resource even when login is requested in the MCP URL.
+    if (parsed.query in {"login", "login="}
+            and (parsed.scheme, parsed.netloc, parsed.path.rstrip("/")) == ("https", "huggingface.co", "/mcp")):
+        parsed = parsed._replace(query="")
     return urlunsplit(parsed._replace(path=parsed.path.rstrip("/")))
 
 

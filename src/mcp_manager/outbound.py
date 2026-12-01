@@ -15,14 +15,16 @@ import anyio
 import httpx
 
 from .database import get_setting
-from .outbound_rules import matches
+from .outbound_rules import canonical_host, matches
 from .outbound_rules import parse_rule as _entry
+from .system_proxy import system_proxy
 
 DEFAULTS = {
     "enabled": False, "mode": "disabled", "scheme": "http", "host": "", "port": 8080,
     "auth_type": "none", "username": None, "password": None,
     "list_mode": "blacklist", "list_entries": [], "ssl_verify": "default",
     "custom_ca_path": None, "validation_url": "https://example.com/", "version": 0,
+    "oauth_domain_connect": False, "oauth_domain_hosts": [],
 }
 REDACTED = "[REDACTED]"
 _current_loader = ContextVar("outbound_config_loader", default=None)
@@ -35,6 +37,24 @@ def _endpoint(value):
         raise ValueError("validation_url must be an HTTP(S) URL without credentials")
     _ = parsed.port
     return parsed
+
+
+def _normalize_oauth_domain_hosts(entries):
+    if not isinstance(entries, list) or len(entries) > 500:
+        raise ValueError("允许的 OAuth 域名必须是最多 500 项的列表")
+    hosts = {}
+    message = "允许的 OAuth 域名必须是完整公网域名，不能包含通配符、IP、端口或路径"
+    for entry in entries:
+        if not isinstance(entry, str) or not entry.strip() or len(entry) > 253:
+            raise ValueError(message)
+        host = str(canonical_host(entry.strip()))
+        labels = host.split(".")
+        if (len(labels) < 2 or len(host) > 253 or labels[-1].isdigit()
+                or host.endswith((".localhost", ".local", ".internal", ".home.arpa"))
+                or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)):
+            raise ValueError(message)
+        hosts[host] = None
+    return list(hosts)
 
 
 def normalize_config(value):
@@ -87,6 +107,11 @@ def normalize_config(value):
         _entry(entry)
         if entry not in result["list_entries"]:
             result["list_entries"].append(entry)
+    if type(result["oauth_domain_connect"]) is not bool:
+        raise ValueError("oauth_domain_connect must be a boolean")
+    result["oauth_domain_hosts"] = _normalize_oauth_domain_hosts(result["oauth_domain_hosts"])
+    if result["oauth_domain_connect"] and not result["oauth_domain_hosts"]:
+        raise ValueError("启用 OAuth 域名代理时，请至少填写一个允许的 OAuth 域名")
     _endpoint(result["validation_url"])
     if result["ssl_verify"] == "custom_ca" and not result["custom_ca_path"]:
         raise ValueError("custom_ca_path is required")
@@ -108,34 +133,51 @@ def proxy_url(config):
     return f'{config["scheme"]}://{auth}{host}:{config["port"]}'
 
 
-def client_options(config, url, *, include_tls=True):
+def _routing_options(config, url):
     options = {"trust_env": False}
     mode = config["mode"] if config["enabled"] else "disabled"
-    if mode == "disabled":
-        return options
     if mode == "env":
-        # Read only process variables. urllib.getproxies() can fall back to OS settings.
         env = getproxies_environment()
-        bypass = matches(url, [x.strip() for x in env.get("no", "").split(",") if x.strip()], no_proxy=True)
-        proxy = None if bypass else env.get(urlsplit(str(url)).scheme, env.get("all"))
-        if proxy:
-            options.update(proxy=proxy, trust_env=True)
+        if any(env.get(scheme) for scheme in ("http", "https", "all")):
+            exclusions = [item.strip() for item in env.get("no", "").split(",") if item.strip()]
+            if not matches(url, exclusions, no_proxy=True):
+                proxy = env.get(urlsplit(str(url)).scheme, env.get("all"))
+                if proxy:
+                    options.update(proxy=proxy, trust_env=True)
+        elif proxy := system_proxy(url):
+            options["proxy"] = proxy
     elif mode == "manual":
         hit = matches(url, config["list_entries"])
         if (config["list_mode"] == "whitelist") == hit:
             options["proxy"] = proxy_url(config)
-    if not include_tls:
-        return options
-    if config["ssl_verify"] == "insecure":
-        options["verify"] = False
-    elif config["ssl_verify"] == "custom_ca":
-        options["verify"] = ssl.create_default_context(cafile=str(Path(config["custom_ca_path"])))
     return options
 
 
-def build_client(config, url, module=httpx, *, sni_hostname=None, **kwargs):
-    options = client_options(config, url)
-    options = kwargs | options
+def _tls_options(config):
+    if config["enabled"] and config["mode"] != "disabled":
+        if config["ssl_verify"] == "insecure":
+            return {"verify": False}
+        if config["ssl_verify"] == "custom_ca":
+            return {"verify": ssl.create_default_context(cafile=str(Path(config["custom_ca_path"])))}
+    return {}
+
+
+def client_options(config, url, *, include_tls=True):
+    routing = _routing_options(config, url)
+    return routing | _tls_options(config) if include_tls else routing
+
+
+async def _request_routing(config, url):
+    if config["enabled"] and config["mode"] == "env":
+        # System proxy lookup can call platform APIs or spawn gsettings.
+        return await anyio.to_thread.run_sync(_routing_options, config, url)
+    return _routing_options(config, url)
+
+
+def build_client(config, url, module=httpx, *, sni_hostname=None, routing=None, **kwargs):
+    if routing is None:
+        routing = _routing_options(config, url)
+    options = kwargs | routing | _tls_options(config)
     # HTTPS proxies have a TLS connection of their own in addition to the target.
     proxy = options.get("proxy")
     verify = options.get("verify", True)
@@ -190,10 +232,16 @@ class OutboundTransport(httpx.AsyncBaseTransport):
         self.module, self.builder, self.kwargs = module, builder, kwargs
         self.config, self.pools = None, {}
 
-    async def handle_async_request(self, request):
+    async def resolve_route(self, url):
         config = await self.loader() if self.loader else deepcopy(DEFAULTS)
+        return config, await _request_routing(config, url)
+
+    async def handle_async_request(self, request):
         route_url = request.extensions.get("outbound_original_url", str(request.url))
-        options = client_options(config, route_url, include_tls=False)
+        config, options = await self.resolve_route(route_url)
+        return await self.send_on_route(request, route_url, config, options)
+
+    async def send_on_route(self, request, route_url, config, options):
         retiring = []
         if config != self.config:
             retiring = list(self.pools.values())
@@ -206,6 +254,8 @@ class OutboundTransport(httpx.AsyncBaseTransport):
         if key not in self.pools:
             try:
                 kwargs = self.kwargs | ({"sni_hostname": hostname} if hostname else {})
+                if self.builder is None:
+                    kwargs["routing"] = options
                 client = (self.builder or build_client)(config, route_url, self.module, **kwargs)
             except BaseException:
                 with anyio.CancelScope(shield=True):
@@ -286,11 +336,17 @@ class ProxyDiagnosticError(ValueError):
 async def validate_connection(config):
     # Always probe the proxy itself, even when the target is absent from a whitelist.
     probe = dict(config, list_mode="blacklist", list_entries=[])
+    url = config["validation_url"]
     try:
         async with asyncio.timeout(5):
-            async with build_client(probe, config["validation_url"], timeout=5, follow_redirects=False) as client:
-                async with client.stream("GET", config["validation_url"]) as response:
-                    status = response.status_code
+            routing = await _request_routing(probe, url)
+            if not routing.get("proxy"):
+                raise ProxyDiagnosticError("此校验 URL 未使用代理，请检查代理设置及绕过规则")
+            async with (
+                build_client(probe, url, routing=routing, timeout=5, follow_redirects=False) as client,
+                client.stream("GET", url) as response,
+            ):
+                status = response.status_code
         if status == 407:
             raise ProxyDiagnosticError("代理认证失败，请检查用户名/密码")
         if not 200 <= status < 400:
