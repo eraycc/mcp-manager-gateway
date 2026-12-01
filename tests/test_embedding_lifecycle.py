@@ -130,19 +130,31 @@ async def test_startup_cleanup_runs_once_not_once_per_hour(db_app, indexed_vecto
     assert calls == [True]
 
 
-async def test_disable_does_not_trigger_cache_cleanup_or_drop_vectors(db_app, indexed_vectors, monkeypatch):
-    row, _scope, _tools, _requests = indexed_vectors
+async def test_disable_preserves_vectors_for_reenable(db_app, indexed_vectors, monkeypatch):
+    from test_exact_route_scalability import downstream
+
+    row, _scope, tools, requests = indexed_vectors
     state = db_app.app.state
 
     async def forbidden(*args, **kwargs):
         raise AssertionError("Disabling is not a cache invalidation event")
 
-    monkeypatch.setattr(state.catalog, "on_cache_change", forbidden)
-    monkeypatch.setattr(state.catalog.index, "on_publish", forbidden)
-    await state.catalog.update(row.id, {"mode": "disabled"}, user_id=db_app.actor["id"])
+    with monkeypatch.context() as patch:
+        patch.setattr(state.catalog, "on_cache_change", forbidden)
+        patch.setattr(state.catalog.index, "on_publish", forbidden)
+        await state.catalog.update(row.id, {"mode": "disabled"}, user_id=db_app.actor["id"])
     async with state.db.session() as session:
         vectors = list((await session.scalars(select(EmbeddingVector))).all())
     assert len(vectors) == 3
+
+    downstream(monkeypatch, db_app, tools)
+    enabled = await state.catalog.update(row.id, {"mode": "lazy"}, user_id=db_app.actor["id"])
+    scope = await state.catalog.index_scope(enabled)
+    generation = (await state.catalog.index.get_summary(scope))["generation"]
+    _, candidates = await state.catalog.index.query_tool_entries([generation], limit=3)
+    scores, status = await state.embeddings.score_candidates(scope, candidates, "description", CONFIG)
+    assert status == {"mode": "hybrid", "semantic_status": "ready"}
+    assert len(scores) == 3 and requests == ["description"]
 
 
 async def test_legacy_resource_cache_follows_exact_definition_changes(db_app, indexed_vectors):
