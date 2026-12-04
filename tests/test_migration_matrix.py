@@ -44,8 +44,17 @@ async def test_upgrade_preserves_legacy_identity_and_payload(db_settings):
                 "('legacy-proposal','legacy-user','legacy-token','legacy','','[]','[]',"
                 "'{\"sealed\":\"unchanged-marker\"}','pending','','2026-10-13 00:00:00','2026-10-13 00:00:00')"
             ))
+            await connection.execute(text(
+                "INSERT INTO mcp_servers (id,slug,name,description,tags,transport,mode,isolation,config,revision,created_at) "
+                "VALUES ('older','older','Older','','[]','stdio','lazy','service','{}',1,'2026-10-12 00:00:00'),"
+                "('newer','newer','Newer','','[]','stdio','lazy','service','{}',1,'2026-10-13 00:00:00')"
+            ))
         await db.initialize()
         async with db.session() as session:
+            stored_order = await session.execute(text(
+                "SELECT service_id, sort_index FROM mcp_global_order ORDER BY sort_index"
+            ))
+            assert stored_order.all() == [("newer", 1), ("older", 2)]
             row = await session.get(McpProposal, "legacy-proposal")
             assert row.payload == {"sealed": "unchanged-marker"}
             assert row.revision == 1 and row.test_run_id is None and row.public_name is None

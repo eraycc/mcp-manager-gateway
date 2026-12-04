@@ -79,8 +79,6 @@ html,body,#app{min-height:100vh}html:has(body.dark){background:#101726}.shell{mi
 .toolbar>label.filter-submit-field{display:grid;grid-template-rows:auto auto;align-content:start}
 .toolbar>label.filter-submit-field>.field-label{min-height:1.55em;line-height:1.55}
 
-.credential-service{justify-content:space-between}.credential-service-name{display:flex;align-items:center;gap:10px;min-width:0}.credential-service>.actions{justify-content:flex-end}
-@media(max-width:720px){.credential-service{align-items:flex-start}.credential-service>.actions{width:100%;justify-content:flex-start}}
 
 
 /* Compact top-bar menus, update badges, and translation settings. */
@@ -176,10 +174,6 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 
 .capability-summary{display:flex;flex-wrap:wrap;gap:2px 10px;max-width:260px;white-space:normal;color:var(--muted);font-size:11px}
 .capability-summary>span{white-space:nowrap}
-.credential-service-info{flex:1;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
-.credential-service-name{flex-wrap:wrap}
-.credential-service-description{margin:0;color:var(--muted);font-size:12px;white-space:pre-wrap}
-.credential-service-info .capability-summary{max-width:none}
 
 .service-capabilities{display:grid;gap:5px;max-width:260px;white-space:normal;overflow-wrap:anywhere}
 .service-capabilities .capability-summary{flex-direction:column;gap:2px}
@@ -254,3 +248,52 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 @media(max-width:720px){.audit-detail-facts{grid-template-columns:1fr}.audit-overview{align-items:flex-start}.audit-retention{width:100%;justify-content:space-between}.audit-page .toolbar>input,.audit-page .toolbar>select{min-width:0;flex:1 1 140px}}
 
 .storage-governance{min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;padding:16px}.storage-governance .stack,.storage-governance .table-scroll,.storage-governance details{min-width:0;max-width:100%}.storage-governance summary{cursor:pointer;color:var(--accent);padding:8px 0}.storage-governance details[open] summary{margin-bottom:16px}.storage-governance p,.storage-governance small{overflow-wrap:anywhere}
+
+
+/* Service ordering and console list layout */
+.service-sort{display:flex;align-items:center;gap:2px;width:max-content;white-space:nowrap}
+.service-sort input{width:max(2.65rem,calc(var(--position-digits,1)*1ch + 8px));min-height:38px;padding:6px 3px;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
+.service-sort input::-webkit-inner-spin-button,.service-sort input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+[data-service-sort-handle]{display:grid;place-items:center;flex:none;width:28px;height:38px;border-radius:6px;color:var(--muted);cursor:grab;touch-action:none;user-select:none}
+[data-service-sort-handle]::before{content:'';width:13px;height:19px;background:radial-gradient(circle,currentColor 1.4px,transparent 1.7px) 0 0/6px 6px}
+[data-service-sort-handle]:hover,.service-sorting [data-service-sort-handle]{background:var(--hover);color:var(--accent)}
+.service-sorting,.service-sorting [data-service-sort-handle]{cursor:grabbing;user-select:none}
+.service-sort-source{opacity:.55}
+[data-service-drop="before"]{box-shadow:inset 0 3px var(--accent)}
+[data-service-drop="after"]{box-shadow:inset 0 -3px var(--accent)}
+.service-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;max-height:4.65em;overflow:hidden;margin:4px 0 0;color:var(--muted);font-size:.92rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.service-description-trigger{display:block;width:100%;min-height:0;margin:4px 0 0;padding:0;border:0;background:none;text-align:start}
+.service-description-trigger .service-description{margin:0}
+.service-description-trigger:hover{background:none}
+.service-description-trigger:hover .service-description{color:var(--accent)}
+.service-description-full{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.service-table,.profile-service-list{--service-row-height:8rem}
+.service-table .table-scroll,.profile-service-list .table-scroll{overscroll-behavior-x:contain}
+.service-table .table-scroll:focus-visible,.profile-service-list .table-scroll:focus-visible{outline-offset:-3px}
+.service-table table{min-width:64rem}
+.service-table th{padding:10px 12px}
+.service-table tbody td{height:var(--service-row-height);padding:8px 12px;vertical-align:middle}
+.service-table tbody td:first-child input{display:block;margin:0 auto}
+.service-table th:nth-child(2),.service-table [data-column="排序"]{padding-inline:6px}
+.service-table [data-column="服务名称"]{width:32%;min-width:15rem;white-space:normal}
+.service-identity{max-width:34rem}
+.service-identity strong,.credential-service-name strong{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.service-identity.has-failure .service-description{-webkit-line-clamp:2;line-clamp:2;max-height:3.1em}
+.service-table .service-capabilities{gap:4px;line-height:1.35;white-space:nowrap}
+.profile-service-list>.toolbar,.profile-service-list>.pagination{padding-inline:0}
+.profile-service-list table{font-size:inherit}
+.credential-service td{height:var(--service-row-height);padding:8px;vertical-align:middle}
+.credential-service td:not(.credential-service-info){width:1%}
+.credential-service td:first-child{padding-inline:4px 6px}
+.credential-service td:empty{padding-inline:0}
+.credential-service-info{min-width:13rem;white-space:normal}
+.credential-service-name{display:flex;align-items:center;gap:8px;min-width:0}
+.credential-service-name .badge{flex:none}
+.credential-service .capability-summary{flex-direction:column;gap:2px;align-items:flex-start}
+.credential-service .actions{gap:6px}
+@media(max-width:720px){
+ .service-sort input,[data-service-sort-handle]{min-height:44px}
+ [data-service-sort-handle]{width:44px}
+ .service-table .actions button,.profile-service-list .actions button{min-height:44px}
+ .service-table .pagination,.profile-service-list .pagination{gap:6px}
+}

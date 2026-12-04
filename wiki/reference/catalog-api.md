@@ -33,6 +33,12 @@
 
 大目录集成应使用摘要分页和单条详情；服务/提议列表遇到超限时减小 `page_size`。旧测试响应默认仍兼容小目录；需要大目录诊断时显式使用 `summary=true`。现有目录缓存的显式升级导入另见[备份与迁移](../operations/backup-and-migration.md)。
 
+## Service list order
+
+`GET /api/v1/mcps` 默认按全局顺序分页。传 `order=personal` 可按当前用户的个人顺序查看有权访问的启用服务。列表每项包含 `sort_index`，响应的 `order_total` 是搜索、状态等筛选前的可排序服务数。筛选会影响分页总数 `total`，同时保留每项的全局位置。
+
+管理员用 `PATCH /api/v1/mcps/order` 调整全局顺序。登录用户用 `PATCH /api/v1/me/mcp-order` 调整自己的顺序。两者都接受 `{"service_id":"<service-id>","position":3}`，把服务插到目标位置并顺延中间的项。位置必须是 1 到 `order_total` 之间的整数。越界返回 422，服务不存在或不可排序时返回 404。修改按数据库事务串行处理，每次移动都在提交时根据最新序列执行，成功后返回 `sort_index`。
+
 ## MCP protocol pagination
 
 `gateway_search_tools` accepts optional `names_only: true` for complete name traversal without reading definition artifacts. Obtain the original full `inputSchema` through exact search before `gateway_call`. Providers in each response belong only to that page. Follow opaque `next_cursor` with unchanged query and page size; identity, permission, credentials, generation, feature or retrieval changes invalidate it. Native lists use `nextCursor`. `gateway_search_resources` accepts `limit` and `cursor`, returns summary items and a total. Whole JSON-RPC responses include all text and structured representations in the 1 MiB budget. Individual oversized contracts fail explicitly with `catalog_entry_too_large`.

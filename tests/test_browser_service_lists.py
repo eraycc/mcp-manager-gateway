@@ -62,6 +62,7 @@ async def mock_records(page, path, rows, submissions):
         await route.fulfill(json={
             "items": filtered[(number - 1) * size:number * size], "total": len(filtered),
             "page": number, "page_size": size, "total_pages": (len(filtered) + size - 1) // size,
+            "order_total": len(rows),
         })
     await page.route("**/api/v1" + path + "?*", handler)
     await page.route("**/api/v1" + path + "/*", handler)
@@ -191,14 +192,13 @@ async def test_service_and_profile_show_cached_capability_counts_and_description
     await page.set_viewport_size({"width": 320, "height": 844})
     await expect(page.locator(".shell")).to_have_css("margin-left", "0px")
     overflow = await available.evaluate("""node => {
-        const card = node.getBoundingClientRect(), range = document.createRange();
-        range.selectNodeContents(node.querySelector('.credential-service-description'));
-        return {width: innerWidth, right: card.right, scroll: node.scrollWidth, client: node.clientWidth,
-                outside: [...range.getClientRects()].some(r => r.right > card.right + 1 || r.left < card.left)};
+        const scroller = node.closest('.table-scroll');
+        const description = node.querySelector('.service-description');
+        return {bodyFits: document.body.scrollWidth <= innerWidth,
+                horizontalScroll: scroller.scrollWidth > scroller.clientWidth,
+                descriptionFits: description.scrollWidth <= description.clientWidth + 1};
     }""")
-    assert overflow["right"] <= overflow["width"] + 1, overflow
-    assert overflow["scroll"] <= overflow["client"] + 1, overflow
-    assert not overflow["outside"], overflow
+    assert all(overflow.values()), overflow
 
 
 @pytest.mark.parametrize("module,path,action", [
@@ -286,3 +286,191 @@ async def test_admin_personal_capabilities_show_own_authentication_and_user_tota
         ["工具 0", "资源 0", "提示词 0", "资源模板 0"],
     )
     await expect(failed).to_contain_text("已认证 3 / 4")
+
+
+async def test_profile_scroll_width_follows_current_page_actions(console_page):
+    page, url = console_page
+    rows = [{**service(index), "sort_index": index + 1} for index in range(11)]
+    await mock_records(page, "/mcps", rows, [])
+
+    async def credentials(route):
+        items = [{
+            "id": "row-10", "required": True, "isolation": "user", "auth_type": "oauth",
+            "config_isolation": "user", "action": "authorize", "state": "pending_authorization",
+        }] if "row-10" in route.request.post_data_json["ids"] else []
+        await route.fulfill(json={"items": items})
+
+    await page.route("**/api/v1/mcps/credentials/status-batch", credentials)
+    await page.set_viewport_size({"width": 900, "height": 740})
+    await page.goto(url + "/#/profile?services_size=10")
+    services = page.get_by_role("region", name="服务列表")
+    scroller = services.locator(".table-scroll")
+    await expect(services.get_by_role("button", name="查看能力")).to_have_count(10)
+    assert await scroller.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    counts = services.locator(".credential-service").first.locator(".capability-summary > span")
+    vertical_positions = await counts.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().top)")
+    assert len(vertical_positions) == 4 and vertical_positions == sorted(set(vertical_positions))
+
+    await page.set_viewport_size({"width": 390, "height": 844})
+    assert await scroller.evaluate("node => node.scrollWidth > node.clientWidth")
+    await scroller.evaluate("node => node.scrollLeft = node.scrollWidth")
+    available = services.get_by_role("button", name="查看能力").first
+    right_gap = await available.evaluate("node => node.closest('.table-scroll').getBoundingClientRect().right"
+                                         " - node.getBoundingClientRect().right")
+    assert 0 <= right_gap <= 18, right_gap
+
+    await page.set_viewport_size({"width": 900, "height": 740})
+    await services.get_by_role("button", name="下一页", exact=True).click()
+    await expect(services.get_by_role("button", name="OAuth 配置")).to_be_visible()
+    assert await scroller.evaluate("node => node.scrollWidth > node.clientWidth")
+    await scroller.evaluate("node => node.scrollLeft = node.scrollWidth")
+    await expect(services.get_by_role("button", name="授权", exact=True)).to_be_in_viewport()
+
+    await services.get_by_role("button", name="上一页", exact=True).click()
+    await expect(services.get_by_role("button", name="查看能力")).to_have_count(10)
+    assert await scroller.evaluate("node => node.scrollWidth <= node.clientWidth + 1 && node.scrollLeft === 0")
+
+
+async def test_console_service_sort_and_profile_pagination(console_page, running_gateway):  # noqa: F811
+    from mcp_manager.database import McpServer
+
+    page, url = console_page
+    app, _, _, _, _ = running_gateway
+    description = "A readable service description " * 12 + "end of the description."
+    async with app.state.db.locked() as session:
+        for index in range(12):
+            session.add(McpServer(
+                slug=f"sort-{index:02}", name=f"Sort {index:02}",
+                description=description if index != 7 else "Short description",
+                transport="stdio", mode="lazy", config=app.state.catalog.seal({"command": "never"}),
+            ))
+            await session.flush()
+
+    async def assert_description_clamped(description):
+        visible, total, line_height = await description.evaluate("""node => [
+            node.clientHeight, node.scrollHeight, parseFloat(getComputedStyle(node).lineHeight)
+        ]""")
+        assert 2 * line_height < visible <= 3 * line_height + 1
+        assert total > visible
+
+    async def assert_centered_controls(row, count):
+        offsets, input_width = await row.evaluate("""row => {
+            const center = node => {
+                const {top, height} = node.getBoundingClientRect();
+                return top + height / 2;
+            };
+            const controls = row.querySelectorAll('input[type="checkbox"], [data-service-sort-handle], [data-service-position]');
+            return [Array.from(controls, node => Math.abs(center(node) - center(row))),
+                row.querySelector('[data-service-position]').getBoundingClientRect().width];
+        }""")
+        assert len(offsets) == count and max(offsets) <= 1, offsets
+        assert input_width <= 40
+
+    async def uniform_row_height(rows, expected=None):
+        heights = await rows.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().height)")
+        assert len(heights) > 1 and max(heights) - min(heights) <= 1, heights
+        if expected is not None:
+            assert abs(heights[0] - expected) <= 1, heights
+        return heights[0]
+
+    async def horizontal_drag(scroller, target, *, touch=False):
+        await scroller.evaluate("node => node.scrollLeft = 0")
+        await target.scroll_into_view_if_needed()
+        box = await target.bounding_box()
+        x = min(box["x"] + box["width"] / 2, page.viewport_size["width"] - 20)
+        y = box["y"] + box["height"] / 2
+        if touch:
+            cdp = await page.context.new_cdp_session(page)
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for delta in range(20, 141, 20):
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x - delta, "y": y}]})
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            await cdp.detach()
+        else:
+            await page.mouse.move(x, y)
+            await page.mouse.down()
+            await page.mouse.move(x - 140, y, steps=8)
+            await page.mouse.up()
+        await page.wait_for_function("node => node.scrollLeft > 20", arg=await scroller.element_handle(), timeout=4000)
+        await scroller.evaluate("node => node.scrollLeft = 0")
+
+    async def drag(name, target, *, touch=False):
+        source = page.get_by_title(f"拖动排序 Sort {name}").first
+        destination = page.get_by_title(f"拖动排序 Sort {target}").first
+        await source.scroll_into_view_if_needed()
+        await destination.scroll_into_view_if_needed()
+        a, b = await source.bounding_box(), await destination.bounding_box()
+        start = {"x": a["x"] + a["width"] / 2, "y": a["y"] + a["height"] / 2}
+        end = {"x": b["x"] + b["width"] / 2, "y": b["y"] + b["height"] / 2}
+        path = "/me/mcp-order" if touch else "/mcps/order"
+        async with page.expect_response(lambda res: res.url.endswith(path) and res.request.method == "PATCH") as saved:
+            if touch:
+                cdp = await page.context.new_cdp_session(page)
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [start]})
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [end]})
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                await cdp.detach()
+            else:
+                await page.mouse.move(start["x"], start["y"])
+                await page.mouse.down()
+                await page.mouse.move(end["x"], end["y"], steps=8)
+                await page.mouse.up()
+        assert (await saved.value).ok
+
+    await page.goto(url + "/#/mcps?page_size=10")
+    position = page.get_by_role("spinbutton", name="Sort 11 的全局序号", exact=True)
+    await expect(position).to_have_value("1")
+    admin_rows = page.locator(".service-table tbody tr")
+    await assert_centered_controls(admin_rows.first, 3)
+    assert await admin_rows.first.locator("td").evaluate_all(
+        "cells => cells.every(cell => getComputedStyle(cell).verticalAlign === 'middle')"
+    )
+    desktop_height = await uniform_row_height(admin_rows)
+    visible_description = page.get_by_text(description.strip(), exact=True).first
+    await expect(visible_description).to_be_visible()
+    await assert_description_clamped(visible_description)
+    await visible_description.hover()
+    await expect(page.get_by_role("button", name="查看 Sort 11 的完整描述")).to_have_attribute("title", description)
+    await drag("10", "11")
+    await expect(position).to_have_value("2")
+    async with page.expect_response(lambda res: res.url.endswith("/mcps/order") and res.request.method == "PATCH") as saved:
+        await position.fill("12")
+        await position.press("Enter")
+    assert (await saved.value).ok
+    await expect(position).to_have_count(0)
+
+    admin_scroll = page.locator(".service-table .table-scroll")
+    await page.set_viewport_size({"width": 900, "height": 740})
+    await uniform_row_height(admin_rows, desktop_height)
+    await horizontal_drag(admin_scroll, admin_rows.first.locator(".service-description"))
+    await expect(page.get_by_role("dialog")).to_have_count(0)
+    await page.set_viewport_size({"width": 390, "height": 844})
+    await page.evaluate("async () => (await import('/shell-controls.js')).setTheme('dark')")
+    await expect(page.locator("body.dark")).to_be_visible()
+    await uniform_row_height(admin_rows, desktop_height)
+    await assert_centered_controls(admin_rows.first, 3)
+    assert await page.locator("body").evaluate("node => node.scrollWidth <= innerWidth")
+    await page.goto(url + "/#/profile")
+    services = page.get_by_role("region", name="服务列表")
+    await services.get_by_label("每页条数").select_option("10")
+    await services.get_by_label("跳转页码").fill("2")
+    await services.get_by_role("button", name="跳转", exact=True).click()
+    await expect(services.get_by_role("spinbutton", name="Sort 11 的全局序号")).to_have_value("12")
+    await services.get_by_role("button", name="上一页", exact=True).click()
+    await drag("09", "10", touch=True)
+    await expect(services.get_by_role("spinbutton", name="Sort 09 的全局序号")).to_have_value("1")
+    await page.reload()
+    await expect(services.get_by_role("spinbutton", name="Sort 09 的全局序号")).to_have_value("1")
+    profile_rows = services.locator(".credential-service")
+    mobile_height = await uniform_row_height(profile_rows)
+    await assert_centered_controls(profile_rows.first, 2)
+    await horizontal_drag(services.locator(".table-scroll"), profile_rows.first.locator("strong"), touch=True)
+    await assert_description_clamped(services.locator(".service-description").first)
+    assert await page.locator("body").evaluate("node => node.scrollWidth <= innerWidth")
+    await services.get_by_role("button", name="查看 Sort 09 的完整描述").click()
+    details = page.get_by_role("dialog", name="Sort 09 · 服务描述")
+    await expect(details.locator(".service-description-full")).to_have_text(description)
+    await details.get_by_role("button", name="关闭").click()
+    await page.set_viewport_size({"width": 1440, "height": 900})
+    await uniform_row_height(profile_rows, mobile_height)
+    await assert_centered_controls(profile_rows.first, 2)

@@ -365,3 +365,52 @@ async def test_capability_summary_get_never_selects_full_configuration(db_app):
         assert not any(re.search(r"mcp_servers\.config(?:\s|,)", sql) for sql in statements)
     finally:
         event.remove(db_app.db.engine.sync_engine, "before_cursor_execute", trace)
+
+
+async def test_web_service_order_is_inserted_paginated_and_isolated(db_app):
+    web = db_app.web
+    services = []
+    async with db_app.db.locked() as session:
+        for index in range(5):
+            row = McpServer(
+                slug=f"ordered-{index}", name=f"Ordered {index}", transport="stdio",
+                mode="lazy", config=db_app.app.state.catalog.seal({"command": "never"}),
+            )
+            session.add(row)
+            await session.flush()
+            services.append(row.id)
+    original = list(reversed(services))
+
+    async def listing(order="global", **params):
+        result = await web.get("/api/v1/mcps", params={"order": order, **params})
+        assert result.status_code == 200, result.text
+        data = result.json()
+        return [row["id"] for row in data["items"]], [row["sort_index"] for row in data["items"]]
+
+    async def move(path, service_id, position):
+        return await web.patch("/api/v1" + path, json={"service_id": service_id, "position": position})
+
+    assert await listing(page=2, page_size=2) == (original[2:4], [3, 4])
+    assert (await move("/me/mcp-order", original[4], 3)).status_code == 200
+    personal = [*original[:2], original[4], *original[2:4]]
+    assert await listing("personal") == (personal, [1, 2, 3, 4, 5])
+    assert (await move("/mcps/order", original[0], 5)).status_code == 200
+    shared = [*original[1:], original[0]]
+    assert await listing() == (shared, [1, 2, 3, 4, 5])
+    assert await listing("personal", page=2, page_size=2) == (personal[2:4], [3, 4])
+    assert await listing("personal", q="Ordered 0") == ([original[4]], [3])
+    invalid = await move("/me/mcp-order", original[0], 6)
+    assert invalid.status_code == 422 and "5" in invalid.json()["detail"]
+
+    created = await web.post("/api/v1/users", json={
+        "username": "sort-member", "password": "password12345", "scope_mode": "selected",
+        "mcp_ids": [original[0], original[2], original[4]],
+    })
+    assert created.status_code == 200, created.text
+    await web.post("/api/v1/auth/login", json={"username": "sort-member", "password": "password12345"})
+    web.headers["X-CSRF-Token"] = web.cookies["mcp_csrf"]
+    assert await listing("personal") == ([original[2], original[4], original[0]], [1, 2, 3])
+    assert (await move("/mcps/order", original[0], 1)).status_code == 403
+    assert (await move("/me/mcp-order", original[1], 1)).status_code == 404
+    assert (await move("/me/mcp-order", original[0], 1)).status_code == 200
+    assert await listing("personal") == ([original[0], original[2], original[4]], [1, 2, 3])

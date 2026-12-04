@@ -92,11 +92,11 @@ async def _reflect(db):
     return metadata.tables
 
 
-async def _batches(engine, selectable, *, where=None, keys=None, limit=250):
+async def _batches(engine, selectable, *, where=None, keys=None, columns=None, limit=250):
     keys = list(keys or selectable.primary_key.columns)
     previous = None
     while True:
-        statement = select(selectable).order_by(*keys).limit(limit)
+        statement = select(*(columns or [selectable])).order_by(*keys).limit(limit)
         if where is not None:
             statement = statement.where(where)
         if previous is not None:
@@ -311,7 +311,7 @@ async def _controls(db, receipt):
         await session.execute(text("DELETE FROM storage_migration_health"))
         await session.execute(text("DELETE FROM storage_migration_owners"))
     owners = ["service", "anonymous"]
-    async for rows in _batches(db.engine, User.__table__):
+    async for rows in _batches(db.engine, User.__table__, columns=[User.__table__.c.id]):
         owners.extend(row["id"] for row in rows)
         async with db.derived.locked() as session:
             await session.execute(text("INSERT INTO storage_migration_owners(hash,owner) VALUES(:hash,:owner)"),

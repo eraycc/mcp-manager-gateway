@@ -1,7 +1,9 @@
 """Web catalog administration; every operation uses the shared runtime."""
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
 
 from .audit_context import audited
 from .catalog import restore, web_authorizer
@@ -11,6 +13,7 @@ from .diagnostics import diagnostic_secrets, sanitize_diagnostic_error
 from .identity import admin_user, current_user, effective_mcp_ids
 from .imports import deduplicate, normalize_import, scan_sources
 from .runtime import GatewayError, ServerSpec
+from .service_order import move_service, service_positions, visible_services
 from .transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
@@ -68,7 +71,7 @@ def lightweight_public(cat, row, user_id):
 @router.get("/mcps")
 async def listing(request: Request, q: str = "", page: int = 1, page_size: int = 20,
                   mode: str = "", transport: str = "", status: str = "",
-                  enabled_only: bool = False, user=USER):
+                  enabled_only: bool = False, order: Literal["global", "personal"] = "global", user=USER):
     from sqlalchemy import Text, cast, func, or_, select
     from sqlalchemy.orm import load_only
 
@@ -78,9 +81,9 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         raise HTTPException(422, "Invalid status")
     cat = request.app.state.catalog
     actor = await web_authorizer(request, require_admin=False)()
-    filters = []
-    if actor.role != "admin" and actor.scope_mode != "all":
-        filters.append(McpServer.id.in_(actor.mcp_ids))
+    personal = order == "personal"
+    visibility = visible_services(actor, enabled_only=personal)
+    filters = list(visibility)
     if mode:
         filters.append(McpServer.mode == mode)
     if enabled_only:
@@ -97,25 +100,31 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         "id", "slug", "name", "description", "tags", "transport", "mode", "isolation", "revision",
         "created_at", "auth_type", "config_isolation"
     )]
-    statement = select(McpServer).options(load_only(*fields)).where(*filters).order_by(
-        McpServer.created_at.desc(), McpServer.id
-    )
+    positions = service_positions(actor, personal=personal)
+    candidates_query = select(McpServer).options(load_only(*fields)).where(*filters)
+    statement = (candidates_query.add_columns(positions.c.sort_index, positions.c.order_total)
+                 .join(positions, positions.c.id == McpServer.id).order_by(positions.c.sort_index))
     async with cat.db.session() as session:
         if status:
             # Runtime status is not a persisted SQL column; filter only tiny metadata candidates.
-            candidates = list((await session.scalars(statement)).all())
+            candidates = list((await session.scalars(candidates_query)).all())
             ids = [row.id for row in candidates if lightweight_status(cat, row, actor.id) == status]
             filters.append(McpServer.id.in_(ids))
             statement = statement.where(McpServer.id.in_(ids))
         total = await session.scalar(select(func.count()).select_from(McpServer).where(*filters))
-        rows = list((await session.scalars(statement.offset((page - 1) * page_size).limit(page_size))).all())
+        records = (await session.execute(statement.offset((page - 1) * page_size).limit(page_size))).all()
+        order_total = records[0].order_total if records else await session.scalar(
+            select(func.count()).select_from(McpServer).where(*visibility)
+        )
+    rows = [row for row, _, _ in records]
     scopes = await cat.index_scopes(rows, actor.id)
     summaries = await cat.index.get_summaries(scopes.values())
     credentials = (await cat.credentials.configuration_summaries(rows, actor.id)
                    if actor.role == "admin" else {})
     items = []
-    for row in rows:
+    for row, sort_index, _ in records:
         item = lightweight_public(cat, row, actor.id)
+        item["sort_index"] = sort_index
         if row.mode != "disabled" and row.id in summaries:
             item.update(summaries[row.id])
         if row.id in credentials:
@@ -123,7 +132,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         items.append(item)
     from .http_budget import ensure_json_budget
 
-    result = {"items": items, "total": total, "page": page, "page_size": page_size,
+    result = {"items": items, "total": total, "page": page, "page_size": page_size, "order_total": order_total,
               "total_pages": (total + page_size - 1) // page_size}
     await ensure_json_budget(result)
     fresh = await web_authorizer(request, require_admin=False)()
@@ -133,6 +142,27 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
     if await cat.index_scopes(rows, fresh.id) != scopes:
         raise GatewayError("credential_changed", "MCP credential scope changed during service query")
     return result
+
+
+class ServiceMove(BaseModel):
+    service_id: str = Field(min_length=1, max_length=36)
+    position: int = Field(strict=True)
+
+
+async def apply_service_move(request: Request, data: ServiceMove, *, personal: bool):
+    async with request.app.state.db.locked() as session:
+        actor = await web_authorizer(request, require_admin=not personal)(session)
+        return await move_service(session, actor, personal=personal, **data.model_dump())
+
+
+@router.patch("/mcps/order")
+async def move_global_service(data: ServiceMove, request: Request, user=ADMIN):
+    return await apply_service_move(request, data, personal=False)
+
+
+@router.patch("/me/mcp-order")
+async def move_personal_service(data: ServiceMove, request: Request, user=USER):
+    return await apply_service_move(request, data, personal=True)
 
 
 @router.post("/mcps")

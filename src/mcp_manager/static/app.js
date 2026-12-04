@@ -1,5 +1,6 @@
-import{$,el,icon,pretty,api,button,toast,run,field,selectField,check,jsonField,dialog,formDialog,detail,download,directDownload,badge,date,route,navigate,title,loading,empty,allPages,jobDialog,tablePage,resetTableSelection,capabilitySummary,cacheInfo,pagedList,tabPanels,enableTableDragging}from './core.js';
+import{$,el,icon,pretty,api,button,toast,run,field,selectField,check,jsonField,dialog,formDialog,detail,download,directDownload,badge,date,route,navigate,title,loading,empty,allPages,jobDialog,tablePage,resetTableSelection,capabilitySummary,cacheInfo,pagedList,tabPanels,enableTableDragging,renderPagination,tablePageSizes}from './core.js';
 import{mcpEditor,proposalEditor,mcpTools,mcpImport,oauthDialog,credentialDialog,credentialStateLabel}from './mcps.js';
+import{createServiceOrder}from './service-order.js';
 import{embeddingSettings}from './search-settings.js';
 import{storageSettings}from './storage-settings.js';
 import{auditLogs}from './audit-logs.js';
@@ -187,7 +188,28 @@ function serviceCapabilities(row){
   summary.current_user_configured||row.cache_stale?capabilitySummary(row,{includeUnavailable:summary.current_user_configured}):null,
   el('span',{class:'subtext',title:'统计有权访问此服务的启用用户（包含管理员）；凭据须完整保存，OAuth 还需有效授权。'},'已认证 '+summary.configured_users+' / '+summary.total_users))
 }
-async function mcps(main,signal){main.append(title('MCP 服务','集中配置服务，按需启动，共享 MCP 完整能力。',[button('导入配置',()=>mcpImport(refresh)),button('导出配置',()=>ask('是否导出全部 MCP 服务配置为 JSON 文件？敏感字段将脱敏，重新导入后需补齐。',async()=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{include_secrets:false}})))),button('新增服务',()=>mcpEditor(null,refresh),'primary')]));await tablePage(main,{path:'/mcps',signal,columns:[['服务名称',x=>el('div',{},el('strong',{},x.name),el('span',{class:'subtext'},x.description||x.slug),x.startup_failure_count>0?el('span',{class:x.status==='failed'?'subtext danger':'subtext'},'连续失败 '+x.startup_failure_count+' 次 · '+(x.last_startup_error||'原因未知')):null)],['传输',x=>badge(x.transport)],['运行策略',x=>badge(x.mode)],['运行状态',x=>badge(x.status||'stopped')],['能力列表',serviceCapabilities],['缓存状态 / 时间',x=>cacheInfo(x)]],filters:[['transport','传输',[['stdio','stdio'],['streamable-http','Streamable HTTP'],['sse','SSE'],['rest','REST']]],['mode','策略',[['lazy','按需'],['eager','常驻'],['disabled','禁用']]],['status','状态',[['running','运行中'],['ready','就绪'],['stopped','已停止'],['failed','连续失败']]]],rowActions:r=>[button('能力/测试',()=>mcpTools(r,admin())),button('编辑',()=>mcpEditor(r,refresh)),button('更多',()=>mcpMore(r))],bulk:[...['start','stop','refresh','lazy','enable','disable','delete'].map((a,i)=>[['启动','停止','刷新缓存','设为按需','设为常驻','设为禁用','删除'][i],ids=>ask('对 '+ids.length+' 个服务执行此操作？',async()=>{const success=await batchJobs('/mcps/batch',ids,{action:a},{autoCloseOnSuccess:a==='delete',title:a==='delete'?'正在删除服务':'后台任务'});if(success&&a==='delete')toast('删除完成','success');return success})]),['导出',async ids=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{ids,include_secrets:false}})),{reload:false}]]})}
+function serviceDescription(service){
+ const text=service.description;
+ if(!text)return el('p',{class:'service-description'},service.slug);
+ const preview=el('span',{class:'service-description'},text);
+ const trigger=el('button',{type:'button',class:'service-description-trigger','aria-haspopup':'dialog',
+  'aria-label':'查看 '+service.name+' 的完整描述','data-table-drag-start':''},preview);
+ trigger.addEventListener('pointerenter',()=>{
+  if(preview.scrollHeight>preview.clientHeight)trigger.title=text;
+  else trigger.removeAttribute('title');
+ });
+ trigger.addEventListener('click',()=>dialog(service.name+' · 服务描述',
+  el('p',{class:'service-description-full'},text)));
+ return trigger;
+}
+function serviceIdentity(row){
+ const failure=row.startup_failure_count>0?'连续失败 '+row.startup_failure_count+' 次 · '+(row.last_startup_error||'原因未知'):'';
+ const failureClass=row.status==='failed'?'subtext danger':'subtext';
+ return el('div',{class:failure?'service-identity has-failure':'service-identity'},
+  el('strong',{title:row.name},row.name),serviceDescription(row),
+  failure?el('span',{class:failureClass,title:failure},failure):null);
+}
+async function mcps(main,signal){const rowOrder=createServiceOrder('/mcps/order',signal);let orderTotal=0;main.append(title('MCP 服务','集中配置服务，按需启动，共享 MCP 完整能力。',[button('导入配置',()=>mcpImport(refresh)),button('导出配置',()=>ask('是否导出全部 MCP 服务配置为 JSON 文件？敏感字段将脱敏，重新导入后需补齐。',async()=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{include_secrets:false}})))),button('新增服务',()=>mcpEditor(null,refresh),'primary')]));await tablePage(main,{path:'/mcps',signal,rowOrder,onData:data=>orderTotal=data.order_total,columns:[['排序',x=>rowOrder.controls(x,orderTotal)],['服务名称',serviceIdentity],['传输',x=>badge(x.transport)],['运行策略',x=>badge(x.mode)],['运行状态',x=>badge(x.status||'stopped')],['能力列表',serviceCapabilities],['缓存状态 / 时间',x=>cacheInfo(x)]],filters:[['transport','传输',[['stdio','stdio'],['streamable-http','Streamable HTTP'],['sse','SSE'],['rest','REST']]],['mode','策略',[['lazy','按需'],['eager','常驻'],['disabled','禁用']]],['status','状态',[['running','运行中'],['ready','就绪'],['stopped','已停止'],['failed','连续失败']]]],rowActions:r=>[button('能力/测试',()=>mcpTools(r,admin())),button('编辑',()=>mcpEditor(r,refresh)),button('更多',()=>mcpMore(r))],bulk:[...['start','stop','refresh','lazy','enable','disable','delete'].map((a,i)=>[['启动','停止','刷新缓存','设为按需','设为常驻','设为禁用','删除'][i],ids=>ask('对 '+ids.length+' 个服务执行此操作？',async()=>{const success=await batchJobs('/mcps/batch',ids,{action:a},{autoCloseOnSuccess:a==='delete',title:a==='delete'?'正在删除服务':'后台任务'});if(success&&a==='delete')toast('删除完成','success');return success})]),['导出',async ids=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{ids,include_secrets:false}})),{reload:false}]]})}
 function mcpMore(r){const d=dialog(r.name+' · 服务操作',el('div',{class:'stack'},...['start','stop','refresh','copy'].map((a,i)=>button(['启动服务','停止服务','刷新能力缓存','复制服务'][i],async()=>{try{const data=await api('/mcps/'+r.id+'/'+a,{method:'POST'});detail('操作结果',data)}finally{refresh()}})),r.auth_type==='oauth'?button('OAuth 授权',()=>oauthDialog(r,admin(),refresh)):null,button('删除服务',()=>ask('删除服务“'+r.name+'”？',async()=>{await api('/mcps/'+r.id,{method:'DELETE'});d.close();refresh()}),'danger')))}
 
 async function rejectProposal(row){const reason=field('拒绝原因','','textarea');reason.input.required=true;formDialog('拒绝 MCP 提议',[reason.node],async()=>{await api('/mcp-proposals/'+row.id+'/reject',{method:'POST',body:{reason:reason.input.value}});refresh()},{saveLabel:'确认拒绝'})}
@@ -281,11 +303,68 @@ function credentialServiceActions(service,state){
  return actions
 }
 async function credentialServices(signal){
- const body=el('div',{class:'list-items'}),foot=el('div',{class:'pagination'}),search=el('input',{type:'search',placeholder:'搜索可访问服务…','aria-label':'搜索服务'}),form=el('form',{class:'toolbar'},search,el('button',{type:'submit'},'搜索'));
- const section=el('section',{class:'card','aria-label':'服务列表'},el('h2',{},'可访问的服务'),form,body,foot);
- let page=1,total=0,epoch=0;
- const load=async()=>{const request=++epoch,query=new URLSearchParams({page:String(page),page_size:'50',q:search.value.trim(),enabled_only:'true'});body.replaceChildren(loading('正在加载服务与凭据状态…'));foot.replaceChildren();try{const result=await api('/mcps?'+query,{signal}),services=result.items||[];const statuses=services.length?await api('/mcps/credentials/status-batch',{method:'POST',body:{ids:services.map(item=>item.id)},signal}):{items:[]};if(request!==epoch||signal?.aborted)return;total=result.total||0;const byId=new Map(statuses.items.map(item=>[item.id,item]));body.replaceChildren(...services.map(service=>{const state=byId.get(service.id)||{};return el('div',{class:'toolbar credential-service'},el('div',{class:'credential-service-info'},el('div',{class:'credential-service-name'},el('strong',{},service.name),state.required?badge(credentialStateLabel(state.state)):null,service.mode==='disabled'?badge('disabled'):null),service.description?el('p',{class:'credential-service-description'},service.description):null,capabilitySummary(service)),el('div',{class:'actions'},badge(service.transport),button('查看能力',()=>mcpTools(service,false)),credentialServiceActions(service,state)))}));if(!services.length)body.append(empty('暂无匹配的服务；尚未获授权时请联系管理员。'));const previous=button('上一页',()=>{page--;load()}),next=button('下一页',()=>{page++;load()});previous.disabled=page<=1;next.disabled=page*50>=total;foot.append(el('span',{class:'total'},'共 '+total+' 个服务'),previous,next)}catch(error){if(error.name!=='AbortError'&&request===epoch)body.replaceChildren(el('div',{class:'error',role:'alert'},error.message))}};
- form.addEventListener('submit',event=>{event.preventDefault();page=1;load()});await load();return section
+ const params=route().params, selectedSize=Number(params.get('services_size'));
+ let page=Math.max(1,Math.trunc(Number(params.get('services_page')))||1);
+ let size=tablePageSizes.includes(selectedSize)?selectedSize:20;
+ let query=params.get('services_q')||'',epoch=0;
+ const body=el('div',{class:'list-items table-scroll',tabindex:0,role:'region','aria-label':'横向滚动'});
+ const foot=el('div',{class:'pagination'});
+ const search=el('input',{type:'search',value:query,placeholder:'搜索可访问服务…','aria-label':'搜索服务'});
+ const form=el('form',{class:'toolbar'},search,el('button',{type:'submit'},'搜索'));
+ const section=el('section',{class:'card profile-service-list','aria-label':'服务列表'},el('h2',{},'可访问的服务'),form,body,foot);
+ const rowOrder=createServiceOrder('/me/mcp-order',signal);
+
+ function selectPage(nextPage,nextSize){
+  page=nextPage;
+  size=nextSize;
+  const current=route().params;
+  current.set('services_page',String(page));
+  current.set('services_size',String(size));
+  if(query)current.set('services_q',query);else current.delete('services_q');
+  history.replaceState(history.state,'','#/profile?'+current);
+  return load();
+ }
+
+ async function load(keepRows=false){
+  const request=++epoch,filters=new URLSearchParams({page,page_size:size,q:query,order:'personal',enabled_only:'true'});
+  if(!keepRows){
+   body.replaceChildren(loading('正在加载服务与凭据状态…'));
+   foot.replaceChildren();
+  }
+  try{
+   const result=await api('/mcps?'+filters,{signal}),services=result.items||[];
+   if(request!==epoch||signal?.aborted)return;
+   const lastPage=Math.max(1,result.total_pages||1);
+   if(page>lastPage)return selectPage(lastPage,size);
+   const statuses=services.length?await api('/mcps/credentials/status-batch',{
+    method:'POST',body:{ids:services.map(item=>item.id)},signal
+   }):{items:[]};
+   if(request!==epoch||signal?.aborted)return;
+   const byId=new Map(statuses.items.map(item=>[item.id,item]));
+   const rows=services.map(service=>{
+    const state=byId.get(service.id)||{};
+    return el('tr',{class:'credential-service','data-row-id':service.id},
+     el('td',{},rowOrder.controls(service,result.order_total)),
+     el('td',{class:'credential-service-info'},
+      el('div',{class:'credential-service-name'},el('strong',{title:service.name},service.name),
+       state.required?badge(credentialStateLabel(state.state)):null),
+      service.description?serviceDescription(service):null),
+     el('td',{},capabilitySummary(service)),
+     el('td',{},badge(service.transport)),
+     el('td',{},el('div',{class:'actions'},button('查看能力',()=>mcpTools(service,false)),credentialServiceActions(service,state))));
+   });
+   body.replaceChildren(rows.length?el('table',{'aria-label':'可访问的服务'},el('tbody',{},rows)):
+    empty('暂无匹配的服务；尚未获授权时请联系管理员。'));
+   renderPagination(foot,result,selectPage,{label:'个服务'});
+  }catch(error){
+   if(error.name!=='AbortError'&&request===epoch)body.replaceChildren(el('div',{class:'error',role:'alert'},error.message));
+  }
+ }
+
+ rowOrder.bind(body,()=>load(true));
+ form.addEventListener('submit',event=>{event.preventDefault();query=search.value.trim();selectPage(1,size)});
+ await load();
+ return section;
 }
 function connectionGuide(){
 const endpoint=location.origin+'/mcp',command='mcp-manager stdio --url '+endpoint;

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, event, select, text
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, event, false, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -37,6 +37,7 @@ class User(Base):
     auth_version: Mapped[int] = mapped_column(Integer, default=1)
     scope_mode: Mapped[str] = mapped_column(String(16), default="selected")
     mcp_ids: Mapped[list] = mapped_column(JSON, default=list)
+    service_order_customized: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
@@ -73,6 +74,19 @@ class McpServer(Base):
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     revision: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+
+
+class McpGlobalOrder(Base):
+    __tablename__ = "mcp_global_order"
+    service_id: Mapped[str] = mapped_column(ForeignKey("mcp_servers.id", ondelete="CASCADE"), primary_key=True)
+    sort_index: Mapped[int] = mapped_column(Integer)
+
+
+class McpUserOrder(Base):
+    __tablename__ = "mcp_user_order"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    service_id: Mapped[str] = mapped_column(ForeignKey("mcp_servers.id", ondelete="CASCADE"), primary_key=True)
+    sort_index: Mapped[int] = mapped_column(Integer)
 
 
 class McpProposal(Base):

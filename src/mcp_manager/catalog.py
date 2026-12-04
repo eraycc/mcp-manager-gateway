@@ -30,6 +30,7 @@ from .identity import public as public_model
 from .identity import revalidate_user
 from .runtime import GatewayError, ServerSpec
 from .schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
+from .service_order import prepend_service, remove_global_position
 from .storage_async import run_blocking
 from .transports import validate_service_config
 
@@ -602,6 +603,7 @@ class Catalog:
         )
         session.add(row)
         await session.flush()
+        await prepend_service(session, row.id)
         stored = await self.credentials.persist_config(session, row, config, isolation, user_id)
         row.config = self.seal(stored)
         await session.flush()
@@ -704,6 +706,7 @@ class Catalog:
                     row = await s.get(McpServer, server_id)
                     if not row:
                         raise HTTPException(404, "MCP not found")
+                    await remove_global_position(s, server_id)
                     await s.delete(row)
                     await self.credentials.delete_server(s, server_id)
                     await s.execute(delete(SystemSetting).where(SystemSetting.key == "tests:" + server_id))
