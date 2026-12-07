@@ -58,6 +58,13 @@ def windows_connection_cleanup():
         _ProactorBasePipeTransport._call_connection_lost = original
 
 
-def serve(app, *, host, port):
+def serve(app, *, host, port, forwarded_allow_ips=None):
     with windows_connection_cleanup():
-        uvicorn.run(app, host=host, port=port, workers=1, timeout_graceful_shutdown=10)
+        uvicorn.run(
+            app,
+            host=host,
+            port=port,
+            forwarded_allow_ips=forwarded_allow_ips,
+            workers=1,
+            timeout_graceful_shutdown=10,
+        )

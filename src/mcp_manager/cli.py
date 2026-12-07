@@ -192,7 +192,12 @@ def main():
                 config.host = args.host
             if getattr(args, 'port', None):
                 config.port = args.port
-            run_server(create_app(config), host=config.host, port=config.port)
+            run_server(
+                create_app(config),
+                host=config.host,
+                port=config.port,
+                forwarded_allow_ips=config.forwarded_allow_ips,
+            )
         elif args.command == "migrate-db":
             print(json.dumps(asdict(asyncio.run(migrate_database(config, args.target_database_url))), ensure_ascii=False))
         elif args.command == "reconcile-data":

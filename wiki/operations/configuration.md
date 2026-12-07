@@ -29,6 +29,7 @@ COOKIE_SECURE=false
 | `DATABASE_URL` | 空值使用默认 SQLite；也支持 SQLite/MySQL URL |
 | `HOST` | 监听地址 |
 | `PORT` | 监听端口 |
+| `FORWARDED_ALLOW_IPS` | `mmg serve` 信任的入站代理 IP 或 CIDR，以逗号分隔，默认 `127.0.0.1`。参见[真实客户端 IP 配置](deployment-and-upgrades.md#real-client-ip) |
 | `PUBLIC_URL` | 外部访问与 OAuth 回调基准地址 |
 | `COOKIE_SECURE` | HTTPS 部署时设为 `true` |
 | `MCP_MANAGER_HOME` | 配置与默认数据根目录 |

@@ -301,6 +301,8 @@ docker compose up --build -d
 
 The default bind address is local-only. For remote or production use, place MMG behind an HTTPS reverse proxy and set `PUBLIC_URL` and `COOKIE_SECURE=true` correctly. MMG is currently designed as a single gateway runtime; do not share one downstream process scheduler across multiple workers or replicas.
 
+Behind a CDN or reverse proxy, configure `FORWARDED_ALLOW_IPS` and forward the verified visitor address in `X-Forwarded-For` so new login sessions record the visitor’s IP. See [client IPs behind a CDN or reverse proxy](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/deployment-and-upgrades.md#real-client-ip).
+
 Read [Database deployment, migration, and backup](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/database-deployment.md), [Configuration](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/configuration.md), [Deployment and upgrades](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/deployment-and-upgrades.md), and [Backup and migration](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/backup-and-migration.md).
 
 ## Upgrades

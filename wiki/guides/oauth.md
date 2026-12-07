@@ -176,12 +176,14 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_buffering off;
         proxy_read_timeout 3600s;
     }
 }
 ~~~
+
+如果 Nginx 前还有 CDN，请先配置可信来源以还原 `$remote_addr`。参见[真实客户端 IP 配置](../operations/deployment-and-upgrades.md#real-client-ip)。
 
 本机后端仍只监听 8765；Nginx 对外提供 443 和可信证书。不要仅做 HTTP 端口转发。访问 PUBLIC_URL 登录并发起授权，不要混用 localhost 与公网域名登录会话。修改 .env 后按部署流程重启 MMG；修改域名或回调后需重新授权。
 

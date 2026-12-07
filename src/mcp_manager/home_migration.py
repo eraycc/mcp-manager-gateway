@@ -15,6 +15,7 @@ ENV_EXAMPLE = """# MCP Manager user configuration; environment variables take pr
 # All relative data paths are resolved below this user directory.
 HOST=127.0.0.1
 PORT=8765
+# FORWARDED_ALLOW_IPS=127.0.0.1
 PUBLIC_URL=http://127.0.0.1:8765
 # DATA_DIR=.
 # DATABASE_URL=mysql://user:password@localhost:3306/mcp_manager?charset=utf8mb4
@@ -47,7 +48,10 @@ def migrate_home(source, destination, source_env=None):
             values = dotenv_values(source_env, encoding="utf-8-sig")
         except (OSError, UnicodeError) as exc:
             raise ValueError("Source configuration file is not readable") from exc
-        fields = {"DATABASE_URL", "SECRET_KEY", "DATA_DIR", "HOST", "PORT", "PUBLIC_URL", "COOKIE_SECURE"}
+        fields = {
+            "DATABASE_URL", "SECRET_KEY", "DATA_DIR", "HOST", "PORT", "PUBLIC_URL", "COOKIE_SECURE",
+            "FORWARDED_ALLOW_IPS",
+        }
         values = {(key.upper() if key.upper() in fields else key): value for key, value in values.items()}
     if not values.get("SECRET_KEY") and not (source / "secret.key").is_file():
         raise ValueError("Source secret.key or explicit SECRET_KEY is required to preserve existing credentials")

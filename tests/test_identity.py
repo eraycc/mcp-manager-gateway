@@ -1,10 +1,13 @@
 import asyncio
+import sys
 from datetime import UTC
 
 import httpx
 import pytest
+import uvicorn
 from fastapi import FastAPI
 
+from mcp_manager import cli
 from mcp_manager.config import Settings
 from mcp_manager.database import Database, McpServer, get_setting, set_setting
 from mcp_manager.identity import authenticate_token, router
@@ -64,6 +67,47 @@ async def test_cookie_csrf_last_admin_and_session_revocation(clients):
     assert (await b.get("/api/v1/me")).status_code == 401
     assert (await a.post("/api/v1/auth/logout")).status_code == 200
     assert (await a.get("/api/v1/me")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("peer", "forwarded_for", "expected_ip"),
+    [
+        ("198.51.100.12", "203.0.113.9, 2001:db8::42, 192.0.2.7", "2001:db8::42"),
+        ("192.0.2.7", "203.0.113.9, 203.0.113.42", "203.0.113.42"),
+        ("203.0.113.42", "203.0.113.9", "203.0.113.42"),
+        ("198.51.100.12", None, "198.51.100.12"),
+    ],
+)
+async def test_login_session_ip_uses_configured_proxy_chain(tmp_path, monkeypatch, peer, forwarded_for, expected_ip):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".env").write_text("FORWARDED_ALLOW_IPS=198.51.100.12,192.0.2.0/24\n", encoding="utf-8")
+    monkeypatch.delenv("FORWARDED_ALLOW_IPS", raising=False)
+    monkeypatch.setattr(sys, "argv", ["mmg", "--home", str(home), "serve"])
+    server_configs = []
+
+    def prepare_server(app, **kwargs):
+        config = uvicorn.Config(app, log_config=None, **kwargs)
+        config.load()
+        server_configs.append(config)
+
+    monkeypatch.setattr(uvicorn, "run", prepare_server)
+    cli.main()
+    config, = server_configs
+    headers = {"X-Forwarded-For": forwarded_for} if forwarded_for else {}
+    transport = httpx.ASGITransport(app=config.loaded_app, client=(peer, 12345))
+    async with (
+        config.app.router.lifespan_context(config.app),
+        httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8765") as client,
+    ):
+        await signup(client, "admin")
+        result = await client.post(
+            "/api/v1/auth/login", headers=headers, json={"username": "admin", "password": "password123"}
+        )
+        assert result.status_code == 200, result.text
+        sessions = await client.get("/api/v1/me/sessions")
+    assert sessions.status_code == 200, sessions.text
+    assert [session["ip_address"] for session in sessions.json() if session["current"]] == [expected_ip]
 
 
 async def test_bulk_session_actions_preserve_current_session(clients):

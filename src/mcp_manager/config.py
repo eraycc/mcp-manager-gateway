@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     storage_migration_mode: Literal["auto", "manual"] = "auto"
     host: str = "127.0.0.1"
     port: int = 8765
+    forwarded_allow_ips: str = "127.0.0.1"
     secret_key: str = ""
     cookie_secure: bool = False
     public_url: str = "http://127.0.0.1:8765"

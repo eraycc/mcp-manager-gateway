@@ -47,6 +47,29 @@ docker compose up -d
 
 Nginx 与 `PUBLIC_URL` 的完整示例见 [OAuth 与公网 HTTPS](../guides/oauth.md#公网-https-与-nginx)。
 
+<a name="real-client-ip"></a>
+
+## CDN 与反向代理的真实客户端 IP
+
+MMG 从请求的客户端地址记录新建登录会话，也用该地址进行登录限流。通过 CDN 或反向代理接入时，在 MMG 用户目录的 `.env` 或服务进程环境变量中设置 `FORWARDED_ALLOW_IPS`。它接受逗号分隔的代理 IP 和 CIDR，默认仅信任 `127.0.0.1`。显式设置 `FORWARDED_ALLOW_IPS=` 可关闭代理头信任。配置后重启 MMG。既有会话保留登录时记录的地址。
+
+- **CDN 直连 MMG**：填入 CDN 实际使用的源站回连网段，并确认 CDN 会设置或追加 `X-Forwarded-For`。Cloudflare 的回连网段以[官方 IPv4 和 IPv6 列表](https://www.cloudflare.com/ips/)为准。
+- **CDN → Nginx → MMG**：建议由 Nginx 还原客户端地址，再覆盖发给 MMG 的 `X-Forwarded-For`。这种部署只需让 MMG 信任它所看到的 Nginx 或容器网络入口地址。如果由各层代理逐跳追加地址，则将参与转发的可信代理 IP 或网段都列入 `FORWARDED_ALLOW_IPS`。Uvicorn 从右向左取第一个不在可信范围内的地址。参见 [Uvicorn 设置](https://uvicorn.dev/settings/#http)。
+- **仅使用 Nginx**：让 Nginx 以 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖入站头。Docker 部署可在网关容器的进程环境中传入 `FORWARDED_ALLOW_IPS`，或配置持久数据卷内的 `/data/.env`。按容器实际看到的连接来源填写地址。
+
+例如使用 Cloudflare 和 Nginx 时，在 Nginx 的 `server` 中引用包含 Cloudflare 官方网段的文件，文件内每个网段一条 `set_real_ip_from`，并配置客户端地址来源。将 `proxy_set_header` 添加到转发 MMG 请求的 `location`，保留原有的 TLS 和代理设置。参见 [Nginx Real IP 模块](https://nginx.org/en/docs/http/ngx_http_realip_module.html)及 [Cloudflare 访客 IP 请求头](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip)。
+
+~~~nginx
+# server
+include /etc/nginx/cloudflare-real-ip.conf;
+real_ip_header CF-Connecting-IP;
+
+# location /
+proxy_set_header X-Forwarded-For $remote_addr;
+~~~
+
+请将信任范围限定在由部署方控制或核验的代理，避免在公网入口使用 `*`。如需记录访客的原始 IPv6 地址，请让 Cloudflare 的 Pseudo IPv4 保持 Off 或使用 Add Header。重启后通过公网域名重新登录，在 **个人资料 → 登录会话** 核对当前会话。参见 [Cloudflare Pseudo IPv4](https://developers.cloudflare.com/network/pseudo-ipv4/)。
+
 ## 软件包升级
 
 ### uv tool

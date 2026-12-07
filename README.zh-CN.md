@@ -351,6 +351,8 @@ docker compose up --build -d
 
 默认仅绑定 `127.0.0.1:8765`，数据保存到命名卷 `mcp-manager-data`。远程或生产环境建议使用 HTTPS 反向代理，并设置正确的 `PUBLIC_URL` 与 `COOKIE_SECURE=true`。
 
+使用 CDN 或反向代理时，通过 `FORWARDED_ALLOW_IPS` 设置可信代理，并使用 `X-Forwarded-For` 转发已核验的访客地址。配置后，新建登录会话会记录访客 IP。参见[真实客户端 IP 配置](wiki/operations/deployment-and-upgrades.md#real-client-ip)。
+
 MMG 当前按单节点、单网关运行时设计。不要用多个 worker 或多个副本共享同一套下游进程调度。SQLite、MySQL 8.4 Compose、数据库互转与完整备份说明见 [SQLite 与 MySQL 部署](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/database-deployment.md)。
 
 ## 升级与维护
