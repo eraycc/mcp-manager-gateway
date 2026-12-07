@@ -82,6 +82,8 @@ MCP Manager Gateway
 
 要求 Python 3.12 或更高版本。项目已发布到 [PyPI](https://pypi.org/project/mcp-manager-gateway/)，无需下载本地 wheel。
 
+![MMG 操作演示](wiki/demo/mmg-demo.gif)
+
 ### 使用 uv 安装（推荐）
 
 ~~~console
@@ -275,6 +277,8 @@ Agent 使用 `gateway_mcp_proposals` 提交单条或批量配置。典型批量�
 同组的 `exposeNativeResources`（“对外暴露原生资源”）默认开启；关闭仅让原生 `resources/list`、`prompts/list`、`resources/templates/list` 返回空，包含临时快照索引。已知标识的原生 `resources/read`、`prompts/get` 仍按既有权限可用。令牌的“启用资源工具”独立控制 `gateway_search_resources`、`gateway_read_resource`，两个开关互不联动。容量、隔离与关键词降级规则见[内嵌资源兼容与检索](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/embedded-resources.md)。
 
 ## 管理能力概览
+
+![MMG Web 控制台首页](wiki/demo/mmg-dashboard.png)
 
 控制台支持确认后导出全部服务的脱敏 JSON 配置；MCP 服务、审批、访问令牌、调用日志和用户列表支持跨页勾选与批量操作。服务列表的“能力列表”和个人资料的“可访问的服务”显示缓存中的工具、资源、提示词及资源模板数量，个人资料同时显示服务描述。管理员和普通用户均可在个人资料中配置、修改按用户隔离服务的 Bearer、Basic、API Key 和个人独享 OAuth 凭据，保存后仍保留编辑入口。已完成认证的 HTTP 类用户隔离服务支持在凭据或 OAuth 授权弹窗中手动刷新本人的能力缓存。管理员服务列表显示当前管理员的能力或未认证状态，以及有访问权的启用用户中的已认证人数。详见[服务管理与测试](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/manage-services.md)。
 

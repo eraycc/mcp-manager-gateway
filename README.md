@@ -82,6 +82,8 @@ The agent prepares the migration; the human keeps the final decision. A proposal
 
 MMG requires Python 3.12 or newer and is published on [PyPI](https://pypi.org/project/mcp-manager-gateway/).
 
+![MMG walkthrough](https://raw.githubusercontent.com/eraycc/mcp-manager-gateway/master/wiki/demo/mmg-demo.gif)
+
 ### uv tool, recommended
 
 ~~~console
@@ -240,6 +242,8 @@ The language selected from the top-right control is saved in the current browser
 Browser translation can send visible page text to the configured translation provider. Use a reviewed private provider for sensitive deployments, or keep translation disabled. Configuration, cache controls, and provider details are covered in [Interface translation and update checks](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/interface-translation-and-updates.md).
 
 ## Administration overview
+
+![MMG web console dashboard](https://raw.githubusercontent.com/eraycc/mcp-manager-gateway/master/wiki/demo/mmg-dashboard.png)
 
 - stdio, Streamable HTTP, legacy SSE, and REST-to-MCP transports;
 - newly created, imported, approved and copied services automatically attempt to publish their paged capability catalogs;
