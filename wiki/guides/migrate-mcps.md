@@ -27,7 +27,9 @@
 
 ### Agent 批量提议（推荐）
 
-适合已有大量 MCP 的用户。管理员为受信任 Token 临时开启“MCP 提议”，Agent 读取现有配置并调用 `gateway_mcp_proposals`。
+适合已有大量 MCP 的用户。管理员为受信任 Token 临时开启“MCP 提议”，Agent 读取现有配置并调用 `gateway_mcp_proposals`。可以这样交代任务。
+
+> 读取我现有的 MCP 配置，转换为 MMG 提议并批量提交。保留原有配置，等我审核、测试并批准。确认所有目标都能通过 MMG 使用后，只有得到我的明确同意才清理对应旧条目，并保留 MMG 连接。
 
 ~~~json
 {

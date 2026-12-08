@@ -50,6 +50,12 @@
 - 客户端启动的 `mmg` 来自正确安装环境；
 - stdout 没有普通日志破坏 MCP 协议。
 
+## 下游 stdio 服务把日志写进 stdout
+
+stdio 下游使用 `stdout` 传输逐行 JSON-RPC 消息，启动提示和其他应用日志应输出到 `stderr`。Windows 上，MMG 将 SDK 遇到的普通文本或带 `[INFO]` 等日志级别前缀的行归为一条带服务 ID 的提示，每个连接提示一次。损坏的 JSON 消息仍按协议错误诊断。
+
+如果服务可以正常发现和调用，这条提示可以通过更新下游 MCP 或调整其日志输出解决。如果启动仍失败，请查看下游的 `stderr` 与 MMG 中的最近失败原因。参见 [MCP stdio 规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)。
+
 ## OAuth 回调失败
 
 检查 `PUBLIC_URL` 是否与浏览器实际访问的 HTTPS 地址及 OAuth 提供方登记地址一致。反向代理部署时设置 `COOKIE_SECURE=true`。

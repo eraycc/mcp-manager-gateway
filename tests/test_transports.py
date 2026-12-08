@@ -1,4 +1,5 @@
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -67,6 +68,39 @@ async def test_android_stdio_uses_posix_transport(monkeypatch):
 
     assert client_sources == [wrapped_source]
     assert received_budgets == [12345]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows uses the MCP SDK stdio transport")
+async def test_stdio_startup_logs_do_not_emit_jsonrpc_tracebacks(caplog):
+    fixture = Path(__file__).parent / "fixtures" / "echo_server.py"
+    script = """
+import runpy, sys
+print("[INFO] [fixture] Starting MCP server", flush=True)
+print("Server connected and ready", flush=True)
+print('{"jsonrpc":"2.0",', flush=True)
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+    spec = ServerSpec(
+        id="noisy-stdio",
+        transport="stdio",
+        config={"command": sys.executable, "args": ["-c", script, str(fixture)]},
+    )
+
+    async with connect(spec) as connection:
+        result = await connection.call("echo", {"value": "你好"})
+    assert result["content"][0]["text"] == "你好"
+
+    records = [record for record in caplog.records if record.name == "mcp.client.stdio"]
+    warnings = [record for record in records if record.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "noisy-stdio" in warnings[0].getMessage()
+    assert "stderr" in warnings[0].getMessage()
+    assert warnings[0].exc_info is None
+    parse_errors = [record for record in records if record.levelno == logging.ERROR]
+    assert len(parse_errors) == 1
+    assert parse_errors[0].exc_info is not None
+    assert "Starting MCP server" not in caplog.text
+    assert "Server connected and ready" not in caplog.text
 
 
 @pytest.mark.asyncio

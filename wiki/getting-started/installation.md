@@ -73,6 +73,18 @@ uv sync --frozen --group dev
 
 ## Docker
 
+### 使用发布镜像
+
+Docker Hub 和 GitHub Container Registry（GHCR）均提供 `linux/amd64` 与 `linux/arm64` 镜像。以下命令从 Docker Hub 拉取并启动 MMG，控制台默认只在本机开放。
+
+~~~sh
+docker run -d --name mmg -p 127.0.0.1:8765:8765 -v mmg-data:/data eraycc/mcp-manager-gateway:latest
+~~~
+
+使用 GHCR 时，将镜像名改为 `ghcr.io/eraycc/mcp-manager-gateway:latest`。生产环境可以指定发布版本标签。将容器的 `/data` 挂载到命名卷或主机目录以保留数据。参见[部署与升级](../operations/deployment-and-upgrades.md)。
+
+### 从源码构建镜像
+
 ~~~console
 git clone https://github.com/eraycc/mcp-manager-gateway.git
 cd mcp-manager-gateway

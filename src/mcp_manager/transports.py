@@ -5,9 +5,11 @@ import asyncio
 import base64
 import copy
 import json
+import logging
 import re
 import sys
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from urllib.parse import quote, urlsplit
@@ -18,8 +20,9 @@ import httpx2
 from jsonschema import Draft202012Validator
 from mcp import Client
 from mcp.client.sse import sse_client
-from mcp.client.stdio import StdioServerParameters
+from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
+from pydantic import ValidationError
 
 from .environment import connection_config, environment_value, stdio_environment
 from .outbound import get_outbound_client
@@ -609,6 +612,61 @@ class SdkConnection(CapabilityConnection):
         return wire(await self._request("get_prompt", name, arguments))
 
 
+_STDIO_LOG_PREFIX = re.compile(
+    r"\[(?:TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|CRITICAL|FATAL)\]\s", re.IGNORECASE
+)
+_sdk_stdio_context: ContextVar[tuple[str, bool] | None] = ContextVar("mmg_sdk_stdio_context", default=None)
+
+
+def _summarize_stdio_stdout_log(record: logging.LogRecord) -> bool:
+    context = _sdk_stdio_context.get()
+    if (
+        context is None
+        or record.msg != "Failed to parse JSONRPC message from server"
+        or record.exc_info is None
+        or not isinstance(error := record.exc_info[1], ValidationError)
+    ):
+        return True
+    issues = error.errors(include_url=False, include_context=False)
+    if len(issues) != 1 or issues[0]["type"] != "json_invalid":
+        return True
+    line = issues[0].get("input")
+    if not isinstance(line, str):
+        return True
+    line = line.lstrip()
+    # Keep malformed JSON and recognizable framing errors visible.
+    if (
+        (line.startswith(("{", "[", '"', "\ufeff")) and not _STDIO_LOG_PREFIX.match(line))
+        or line.lower().startswith(("content-length:", "content-type:"))
+    ):
+        return True
+
+    server_id, warned = context
+    if warned:
+        return False
+    _sdk_stdio_context.set((server_id, True))
+    record.levelno = logging.WARNING
+    record.levelname = "WARNING"
+    record.msg = "MCP %s wrote non-protocol text to stdio stdout. Configure the server to log to stderr."
+    record.args = (server_id,)
+    record.exc_info = record.exc_text = None
+    return True
+
+
+logging.getLogger("mcp.client.stdio").addFilter(_summarize_stdio_stdout_log)
+
+
+@asynccontextmanager
+async def _windows_stdio(parameters, *, server_id):
+    # The SDK already skips those lines. Scope its log handling to this transport's reader.
+    token = _sdk_stdio_context.set((server_id, False))
+    try:
+        async with stdio_client(parameters) as streams:
+            yield streams
+    finally:
+        _sdk_stdio_context.reset(token)
+
+
 @asynccontextmanager
 async def connect(spec: ServerSpec):
     config = connection_config(spec.config)
@@ -629,7 +687,9 @@ async def connect(spec: ServerSpec):
         source = StdioServerParameters(command=config["command"], args=config.get("args", []),
                                        env=stdio_environment(config.get("env", {})), cwd=config.get("cwd"),
                                        encoding=config.get("encoding", "utf-8"))
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            source = _windows_stdio(source, server_id=spec.id)
+        else:
             from .posix_transport import posix_stdio
             source = posix_stdio(source, max_message_bytes=DiscoveryBudget.from_config(config).max_message_bytes)
         client = Client(source, read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
