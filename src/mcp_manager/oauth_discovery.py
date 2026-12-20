@@ -89,7 +89,7 @@ def challenge_values(headers):
             item = prefix[1]
         if bearer and "=" in item:
             values = parse_keqv_list([item])
-            for key in ("resource_metadata", "scope"):
+            for key in ("resource_metadata", "scope", "error"):
                 if key in values and key not in result:
                     result[key] = values[key]
     return result
@@ -235,7 +235,7 @@ async def discover(resource, auth):
         for key in ("code_challenge_methods_supported", "token_endpoint_auth_methods_supported"):
             if key in metadata and (not isinstance(metadata[key], list) or not all(isinstance(x, str) for x in metadata[key])):
                 raise GatewayError("oauth_metadata_invalid", "OAuth metadata methods must be a string array")
-        if "code_challenge_methods_supported" in metadata and "S256" not in metadata["code_challenge_methods_supported"]:
+        if "S256" not in metadata.get("code_challenge_methods_supported", []):
             raise GatewayError("oauth_metadata_invalid", "OAuth server does not support required PKCE S256")
         result = {"issuer_url": issuer, "resource": resource, "metadata_discovered": True,
                   "cimd_supported": metadata.get("client_id_metadata_document_supported", False),

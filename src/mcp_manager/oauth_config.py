@@ -161,6 +161,8 @@ def validate_oauth(auth, transport):
         raise ValueError("OAuth auth_mode must be pre_registration, prefer_cimd_fallback_dcr, cimd_only or dcr_only")
     if mode != "pre_registration" and transport not in {"streamable-http", "http", "sse"}:
         raise ValueError("CIMD/DCR is supported only for remote HTTP/SSE MCP servers")
+    if "request_offline_access" in auth and type(auth["request_offline_access"]) is not bool:
+        raise ValueError("OAuth request_offline_access must be a boolean")
     if "allow_dcr" in auth and type(auth["allow_dcr"]) is not bool:
         raise ValueError("OAuth allow_dcr must be a boolean")
     if mode == "pre_registration":

@@ -9,7 +9,7 @@ def harness(monkeypatch, metadata=None, *, prm=None, registration_status=201, re
     calls = []
     request_resource = str(httpx.URL(discovery.canonical_resource(resource)))
     issuer = "https://auth.test/tenant"
-    metadata = metadata or {"issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+    metadata = metadata or {"issuer": issuer, "code_challenge_methods_supported": ["S256"], "authorization_endpoint": issuer + "/authorize",
                             "token_endpoint": issuer + "/token", "registration_endpoint": issuer + "/register"}
     def handle(request):
         calls.append(request)
@@ -26,6 +26,19 @@ def harness(monkeypatch, metadata=None, *, prm=None, registration_status=201, re
         return httpx.Response(404)
     monkeypatch.setattr(discovery, "http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     return discovery, calls, resource
+
+
+@pytest.mark.parametrize("extra", [{}, {"code_challenge_methods_supported": []},
+                                   {"code_challenge_methods_supported": ["plain"]}])
+async def test_automatic_discovery_requires_s256(monkeypatch, extra):
+    issuer = "https://auth.test/tenant"
+    discovery, calls, resource = harness(monkeypatch, {
+        "issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+        "token_endpoint": issuer + "/token", **extra,
+    })
+    with pytest.raises(discovery.GatewayError, match="PKCE"):
+        await discovery.discover(resource, {})
+    assert all(request.method == "GET" for request in calls)
 
 
 async def test_discovery_uses_prm_and_issuer_path_and_scope(monkeypatch):
