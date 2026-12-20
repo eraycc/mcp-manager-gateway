@@ -646,14 +646,18 @@ class Gateway:
 
         def cached(row):
             data = self.app.state.catalog.cached_view(row, user.id if user else None)
-            return skills.visible_legacy_catalog(data, published=published, separate_skills=mixed)
+            return skills.visible_legacy_catalog(
+                data, published=published, separate_skills=mixed or arguments.get("kind") == "skill",
+            )
 
         items = resource_index(rows, cached, mcp=mcp_query)
         if published and (arguments.get("kind") == "skill" or mixed):
             for row in rows:
                 if not mcp_query or mcp_query == "*" or mcp_query.casefold() in (
                         row.id + " " + row.slug + " " + row.name).casefold():
-                    items.extend(public_summary(row, "skill", skills.summary(entry)) for entry in cached(row)["skills"])
+                    source = cached(row)
+                    items.extend(public_summary(row, "skill", skills.summary(entry)) for entry in source["skills"])
+                    items.extend(public_summary(row, "skill", entry) for entry in source["resource_only_skills"])
         filter_arguments = {**arguments, "keyword": ""}
         items = [item for item in items if matches(item, filter_arguments)]
         search = {"mode": "keyword", "semantic_status": "disabled"}
@@ -714,7 +718,7 @@ class Gateway:
         guides = guide_results(self, arguments)
         items = guides + items
         # Cursor is not itself part of the query binding.
-        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v2", published, guides])
+        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v3", published, guides])
         def envelope(page):
             return result_json(page | {"count": page["returned"], "search": search})
         page = await asyncio.to_thread(bounded_mcp_page, items, envelope=envelope,

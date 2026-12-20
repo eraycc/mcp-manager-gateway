@@ -73,7 +73,7 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 - resource templates；
 - prompts。
 
-显式指定 `kind="skill"` 时仅检索已发布的技能。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。混合检索在排序和分页前按同一服务目录中的主文件 URI 去重，优先返回技能。发布开启时，默认检索和 `kind="resource"` 保留上游原生资源，兼容仅支持资源的客户端。关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。
+显式指定 `kind="skill"` 时检索已发布的原生技能和资源型技能。后者带有 `resource_only: true`，按 `read_with` 返回的普通资源地址读取。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。混合检索在排序和分页前按同一服务目录中的主文件 URI 去重，优先返回技能。发布开启时，默认检索和 `kind="resource"` 保留上游原生资源，兼容仅支持资源的客户端。关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。
 
 查找内置指南可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。确认结果来源为 `builtin:mmg`，再按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
 
@@ -89,7 +89,7 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 
 ## `gateway_read_resource`
 
-使用列表结果中的精确 URI 读取资源、技能文件或提示词。技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
+使用列表结果中的精确 URI 读取资源、技能文件或提示词。原生技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。资源型技能没有这份清单，可在同一服务内按 `uri_prefix` 查找可用附件。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
 
 提示词项提供 `uri`、`read_with` 和原生 `prompts/get` 的 `get_with`。兼容 URI 形如 `mcp-manager://<server-id>/prompt://example/workflow`，应直接使用列表返回值，不自行猜测名称。读取时网关精确查找授权提示词并调用下游 `prompts/get`，不会将资源读取失败后盲目重试为提示词。真实声明的同 URI 资源优先按资源处理。
 

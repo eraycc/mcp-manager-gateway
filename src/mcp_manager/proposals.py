@@ -429,13 +429,14 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             )
             discovered = None
         else:
+            from .skills import discovery_resource_counts
+
             discovered = await runtime.discover(spec, lease.id)
             result = {
                 "tool_count": len(discovered.get("tools", [])),
-                "resource_count": len({i["uri"] for kind in ("resources", "skills") for i in discovered.get(kind, [])}),
+                **discovery_resource_counts(discovered),
                 "prompt_count": len(discovered.get("prompts", [])),
                 "template_count": len(discovered.get("templates", [])),
-                "skill_count": len(discovered.get("skills", [])),
                 "capability_errors": discovered.get("capability_errors", []),
             }
         await web_authorizer(request)()

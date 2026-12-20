@@ -320,12 +320,13 @@ async def diagnose(data: dict, request: Request, user=ADMIN):
             from .http_budget import ensure_json_budget
 
             if data.get("summary"):
+                from .skills import discovery_resource_counts
+
                 value = {
                     "tool_count": len(value.get("tools", [])),
-                    "resource_count": len(value.get("resources", [])),
+                    **discovery_resource_counts(value),
                     "prompt_count": len(value.get("prompts", [])),
                     "template_count": len(value.get("templates", [])),
-                    "skill_count": len(value.get("skills", [])),
                     "capability_errors": value.get("capability_errors", []),
                 }
                 await ensure_json_budget(value, max_bytes=16384)
@@ -439,7 +440,7 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     cat = request.app.state.catalog
     scope = await cat.index_scope(row, actor.id)
     page = await cat.index.list_capabilities(
-        scope, kind=kind, query=q, cursor=cursor, limit=limit, separate_skills=kind == "resources",
+        scope, kind=kind, query=q, cursor=cursor, limit=limit, separate_skills=kind in {"resources", "skills"},
     )
     fresh_actor, fresh_row = await indexed_permission(request, server_id)
     if actor.id != fresh_actor.id or await cat.index_scope(fresh_row, fresh_actor.id) != scope:
@@ -455,7 +456,10 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     if kind == "skills":
         failed = any(isinstance(item, dict) and item.get("capability") == "skills"
                      for item in summary.get("capability_errors") or [])
-        skill_state["skill_status"] = ("error" if failed else "available" if summary.get("skill_count")
+        only_resources = summary.get("resource_only_skill_count", 0) > 0 and (
+            summary["resource_only_skill_count"] == summary["skill_count"])
+        skill_state["skill_status"] = ("error" if failed else "resource_only" if only_resources
+                                       else "available" if summary.get("skill_count")
                                        or summary.get("skills_declared") else "unsupported"
                                        if summary.get("skills_declared") is False else "unknown")
     return {"items": page.items, "total": page.total, "next_cursor": page.next_cursor,
@@ -467,7 +471,7 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
 
 @router.post("/mcps/{server_id}/skill-preview")
 async def preview_skill(server_id: str, data: dict, request: Request, user=USER):
-    from .skills import read_file
+    from .skills import is_skill_resource, read_file
 
     uri = data.get("uri")
     if not isinstance(uri, str) or not 0 < len(uri) <= 8192:
@@ -476,6 +480,9 @@ async def preview_skill(server_id: str, data: dict, request: Request, user=USER)
     cat = request.app.state.catalog
     scope = await cat.index_scope(row, actor.id)
     entry = await cat.index.get_definition(scope, kind="skills", name=uri)
+    resource_only = entry is None and is_skill_resource(uri)
+    if resource_only:
+        entry = await cat.index.get_definition(scope, kind="resources", name=uri)
     if not entry:
         raise HTTPException(404, "Skill not found")
 
@@ -483,16 +490,27 @@ async def preview_skill(server_id: str, data: dict, request: Request, user=USER)
         current, fresh = await indexed_permission(request, server_id)
         if (actor.id != current.id or fresh.mode == "disabled"
                 or await cat.index_scope(fresh, current.id) != scope
-                or await cat.index.get_definition(scope, kind="skills", name=uri) != entry):
+                or (resource_only and await cat.index.has_capability(scope, kind="skills", name=uri))
+                or await cat.index.get_definition(scope, kind="resources" if resource_only else "skills", name=uri) != entry):
             raise GatewayError("permission_revoked", "Skill authorization or manifest changed")
 
     lease = cat.runtime.create_lease(actor.id, "maintenance", kind="maintenance")
     try:
-        result, _ = await read_file(cat, row, actor.id, lease.id, entry, "SKILL.md", authorize)
+        if resource_only:
+            await authorize()
+            result = await cat.runtime.perform(
+                await cat.spec(row, actor.id), lease.id, "read_resource", uri, authorize=authorize,
+            )
+            await authorize()
+            contents = result.get("contents", [])
+            if len(contents) != 1 or contents[0].get("uri") != uri or "blob" in contents[0]:
+                raise GatewayError("invalid_arguments", "Unexpected skill resource response")
+        else:
+            result, _ = await read_file(cat, row, actor.id, lease.id, entry, "SKILL.md", authorize)
         text = result["contents"][0].get("text")
-        if text is None:
+        if not isinstance(text, str):
             raise GatewayError("invalid_arguments", "Skill preview requires text")
-        return {"text": text[:65536], "truncated": len(text) > 65536}
+        return {"text": text[:65536], "truncated": len(text) > 65536, "verified": not resource_only}
     finally:
         await cat.runtime.release(lease.id)
 

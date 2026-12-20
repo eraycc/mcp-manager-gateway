@@ -38,6 +38,21 @@ def read_guide():
                             "skill": {"uri": GUIDE_URI, "verified": True, "resources": entry["resources"]}}
 
 
+def is_skill_resource(uri):
+    """Resource entry points use the same convention as catalog_store.skill_resource_uri."""
+    lower = uri.lower()
+    return (lower.startswith("skill://") and not lower.startswith("skill:///")
+            and lower.endswith("/skill.md") and "/" in lower[8:] and "?" not in uri and "#" not in uri)
+
+
+def discovery_resource_counts(data):
+    """Use the same URI groups for diagnostics that have no persisted catalog yet."""
+    resources = {r["uri"] for r in data.get("resources", [])}
+    native = {s["uri"] for s in data.get("skills", [])}
+    entries = native | {uri for uri in resources if is_skill_resource(uri)}
+    return {"resource_count": len(resources | native), "skill_count": len(entries)}
+
+
 def visible_legacy_catalog(data, *, published, separate_skills=False):
     """Apply the same URI rules as the indexed query to pre-index catalogs."""
     if published and not separate_skills:
@@ -47,7 +62,11 @@ def visible_legacy_catalog(data, *, published, separate_skills=False):
                  and (published or not item["uri"].lower().startswith("skill://"))]
     templates = [item for item in data["templates"]
                  if published or not item["uriTemplate"].lower().startswith("skill://")]
-    return dict(data, resources=resources, templates=templates)
+    entries = []
+    if published and separate_skills:
+        entries = [dict(item, resource_only=True) for item in resources if is_skill_resource(item["uri"])]
+        resources = [item for item in resources if not is_skill_resource(item["uri"])]
+    return dict(data, resources=resources, templates=templates, resource_only_skills=entries)
 
 
 def summary(entry):
