@@ -100,38 +100,10 @@ COOKIE_SECURE=true
 
 ## Agent Skill
 
-仓库内 `SKILL/mmg/SKILL.md` 提供了 MMG 网关的 Agent 使用指南，帮助 AI 助手主动发现、调用和迁移 MCP 服务。
+MMG 默认通过 Skills over MCP（Beta）提供[内置使用指南](../../SKILL/mmg/SKILL.md)。连接 HTTP 或 stdio 桥后即可发现，不需要将文件复制到客户端的技能目录。
 
-### 安装
+1. 支持扩展的客户端通过 `skills/list` 查找 `skill://mmg/SKILL.md`。以支持该功能的 Claude Code 终端为例，直接添加名为 `mmg` 的连接后，在 `/skills` 中查找 `mmg:mmg`。
+2. 仅支持工具的客户端可以使用启用资源工具的发现模式令牌，向 `gateway_search_resources` 传入 `{"kind":"skill","mcp":"builtin:mmg"}`，再按 `read_with` 读取。工具检索不会自动增加客户端快捷命令。
+3. 指南缺失时，检查「系统设置 → 工具检索 → 资源兼容 → 发布 MMG 使用指南」，再检查客户端扩展支持和组织策略。修改设置后可重新连接以更新能力声明。
 
-将 `SKILL/mmg/` 目录移动到 Agent 框架的 skill 目录：
-
-~~~powershell
-# Windows
-Move-Item -Recurse -Force "SKILL\mmg" "$env:USERPROFILE\.agents\skills\mmg"
-~~~
-
-~~~sh
-# Linux / macOS
-mv SKILL/mmg ~/.agents/skills/mmg
-~~~
-
-| Agent 框架 | 目标路径 |
-| --- | --- |
-| DSH | `~/.dsh/skills/mmg/` |
-| Codex | `~/.codex/skills/mmg/` |
-| Claude | `~/.claude/skills/mmg/` |
-| 通用 | `~/.agents/skills/mmg/` |
-
-各框架扫描同一目录树时同名 skill 只加载一份（first-wins），只需放一处即可。
-
-也可通过 npx 安装：
-
-~~~console
-npx skills add https://github.com/eraycc/mcp-manager-gateway/tree/master/SKILL/mmg
-~~~
-
-### 说明
-
-- 详细安装与更新说明见 [`SKILL/README.md`](../../SKILL/README.md)；
-- 仓库 `AGENTS.md` 已瘦身为仅覆盖仓库维护规则，网关使用指南以 skill 为准。
+上游技能与内置指南独立管理。若需离线使用，可从可信发行版本手动安装一份[本地指南](../../SKILL/README.md)。客户端自行管理本地副本，网关开关不会删除它。详见[技能发现与读取](../concepts/progressive-discovery.md#技能发现与读取)。

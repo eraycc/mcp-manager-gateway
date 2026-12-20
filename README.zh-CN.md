@@ -68,6 +68,19 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 让 Agent 在刚添加的服务里找一个工具，试一次只读调用。在发现模式下，Agent 用 `gateway_search_tools` 获取参数定义，再用 `gateway_call` 调用。 [首次使用指南](wiki/getting-started/quick-start.md)
 
+### Skills over MCP（Beta）
+
+连接网关后，即使还没有添加上游服务，也能读取内置的 [MMG 使用指南](SKILL/mmg/SKILL.md)（`skill://mmg/SKILL.md`）。添加服务并刷新发现缓存后，在「MCP 服务」和「个人资料 → 可访问的服务」查看上游技能。
+
+- 支持扩展的客户端可通过 HTTP 或 stdio 桥调用 `skills/list`、`skills/get` 和 `resources/read`。
+- 启用资源工具的发现模式令牌可用 `gateway_search_resources` 搜索 `{"kind":"skill"}`，再按结果中的 `read_with` 读取。
+
+「系统设置 → 工具检索 → [资源兼容](wiki/guides/embedded-resources.md)」中，「向 Agent 发布技能」控制上游技能，「发布 MMG 使用指南」单独控制内置指南。两项均默认开启。MMG 按需校验文件，Agent 客户端决定如何展示和加载。读取不会安装技能或授权执行脚本。[技能与缓存](wiki/concepts/progressive-discovery.md)
+
+### OAuth
+
+OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时要求声明 PKCE S256。新表单可选择是否为后台刷新申请离线访问。[OAuth 设置](wiki/guides/oauth.md)
+
 ### 备份
 
 备份或迁移时一起保留 `DATA_DIR`、数据库、MMG 主目录的 `.env` 和原密钥。密钥默认保存在 `secret.key` 文件中；若你显式配置了 `SECRET_KEY` 环境变量，则保留该值。缺少原密钥将无法解密已有的加密凭据。 [备份与迁移指南](wiki/operations/backup-and-migration.md)

@@ -30,6 +30,7 @@
 ### Agent 与集成开发者
 
 - [渐进式发现](concepts/progressive-discovery.md)
+- [Skills over MCP 与内置使用指南](concepts/progressive-discovery.md#技能发现与读取)
 - [运行时与生命周期](concepts/runtime-and-lifecycle.md)
 - [状态机：启动策略、运行状态与隔离](concepts/state-machine.md)
 - [网关工具参考](reference/gateway-tools.md)

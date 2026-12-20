@@ -45,7 +45,15 @@ MMG 提供默认关闭、适用于任何下游 MCP 的兜底兼容。客户端�
 
 ## 原生资源列表开关
 
-同一“资源兼容”卡片中的“对外暴露原生资源”对应系统设置 `exposeNativeResources`，默认开启，与内嵌资源注入一起保存。
+同一“资源兼容”卡片还提供三个开关，默认均开启。
+
+| 开关 | 对应设置 | 关闭后的行为 |
+| --- | --- | --- |
+| 对外暴露原生资源 | `exposeNativeResources` | 隐藏原生资源、模板、提示词及上游技能列表。仍可按权限读取已知 URI |
+| 向 Agent 发布技能（Beta） | `publishSkills` | 上游技能从原生列表和工具检索中移除，拒绝读取上游的网关技能 URI。保留管理目录和预览 |
+| 发布 MMG 使用指南（Beta） | `publishMmgGuide` | 隐藏内置指南并拒绝读取其 URI，其他技能不受影响 |
+
+内置指南独立于前两个开关。支持扩展的客户端可直接发现它。走工具路径仍需令牌启用资源工具。参见[技能发现与读取](../concepts/progressive-discovery.md)。
 
 关闭后，原生 `resources/list`、`prompts/list`、`resources/templates/list` 返回空列表且不再分页，临时资源也不出现在原生列表中。它只隐藏索引，不改变资源数据、权限、内嵌资源捕获或已生成的快照；重新开启后，仍有效的条目恢复可见。已知 URI 的 `resources/read` 和已知提示词名称的 `prompts/get` 仍按既有权限正常工作。
 
@@ -93,7 +101,8 @@ MMG 提供默认关闭、适用于任何下游 MCP 的兜底兼容。客户端�
 
 | 参数 | 行为 |
 | --- | --- |
-| `kind` | `resource`、`prompt`、`template` 或默认 `all` |
+| `kind` | `resource`、`prompt`、`template`、`skill` 或默认 `all` |
+| `include_skills` | 默认关闭，开启后 `all` 同时检索技能 |
 | `match` | 默认 `fuzzy`；也支持 `exact`、`keyword_only` |
 | `keyword` | 查询词；为空时分页遍历 |
 | `uri_prefix` | 按下游原始 URI 或 URI 模板前缀筛选；临时资源按 `source_uri` 筛选，提示词不匹配该过滤 |
