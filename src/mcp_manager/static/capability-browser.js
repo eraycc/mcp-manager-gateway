@@ -66,10 +66,6 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   const label=kind==='skills'?'技能':capabilityKinds.find(([value])=>value===kind)?.[1]||'能力';
   resources.hidden=parent!=='resources';
   const counts=data.resource_counts;
-  const total=tabs.querySelector('.resource-quantity');
-  if(counts)total.parentElement.setAttribute('aria-description',counts.total+' 项，含技能 '+counts.skills+' 项');
-  total.hidden=counts?.total==null;
-  total.textContent=String(counts?.total??'');
   for(const choice of resources.children){
    choice.setAttribute('aria-pressed',String(choice.dataset.kind===kind));
    choice.querySelector('.resource-quantity').textContent=counts?.[choice.dataset.count]??'—';
@@ -82,7 +78,14 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   search.setAttribute('aria-label','搜索'+label);
   form.setAttribute('aria-label',label+'筛选');
   [...tabs.children].forEach(node=>{
-   const selected=node.dataset.kind===parent;
+   const key=node.dataset.kind;
+   const count=data.capability_counts?.[key]??(key==='resources'?counts?.total:null);
+   const badge=node.querySelector('.capability-quantity');
+   badge.hidden=count==null;
+   badge.textContent=count??'';
+   if(count==null)node.removeAttribute('aria-description');
+   else node.setAttribute('aria-description',count+' 项'+(key==='resources'&&counts?'，含技能 '+counts.skills+' 项':''));
+   const selected=key===parent;
    node.classList.toggle('active',selected);
    node.setAttribute('aria-selected',String(selected));
    node.tabIndex=selected?0:-1;
@@ -203,10 +206,8 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
     selectKind(lastResource??(counts?.ordinary===0&&counts.skills>0?'skills':'resources'))
    }
   });
-  if(value==='resources'){
-   tab.setAttribute('aria-label',label);
-   tab.append(el('span',{class:'resource-quantity',hidden:true}))
-  }
+  tab.setAttribute('aria-label',label);
+  tab.append(el('span',{class:'capability-quantity',hidden:true}));
   tab.dataset.kind=value;tab.setAttribute('role','tab');tabs.append(tab);
  }
  tabState();

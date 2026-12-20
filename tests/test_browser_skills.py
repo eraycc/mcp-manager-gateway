@@ -13,7 +13,6 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
     server_id = await install_skill_service(app, web, monkeypatch)
     if not published:
         assert (await web.patch("/api/v1/settings", json={"publishSkills": False})).status_code == 200
-    suffix = "" if published else " · 已停用"
     async with async_playwright() as pw:
         executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
         browser = await pw.chromium.launch(
@@ -31,8 +30,12 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
         for route, action in (("mcps", "能力/测试"), ("profile", "查看能力")):
             await page.goto(url + "/#/" + route)
             row = page.locator(f'tr[data-row-id="{server_id}"]')
-            await expect(row.locator(".capability-summary > span")).to_have_count(5)
-            await expect(row.locator(".capability-summary").get_by_text("技能 1" + suffix, exact=True)).to_be_visible()
+            summary = row.locator(".capability-summary")
+            await expect(summary.locator("span")).to_have_count(4)
+            await expect(summary).not_to_contain_text("技能")
+            await expect(summary).not_to_contain_text("已停用")
+            # The fixture lists the skill entry point and two distinct resources for its files.
+            await expect(summary).to_contain_text("资源 3")
             await row.get_by_role("button", name=action, exact=True).click()
             dialog = page.locator("dialog .capability-browser")
             if route == "mcps":
@@ -51,7 +54,11 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
             group = dialog.get_by_role("group", name="资源类型")
             skills = group.get_by_role("button", name="技能资源", exact=True)
             ordinary = group.get_by_role("button", name="普通资源", exact=True)
+            await expect(dialog.locator(".capability-tabs .capability-quantity")).to_have_text(["0", "3", "0", "0"])
+            await expect(ordinary).to_contain_text("2")
             await expect(skills).to_contain_text("1")
+            if published:
+                await expect(skills.locator(".skill-off")).to_be_hidden()
             if not published:
                 await expect(skills).to_contain_text("已停用")
             await ordinary.click()
@@ -59,6 +66,7 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
             await skills.click()
             await expect(skills).to_have_attribute("aria-pressed", "true")
             await page.set_viewport_size({"width": 390, "height": 844})
+            assert await dialog.locator(".capability-tabs").evaluate("n => n.scrollWidth <= n.clientWidth + 1")
             assert await group.evaluate("n => n.scrollWidth <= n.clientWidth + 1")
             await page.set_viewport_size({"width": 1280, "height": 850})
             if not published:
