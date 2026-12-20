@@ -35,7 +35,7 @@ async def test_embedded_resource_native_http_roundtrip_and_cleanup(running_gatew
             value = await client.call_tool("echo__echo", {"value": "request"})
             assert value.content[1].resource.text == "actual body"
             page = await client.list_resources()
-            assert len(page.resources) == 1
+            assert len(page.resources) == 2 and str(page.resources[1].uri) == "skill://mmg/SKILL.md"
             uri = str(page.resources[0].uri)
             result = await client.read_resource(uri)
             assert result.contents[0].text == "actual body"

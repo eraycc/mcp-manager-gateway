@@ -14,7 +14,7 @@ SKILL/
 
 MMG 将 [mmg/SKILL.md](mmg/SKILL.md) 随发行包一起提供。在支持 Skills over MCP 的客户端连接网关后，从技能列表选择远程 `mmg`，其 URI 为 `skill://mmg/SKILL.md`。客户端决定如何展示和加载该技能。只有工具能力的客户端可按[连接指南](../wiki/guides/connect-clients.md#agent-skill)检索和读取。
 
-「系统设置 → 工具检索 → 资源兼容 → 发布 MMG 使用指南」默认开启。它独立于上游技能和原生资源列表设置。关闭时网关停止提供指南。升级并重启网关后，重新连接可获取新版本。参见[技能与缓存](../wiki/concepts/progressive-discovery.md#技能发现与读取)。
+「系统设置 → 工具检索 → 资源兼容 → 发布 MMG 使用指南」默认开启。指南可独立于上游技能发布。开启「对外暴露原生资源」后，还可在 `resources/list` 中找到同一份指南。关闭指南发布时，网关停止提供所有指南入口。升级并重启网关后，重新连接可获取新版本。参见[技能与缓存](../wiki/concepts/progressive-discovery.md#技能发现与读取)。
 
 ## 手动安装本地副本（可选）
 

@@ -20,7 +20,7 @@ async def test_native_resource_visibility_joint_save_and_warning(running_gateway
         await page.get_by_role("tab", name="工具检索", exact=True).click()
         inject = page.get_by_label("启用内嵌资源注入", exact=True)
         native = page.get_by_label("对外暴露原生资源", exact=True)
-        skills = page.get_by_label("向 Agent 发布技能", exact=True)
+        skills = page.get_by_label("向 Agent 发布上游技能", exact=True)
         await expect(page.locator(".resource-compat-option").filter(has=skills)).to_contain_text("Beta")
         await expect(skills).to_be_checked()
         guide = page.get_by_label("发布 MMG 使用指南", exact=True)

@@ -129,7 +129,7 @@ async def test_newest_temporary_resources_lead_every_page_path(db_app):
         cursor = page.next_cursor
         if not cursor:
             break
-    assert seen[:2] == [new, old] and len(seen) == len(set(seen)) == 67
+    assert seen[:3] == [new, old, "skill://mmg/SKILL.md"] and len(seen) == len(set(seen)) == 68
 
 
 async def test_implicit_retention_lease_captures_without_session_header(db_app, monkeypatch):

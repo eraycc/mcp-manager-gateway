@@ -67,15 +67,18 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 
 ## `gateway_search_resources`
 
-可选的渐进式资源搜索工具，与 `gateway_search_mcps`、`gateway_search_tools` 一样按需披露授权目录元数据，搜索对象包括：
+使用启用了资源工具的发现模式令牌检索授权目录。省略 `kind` 时默认使用 `all`。
 
-- resources；
-- resource templates；
-- prompts。
+| `kind` | 返回内容 |
+| --- | --- |
+| `all` | 资源、技能、提示词和模板。排序和分页前，在同一服务的授权目录内按上游主文件 URI 去重，优先返回技能 |
+| `skill` | 已发布的原生技能、资源型技能入口和内置指南。资源型条目标记为 `resource_only: true` |
+| `resource` | 资源文件，包括可见的技能主文件、索引、附件和内置指南 |
+| `prompt`、`template` | 分别检索提示词、资源模板 |
 
-显式指定 `kind="skill"` 时检索已发布的原生技能和资源型技能。后者带有 `resource_only: true`，按 `read_with` 返回的普通资源地址读取。管理端的「技能资源」还收录 `skill://` 索引和附件，检索这些文件时请用 `kind="resource"`。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。混合检索在排序和分页前按同一服务目录中的主文件 URI 去重，优先返回技能。发布开启时，默认检索和 `kind="resource"` 保留上游原生资源，兼容仅支持资源的客户端。关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。
+查找内置指南可用 `{"keyword":"mmg"}`。精确限定来源可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。核对结果来源为 `builtin:mmg` 后，按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
 
-查找内置指南可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。确认结果来源为 `builtin:mmg`，再按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
+关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。旧客户端在过渡期仍可显式传入布尔参数 `include_skills`。仅在 `kind="all"` 下，`false` 保留旧版搜索范围，`true` 等同新默认值。新调用直接使用 `kind`。
 
 支持 `mcp`、`keyword`、`kind`（`resource` / `prompt` / `template` / `skill` / `all`）、`match`（`exact` / 默认 `fuzzy` / `keyword_only`）及下游原始 `uri_prefix`。`keyword` 为空或仅为 `*`（允许首尾空白）时浏览全部授权条目，跳过 embedding，仍保留类型、URI 前缀筛选与 `limit`/`cursor` 分页；这不启用其他通配符表达式。精确匹配区分名称大小写；关键词模式跳过 embedding；模糊模式使用有界候选和向量融合，成功状态为 `hybrid` / `ready`，失败时明确报告关键词降级原因。静态资源向量在后台构建；查询不启动下游服务。
 

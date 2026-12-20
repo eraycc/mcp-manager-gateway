@@ -30,6 +30,12 @@ def guide_entry():
     return guide_catalog().skills[GUIDE_URI].model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
+def guide_resource():
+    fields = guide_catalog().skills[GUIDE_URI].frontmatter
+    return {"name": fields["name"], "uri": GUIDE_URI, "description": fields["description"],
+            "mimeType": "text/markdown"}
+
+
 def read_guide():
     entry = guide_entry()
     content = {"uri": GUIDE_URI, "text": guide_catalog().files["mmg/SKILL.md"], "mimeType": "text/markdown"}

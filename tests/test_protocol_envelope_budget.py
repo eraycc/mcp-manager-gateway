@@ -151,6 +151,9 @@ async def test_native_resource_prompt_and_template_pages_are_complete(db_app, mo
             page = await getattr(db_app.app.state.gateway, method)(context, SimpleNamespace(cursor=cursor))
             assert wire_bytes(page) <= 1048576
             items = getattr(page, field)
+            if kind == "resources" and cursor is None:
+                assert str(items[0].uri) == "skill://mmg/SKILL.md"
+                items = items[1:]
             assert all(item.description == "x" * 25000 for item in items)
             seen.extend(item.name for item in items)
             cursor = page.next_cursor

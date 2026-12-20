@@ -36,7 +36,7 @@ router = APIRouter(prefix="/gateway/v1")
 RESOURCE_TOOLS = [
     {
         "name": "gateway_search_resources",
-        "description": "Find resources, prompts or templates without starting services. Use kind=skill to discover skills. Read via gateway_read_resource.",
+        "description": "Find resources, skills, prompts and templates without starting services. Read via gateway_read_resource.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -45,9 +45,7 @@ RESOURCE_TOOLS = [
                 "keyword": {"type": "string", "maxLength": 2000, "default": "",
                             "description": "search term; empty or '*'=browse"},
                 "kind": {"enum": ["resource", "prompt", "template", "skill", "all"], "default": "all",
-                         "description": "Item kind; default all preserves legacy kinds"},
-                "include_skills": {"type": "boolean", "default": False,
-                                   "description": "Include skills when kind is all"},
+                         "description": "all deduplicates skill entries. Use skill for entries or resource for files."},
                 "match": {"enum": ["exact", "fuzzy", "keyword_only"], "default": "fuzzy",
                           "description": "Search mode; default fuzzy"},
                 "uri_prefix": {"type": "string", "maxLength": 2000, "default": "",
@@ -474,12 +472,33 @@ class Gateway:
             self.embedded.clear()
         return enabled
 
+    async def _registered_skill(self, row, user_id, scope, uri):
+        catalog = self.app.state.catalog
+        if await catalog.index.has_scope(scope):
+            return await catalog.index.has_capability(scope, kind="skills", name=uri)
+        return any(entry["uri"] == uri for entry in catalog.cached_view(row, user_id)["skills"])
+
     async def temporary_summaries(self, request, user, token, rows):
         if not await self.embedded_injection_enabled():
             return []
         namespace = self.resource_session(request, user, token)
-        scopes = await self.app.state.catalog.index_scopes(rows, user.id if user else None)
-        return self.embedded.summaries(namespace, scopes)
+        user_id = user.id if user else None
+        scopes = await self.app.state.catalog.index_scopes(rows, user_id)
+        snapshots = self.embedded.summaries(namespace, scopes)
+        if not snapshots or self.skills_enabled():
+            return snapshots
+        # Check the source, since the session URL conceals the original scheme.
+        by_id = {row.id: row for row in rows}
+        visible = []
+        for server_id, item in snapshots:
+            source = item["source_uri"]
+            if source.lower().startswith("skill://"):
+                continue
+            if source.endswith("/SKILL.md") and await self._registered_skill(
+                    by_id[server_id], user_id, scopes[server_id], source):
+                continue
+            visible.append((server_id, item))
+        return visible
 
     async def capture_embedded(self, request, user, token, row, result, *, scope=None, authorize=None):
         epoch = self.embedded.epoch
@@ -640,18 +659,18 @@ class Gateway:
         await authorize_search()
         mcp_query = str(arguments.get("mcp", ""))
         keyword = str(arguments.get("keyword", "")).strip()
-        from .resource_discovery import guide_results, matches, public_summary
+        from .resource_discovery import guide_results, matches, public_summary, wants_skill_entries
         published = self.skills_enabled()
-        mixed = arguments.get("kind", "all") == "all" and arguments.get("include_skills", False)
+        separate_skills = wants_skill_entries(arguments)
 
         def cached(row):
             data = self.app.state.catalog.cached_view(row, user.id if user else None)
             return skills.visible_legacy_catalog(
-                data, published=published, separate_skills=mixed or arguments.get("kind") == "skill",
+                data, published=published, separate_skills=separate_skills,
             )
 
         items = resource_index(rows, cached, mcp=mcp_query)
-        if published and (arguments.get("kind") == "skill" or mixed):
+        if published and separate_skills:
             for row in rows:
                 if not mcp_query or mcp_query == "*" or mcp_query.casefold() in (
                         row.id + " " + row.slug + " " + row.name).casefold():
@@ -710,15 +729,15 @@ class Gateway:
                     mcp_query.casefold() in (row.id + " " + row.slug + " " + row.name).casefold()]
         temporary = await self.temporary_summaries(request, user, token, selected)
         providers = {row.id: row for row in selected}
-        items = [item for server, value in temporary
-                 if matches(item := public_summary(providers[server], "resource", value), arguments)] + items
+        snapshots = [item for server, value in temporary
+                     if matches(item := public_summary(providers[server], "resource", value), arguments)]
         await authorize_search()
         from .paging import bounded_mcp_page
         from .tool_index import fingerprint
         guides = guide_results(self, arguments)
-        items = guides + items
+        items = snapshots + guides + items
         # Cursor is not itself part of the query binding.
-        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v3", published, guides])
+        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v4", published, guides])
         def envelope(page):
             return result_json(page | {"count": page["returned"], "search": search})
         page = await asyncio.to_thread(bounded_mcp_page, items, envelope=envelope,
@@ -982,6 +1001,10 @@ class Gateway:
                 raise GatewayError("credential_changed", "Temporary resource scope changed during read")
             if not await self.embedded_injection_enabled():
                 raise GatewayError("resource_not_found", "Temporary resource injection is disabled")
+            if not self.skills_enabled():
+                visible = await self.temporary_summaries(request, user, token, [row])
+                if not any(item["uri"] == uri for _, item in visible):
+                    raise GatewayError("resource_not_found", "Temporary resource unavailable")
             return row, value
         prompt_prefix = "prompt://" + row.slug + "/"
         if original.startswith(prompt_prefix):
@@ -1019,10 +1042,7 @@ class Gateway:
             if not blocked:
                 user_id = user.id if user else None
                 scope = await catalog.index_scope(row, user_id)
-                if await catalog.index.has_scope(scope):
-                    blocked = await catalog.index.has_capability(scope, kind="skills", name=original)
-                else:
-                    blocked = any(entry["uri"] == original for entry in catalog.cached_view(row, user_id)["skills"])
+                blocked = await self._registered_skill(row, user_id, scope, original)
             if blocked:
                 health.discard = True
                 raise GatewayError("skills_disabled", "Skill publication is disabled")
@@ -1073,16 +1093,19 @@ class Gateway:
         scopes = await catalog.index_scopes(rows, user.id if user else None)
         indexed = await catalog.index.get_summaries(scopes.values())
         temporary = await self.temporary_summaries(ctx.request, user, token, rows) if kind == "resources" else []
-        guide = skills.guide_catalog().skills[skills.GUIDE_URI] if kind == "skills" and self.guide_enabled() else None
+        guide = (skills.guide_catalog().skills[skills.GUIDE_URI]
+                 if kind in {"skills", "resources"} and self.guide_enabled() else None)
         hide_skill_uris = kind in {"resources", "templates"} and not self.skills_enabled()
         version = fingerprint([expected, "native", kind, temporary, guide.resources[0].digest if guide else None,
                                hide_skill_uris])
         cursor = getattr(params, "cursor", None)
         offset = decode_cursor(cursor, version, catalog.config.jwt_secret)
-        leading = temporary[offset:offset + 50]
+        # Session snapshots precede the built-in guide, then the upstream directory.
+        leading = [(None, types.Resource.model_validate(value)) for _, value in temporary[offset:offset + 50]]
+        if guide is not None and offset <= len(temporary) < offset + 50:
+            leading.append((None, guide if kind == "skills" else types.Resource.model_validate(skills.guide_resource())))
         static_offset = max(0, offset - len(temporary) - int(guide is not None))
-        add_guide = guide is not None and offset == 0
-        static_limit = 50 - len(leading) - int(add_guide)
+        static_limit = 50 - len(leading)
         legacy = [row for row in rows if row.id not in indexed
                   and catalog.cached_view(row, user.id if user else None)[kind]]
         by_id = {row.id: row for row in rows}
@@ -1112,8 +1135,6 @@ class Gateway:
             )
             selected = [(by_id[entry.server_id], entry) for entry in entries]
         total += len(temporary) + int(guide is not None)
-        selected = [(by_id[server_id], dict(value, _mmg_temporary=True))
-                    for server_id, value in leading] + selected
         if cursor and offset >= total:
             raise GatewayError("invalid_cursor", "Native cursor is outside the result")
         def envelope(page):
@@ -1125,9 +1146,11 @@ class Gateway:
             McpPageBuilder, total=total, offset=offset, limit=50, version=version,
             signing_key=catalog.config.jwt_secret, envelope=envelope,
         )
-        if add_guide:
-            builder.add(guide)
-        for row, entry in selected:
+        for row, entry in leading + selected:
+            if row is None:
+                if not await asyncio.to_thread(builder.add, entry):
+                    break
+                continue
             original = dict(entry) if isinstance(entry, dict) else await catalog.index.get_definition(
                 scopes[row.id], kind=kind, name=entry.original_name
             )
@@ -1138,8 +1161,7 @@ class Gateway:
             elif kind == "skills":
                 original = skills.project(row.id, original)
             elif kind == "resources":
-                if not original.pop("_mmg_temporary", False):
-                    original = dict(original, uri="mcp-manager://" + row.id + "/" + original["uri"])
+                original = dict(original, uri="mcp-manager://" + row.id + "/" + original["uri"])
             else:
                 original = dict(original, uriTemplate="mcp-manager://" + row.id + "/" + original["uriTemplate"])
             value = await asyncio.to_thread(entry_type.model_validate, original)
@@ -1150,6 +1172,8 @@ class Gateway:
             raise GatewayError("catalog_changed", "Temporary resource catalog changed during paging")
         if kind != "tools" and not await self.native_resources_exposed():
             return result_type.model_validate({field: [], "ttlMs": 0, "cacheScope": "private"})
+        if kind == "resources" and (guide is not None) != self.guide_enabled():
+            raise GatewayError("permission_revoked", "Guide publication changed during listing")
         if kind in {"resources", "templates"} and hide_skill_uris != (not self.skills_enabled()):
             raise GatewayError("permission_revoked", "Skill publication changed during listing")
         return builder.finish()

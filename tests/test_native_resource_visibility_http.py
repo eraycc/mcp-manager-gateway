@@ -32,7 +32,11 @@ async def test_visibility_change_notifies_existing_client(running_gateway, mode,
             source = StdioServerParameters(command=sys.executable,
                 args=["-m", "mcp_manager.cli", "stdio", "--url", url], env={"MCP_MANAGER_TOKEN": token})
         async with Client(source, mode=mode, cache=None, message_handler=message_handler) as client:
-            await client.list_resources()
+            async def check_guide(exposed):
+                uris = [str(item.uri) for item in (await client.list_resources()).resources]
+                assert uris == (["skill://mmg/SKILL.md"] if exposed else [])
+
+            await check_guide(True)
             if mode == "2026-07-28":
                 async with client.listen(resources_list_changed=True, prompts_list_changed=True) as subscription:
                     for exposed in [False, True]:
@@ -40,10 +44,11 @@ async def test_visibility_change_notifies_existing_client(running_gateway, mode,
                         assert response.status_code == 200
                         events = [await asyncio.wait_for(anext(subscription), 3) for _ in range(2)]
                         assert {type(event).__name__ for event in events} == {"ResourcesListChanged", "PromptsListChanged"}
-                        assert (await client.list_resources()).resources == []
+                        await check_guide(exposed)
             else:
                 for exposed in [False, True]:
                     response = await web.patch("/api/v1/settings", json={"exposeNativeResources": exposed})
                     assert response.status_code == 200
                     methods = {await asyncio.wait_for(received.get(), 3) for _ in range(2)}
                     assert methods == {"notifications/resources/list_changed", "notifications/prompts/list_changed"}
+                    await check_guide(exposed)

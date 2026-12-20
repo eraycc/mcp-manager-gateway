@@ -20,9 +20,8 @@ async def test_token_checkbox_controls_search_and_read_pair(db_app):
         "gateway_search_resources", "gateway_read_resource",
     ]
     schema = after.tools[3].input_schema
-    assert set(schema["properties"]) == {"mcp", "kind", "keyword", "match", "uri_prefix", "limit", "cursor", "include_skills"}
-    assert schema["properties"]["include_skills"] == {"type": "boolean", "default": False,
-                                                      "description": "Include skills when kind is all"}
+    assert set(schema["properties"]) == {"mcp", "kind", "keyword", "match", "uri_prefix", "limit", "cursor"}
+    assert schema["properties"]["kind"]["default"] == "all"
     assert schema["properties"]["kind"]["enum"] == ["resource", "prompt", "template", "skill", "all"]
     assert schema["properties"]["match"]["enum"] == ["exact", "fuzzy", "keyword_only"]
 
@@ -86,7 +85,7 @@ async def test_empty_resource_search_uses_default_page_and_reads_only_metadata(d
         result = await invoke(db_app, ctx, "gateway_search_resources", arguments)
         assert not result.is_error, result
         page = result.structured_content
-        assert page["total"] == 65 and page["returned"] == len(page["items"])
+        assert page["total"] == 66 and page["returned"] == len(page["items"])
         page_sizes.append(page["returned"])
         names.extend(item["name"] for item in page["items"])
         assert all(not {"text", "blob", "contents"} & item.keys() for item in page["items"])
@@ -94,6 +93,6 @@ async def test_empty_resource_search_uses_default_page_and_reads_only_metadata(d
         if cursor is None:
             break
         arguments = {"cursor": cursor}
-    assert page_sizes == [20, 20, 20, 5]
-    assert names == [f"resource-{index:03}" for index in range(65)]
+    assert page_sizes == [20, 20, 20, 6]
+    assert names == ["mmg"] + [f"resource-{index:03}" for index in range(65)]
     assert cursor is None
