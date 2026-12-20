@@ -104,12 +104,9 @@ function selectedFor(path,params){
 export function capabilitySummary(data,{includeUnavailable=false}={}){
  if(data.cache_status!=='ready'&&!includeUnavailable)return null;
  return el('span',{class:'capability-summary'},...[
-  ['工具',data.tool_count],['资源',data.resource_count],['提示词',data.prompt_count],['资源模板',data.template_count],['技能',data.skill_count]
- ].map(([label,count])=>{
-  const off=label==='技能'&&data.publish_skills===false;
-  return el('span',off?{class:'skill-off',title:'已停用向 Agent 发布技能，仍可查看目录和预览。'}:
-    label==='资源'?{title:'资源总数包含技能，同一主文件只计一次。'}:{},label+' '+(count??'—')+(off?' · 已停用':''))
- }))
+  ['工具',data.tool_count],['资源',data.resource_count],['提示词',data.prompt_count],['资源模板',data.template_count]
+ ].map(([label,count])=>el('span',label==='资源'?{title:'资源总数包含技能，同一主文件只计一次。'}:{},
+   label+' '+(count??'—'))))
 }
 export const tablePageSizes = [10, 20, 50, 100];
 export function renderPagination(foot, data, change, {label = '条'} = {}) {

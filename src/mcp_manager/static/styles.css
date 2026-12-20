@@ -130,17 +130,17 @@ button.is-busy .button-label{opacity:.72}
 @keyframes skeleton-pulse{50%{opacity:.42}}
 @keyframes content-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .capability-browser{min-height:min(650px,70vh)}
-.capability-tabs [data-kind=resources],.resource-switch button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.capability-tabs button,.resource-switch button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .resource-switch:not([hidden]){display:inline-flex;align-self:flex-start;justify-self:start;width:fit-content;max-width:100%;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
 .resource-switch button{min-height:34px;padding:5px 13px;color:var(--muted);border:1px solid transparent;border-radius:8px;background:transparent}
 .resource-switch button:hover{color:var(--ink);background:var(--hover)}
 .resource-switch button[aria-pressed=true]{color:var(--accent);border-color:var(--line);background:var(--panel);box-shadow:0 1px 4px #17233b12;font-weight:600}
-.resource-quantity:not([hidden]){display:inline-flex;justify-content:center;min-width:21px;border-radius:12px;padding:1px 6px;background:color-mix(in srgb,currentColor 10%,transparent);font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}
+.capability-quantity:not([hidden]),.resource-quantity:not([hidden]){display:inline-flex;justify-content:center;min-width:21px;border-radius:12px;padding:1px 6px;background:color-mix(in srgb,currentColor 10%,transparent);font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}
 .skill-off{color:#995608}
 body.dark .skill-off{color:#fbbf24}
 .resource-switch .skill-off{font-size:11px;font-weight:500}
 .capability-list>.notice{grid-column:1/-1;margin:0}
-@media(max-width:540px){.resource-switch:not([hidden]){width:100%}.resource-switch button{flex:1 1 auto;flex-wrap:wrap;font-size:12px;gap:4px;padding-inline:3px}.capability-tabs button{padding-inline:7px}}
+@media(max-width:540px){.resource-switch:not([hidden]){width:100%}.resource-switch button{flex:1 1 auto;flex-wrap:wrap;font-size:12px;gap:4px;padding-inline:3px}.dialog-body .capability-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.capability-tabs button{padding-inline:5px;gap:4px;flex-wrap:wrap}}
 .capability-toolbar{border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 .capability-toolbar input{max-width:none}
 .capability-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;animation:content-in var(--motion-base) var(--ease-out)}

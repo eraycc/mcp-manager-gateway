@@ -45,6 +45,10 @@ async def test_first_page_is_bounded_schema_free_and_get_never_starts_lazy(db_ap
     })
     assert next_page.status_code == 200
     assert next_page.json()["items"][0]["name"] == "match-0050"
+    counts = {"tools": 251, "resources": 0, "prompts": 0, "templates": 0}
+    assert page["capability_counts"] == next_page.json()["capability_counts"] == counts
+    filtered = await db_app.web.get(f"/api/v1/mcps/{row.id}/capabilities", params={"q": "match-0001"})
+    assert filtered.json()["total"] == 1 and filtered.json()["capability_counts"] == counts
 
 
 async def test_single_definition_is_complete_and_scope_is_checked(db_app, monkeypatch):
@@ -144,6 +148,7 @@ async def test_test_snapshot_is_paged_and_invalidated_by_edit(db_app, monkeypatc
     assert response.status_code == 200
     page = await db_app.web.get(f"/api/v1/mcp-proposals/{identity}/test-capabilities")
     assert page.status_code == 200 and page.json()["total"] == 61 and page.json()["next_cursor"]
+    assert page.json()["capability_counts"] == {"tools": 61, "resources": 0, "prompts": 0, "templates": 0}
     assert all("inputSchema" not in item for item in page.json()["items"])
     definition = await db_app.web.get(f"/api/v1/mcp-proposals/{identity}/test-capabilities/tools/tool-000")
     assert definition.status_code == 200 and definition.json()["inputSchema"] == {"type": "object"}

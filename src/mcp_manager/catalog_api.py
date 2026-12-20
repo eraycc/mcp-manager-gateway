@@ -448,10 +448,9 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     if (summary["generation"] or "") != page.generation:
         raise GatewayError("revision_changed", "MCP catalog changed during capability query")
     legacy = cat.cached_view(row, actor.id) if not page.generation else {}
-    from .catalog_store import resource_counts
+    from .catalog_store import catalog_counts
 
     skill_state = {"publish_skills": request.app.state.gateway.skills_enabled(),
-                   "resource_counts": resource_counts(summary),
                    "skill_resource_count": summary.get("skill_resource_count", 0)}
     if kind == "skills":
         failed = any(isinstance(item, dict) and item.get("capability") == "skills"
@@ -460,7 +459,7 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
                                        or summary.get("skills_declared") else "unsupported"
                                        if summary.get("skills_declared") is False else "unknown")
     return {"items": page.items, "total": page.total, "next_cursor": page.next_cursor,
-            "generation": page.generation, **skill_state,
+            "generation": page.generation, **catalog_counts(summary), **skill_state,
             **{key: value for key, value in (await cat.index.get_summaries([scope])).get(row.id, {}).items()
                if key in {"cache_status", "cache_error", "cache_error_code", "last_refresh_failure_at"}},
             "refresh_required": not page.generation and legacy.get("cache_status") == "ready"}

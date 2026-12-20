@@ -492,13 +492,13 @@ async def snapshot_store(request, proposal_id):
 async def test_capabilities(proposal_id: str, request: Request, kind: str = "tools", q: str = "",
                             cursor: str | None = None, limit: int = 50, user=ADMIN):
     store, scope = await snapshot_store(request, proposal_id)
-    from .catalog_store import resource_counts
+    from .catalog_store import catalog_counts
 
     page = await store.list_capabilities(scope, kind=kind, query=q, cursor=cursor, limit=limit)
-    counts = resource_counts(await store.get_summary(scope))
+    counts = catalog_counts(await store.get_summary(scope))
     await web_authorizer(request)()
     return {"items": page.items, "total": page.total, "next_cursor": page.next_cursor,
-            "generation": page.generation, "resource_counts": counts}
+            "generation": page.generation, **counts, "publish_skills": request.app.state.gateway.skills_enabled()}
 
 
 @router.get("/{proposal_id}/test-capabilities/{kind}/{name:path}")

@@ -22,10 +22,18 @@ from .derived_queries import ALLOWED, query_generations
 from .runtime import GatewayError
 
 
-def resource_counts(summary):
-    """Management counts partition the union of resources and skill entry points."""
-    return {"total": summary["resource_count"], "ordinary": summary["ordinary_resource_count"],
-            "skills": summary["skill_count"]}
+def catalog_counts(summary):
+    """Unfiltered tab totals and resource breakdown from the same catalog snapshot."""
+    return {
+        "capability_counts": {
+            "tools": summary["tool_count"], "resources": summary["resource_count"],
+            "prompts": summary["prompt_count"], "templates": summary["template_count"],
+        },
+        "resource_counts": {
+            "total": summary["resource_count"], "ordinary": summary["ordinary_resource_count"],
+            "skills": summary["skill_count"],
+        },
+    }
 
 
 def _also_listed_as_skill():

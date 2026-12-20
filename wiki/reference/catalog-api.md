@@ -8,7 +8,7 @@
 
 - `GET /api/v1/mcps/{id}/capabilities?kind=tools&q=&limit=50` 只返回摘要、匹配总数、代次和 `next_cursor`，不包含完整 Schema，也不启动下游。
 - 服务列表项和各能力页返回上游技能的全局发布状态 `publish_skills`，技能页另有 `skill_status`。列表项按主文件 URI 区分，含名称、描述、动态标记和文件数。服务统计字段为 `skill_count`，不含网关内置指南。用 `POST /api/v1/mcps/{server_id}/skill-preview` 和请求体 `{"uri":"<目录返回的主文件 URI>"}` 显式读取已授权条目的正文。返回 `text` 和 `truncated`，需遵循管理接口的登录和 CSRF 规则。
-- 服务列表的 `resource_count` 是去重后的资源总数，等于 `ordinary_resource_count` 加 `skill_count`。能力页的 `resource_counts` 返回 `total`、`ordinary` 和 `skills`，不受当前页和关键词影响。页级 `total` 仍是当前分类的匹配数。`kind=resources` 展示普通资源，`kind=skills` 展示技能，同一目录内主文件 URI 相同的条目只在技能中展示。
+- 服务列表的 `resource_count` 是去重后的资源总数，等于 `ordinary_resource_count` 加 `skill_count`。服务目录与审批诊断的能力页均通过 `capability_counts` 返回 `tools`、`resources`、`prompts`、`templates` 四项总数。`resource_counts` 返回 `total`、`ordinary` 和 `skills`，不受当前页和关键词影响。页级 `total` 仍是当前分类的匹配数。`kind=resources` 展示普通资源，`kind=skills` 展示技能，同一目录内主文件 URI 相同的条目只在技能中展示。
 - `kind` 可为 `tools`、`resources`、`prompts`、`templates` 或 `skills`。默认每页 50，服务目录最多 200；实际返回条数还受 128 KiB 页预算限制。
 - 跟随 `next_cursor` 时保持 kind、q 和 limit 不变。配置、凭据或目录代次变化后应重新开始分页，不复用旧 cursor。
 - `GET /api/v1/mcps/{id}/capabilities/{kind}/{name}` 按精确名称读取一条完整定义。名称作为路径段时应正确进行 URL 编码。
@@ -47,7 +47,7 @@
 
 ## Console cache and full detail display
 
-检测到旧版缓存时，目录响应带有 `refresh_required: true`，控制台提示管理员刷新。刷新成功后，当前弹窗直接显示新目录。新增、导入、审批通过与复制服务后，都会自动尝试建立同一份分页能力目录；连接失败时服务仍保留，并展示可操作的缓存错误。服务列表和个人资料中的工具、资源、提示词、资源模板和技能数量来自当前用户作用域的已发布目录。已禁用服务保持禁用；需要个人凭据或 OAuth 授权的服务在授权完成后刷新。审批中已有成功测试快照时，“能力测试”先提供查看缓存或重新测试的选择；快照过期时需要重新测试。
+检测到旧版缓存时，目录响应带有 `refresh_required: true`，控制台提示管理员刷新。刷新成功后，当前弹窗直接显示新目录。新增、导入、审批通过与复制服务后，都会自动尝试建立同一份分页能力目录；连接失败时服务仍保留，并展示可操作的缓存错误。服务列表和个人资料中的工具、资源、提示词和资源模板数量来自当前用户作用域的已发布目录。已禁用服务保持禁用；需要个人凭据或 OAuth 授权的服务在授权完成后刷新。审批中已有成功测试快照时，“能力测试”先提供查看缓存或重新测试的选择；快照过期时需要重新测试。
 
 MCP 服务的“能力/测试”、MCP 审批的“能力目录”和个人资料的“查看能力”共用能力卡片；长描述、URL 和连续标识符在桌面与手机上均在卡片内换行。
 
