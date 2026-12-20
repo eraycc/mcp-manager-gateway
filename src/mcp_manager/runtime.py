@@ -650,6 +650,13 @@ class Runtime:
                 lease.last_call_tick = self.clock()
             return await asyncio.wait_for(method(*args), timeout)
         except GatewayError as exc:
+            # The SDK transport has terminated after the HTTP challenge. Retire
+            # only this connection. Other scopes and the stored grant remain valid.
+            if dispatched and instance is not None and getattr(exc, "oauth_insufficient_scope", False):
+                async with self._locks.setdefault(instance.key, asyncio.Lock()):
+                    instance.phase = "draining"
+                    instance.stop_context = instance.stop_context or {"reason_code": "insufficient_scope"}
+                    instance.refs.clear()
             if (dispatched and self.on_auth_failure is not None and spec.config.get("auth", {}).get("type") == "oauth"
                     and oauth_http_401(exc)):
                 await self.on_auth_failure(spec)

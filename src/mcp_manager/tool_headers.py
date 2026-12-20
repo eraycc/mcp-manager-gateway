@@ -10,6 +10,15 @@ from .runtime import GatewayError
 tool_context = ContextVar("mmg_tool_context", default=None)
 
 
+def single_dispatch_method(client, method):
+    # Client.call_tool in SDK 2.4 can re-list and resend on HEADER_MISMATCH.
+    # A gateway must return that error to its caller. The public session API
+    # still mirrors cached headers and validates results, without replay.
+    if method == "call_tool":
+        return getattr(client, "session", client).call_tool
+    return getattr(client, method)
+
+
 def validate_header_schema(schema):
     reason = find_invalid_x_mcp_header(schema)
     if reason is not None:

@@ -16,7 +16,7 @@ from mcp_manager.runtime import GatewayError
 
 
 @pytest.mark.parametrize("transport", ["streamable-http", "sse"])
-@pytest.mark.parametrize("rejected_method", ["tools/list", "tools/call"])
+@pytest.mark.parametrize("rejected_method", ["tools/list", "tools/call", "scope"])
 async def test_downstream_401_stops_at_reauthorization(db_app, transport, rejected_method):
     observed = []
     reject = {"method": "tools/list" if rejected_method == "tools/list" else None}
@@ -55,6 +55,11 @@ async def test_downstream_401_stops_at_reauthorization(db_app, transport, reject
             method = message.get("method")
             observed.append(method)
             if method == reject["method"]:
+                if rejected_method == "scope":
+                    await JSONResponse({}, 403, headers={
+                        "WWW-Authenticate": 'Bearer error="insufficient_scope", scope="docs.write"',
+                    })(scope, receive, send)
+                    return
                 await JSONResponse({"error": "expired"}, 401)(scope, receive, send)
                 return
 
@@ -88,7 +93,7 @@ async def test_downstream_401_stops_at_reauthorization(db_app, transport, reject
         spec = await db_app.app.state.catalog.spec(row, user)
         lease = db_app.app.state.runtime.create_lease(user, "test")
         try:
-            if rejected_method == "tools/call":
+            if rejected_method in ("tools/call", "scope"):
                 result = await db_app.app.state.runtime.discover(spec, lease.id)
                 assert result["tools"][0]["name"] == "echo"
                 reject["method"] = "tools/call"
@@ -97,6 +102,17 @@ async def test_downstream_401_stops_at_reauthorization(db_app, transport, reject
                     await db_app.app.state.runtime.discover(spec, lease.id)
                 else:
                     await db_app.app.state.runtime.call(spec, lease.id, "echo", {})
+            if rejected_method == "scope":
+                assert error.value.code == "insufficient_scope"
+                assert error.value.details["required_scopes"] == "docs.write"
+                assert observed.count("tools/call") == 1
+                next_spec = await db_app.app.state.catalog.spec(row, user)
+                # A denied operation must not poison later, less privileged requests.
+                reject["method"] = None
+                again = await db_app.app.state.runtime.discover(next_spec, lease.id)
+                assert again["tools"][0]["name"] == "echo"
+                assert observed.count("tools/call") == 1
+                return
             assert error.value.code == "auth_required"
             payload = await db_app.app.state.credentials.load(row.id, user)
             assert payload["oauth_state"]["status"] == "needs_reauth"
