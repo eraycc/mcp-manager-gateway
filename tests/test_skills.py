@@ -114,18 +114,30 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
     await state.catalog.index.publish(generation.id, expected_scope=scope)
     url = f"/api/v1/mcps/{row.id}/capabilities"
     normal = (await db_app.web.get(url, params={"kind": "resources"})).json()
-    assert normal["resource_counts"] == {"total": 6, "ordinary": 4, "skills": 2}
-    assert {item["uri"] for item in normal["items"]} == {r["uri"] for r in resources[2:]}
+    assert normal["resource_counts"] == {"total": 6, "ordinary": 1, "skills": 5}
+    assert {item["uri"] for item in normal["items"]} == {resources[4]["uri"]}
+    assert normal["skill_entry_count"] == 2
     page = (await db_app.web.get(url, params={"kind": "skills", "limit": 1})).json()
-    assert page["total"] == 2 and page["skill_status"] == "resource_only"
+    assert page["total"] == 5 and page["skill_status"] == "resource_only"
     assert page["items"][0]["resource_only"] and "file_count" not in page["items"][0]
-    more = (await db_app.web.get(url, params={"kind": "skills", "limit": 1, "cursor": page["next_cursor"]})).json()
-    assert [page["items"][0]["name"], more["items"][0]["name"]] == ["diagram", "prototype"]
+    files = list(page["items"])
+    while page["next_cursor"]:
+        page = (await db_app.web.get(url, params={"kind": "skills", "limit": 1, "cursor": page["next_cursor"]})).json()
+        files.extend(page["items"])
+    assert len(files) == 5 and all(i["resource_only"] for i in files)
+    assert {i["name"]: i["resource_role"] for i in files} == {
+        "diagram": "entry", "prototype": "entry", "attachment": "attachment", "index": "index", "query": "attachment",
+    }
     filtered = (await db_app.web.get(url, params={"kind": "skills", "q": "diagram"})).json()
     assert filtered["total"] == 1 and filtered["resource_counts"] == normal["resource_counts"]
     ctx, _ = await enabled_context(db_app)
     assert all(s.uri == skills.GUIDE_URI for s in (await state.gateway.list_skills(ctx, None)).skills)
     assert len((await state.gateway.list_resources(ctx, None)).resources) == 6
+    skills_only = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, "kind": "skill"})
+    assert {i["name"] for i in skills_only.structured_content["items"]} == {"diagram", "prototype"}
+    mixed = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, "include_skills": True})
+    assert mixed.structured_content["total"] == 6
+    assert sum(i["kind"] == "skill" for i in mixed.structured_content["items"]) == 2
     for mode in ({"kind": "skill"}, {"include_skills": True}):
         hits = await invoke(db_app, ctx, "gateway_search_resources", {
             "mcp": row.id, "uri_prefix": "skill://figma/diagram/SKILL.md", **mode,
@@ -135,7 +147,8 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
         assert item["read_with"]["arguments"]["uri"] == f'mcp-manager://{row.id}/{resources[0]["uri"]}'
     assert state.runtime.status() == []
     preview_url = f"/api/v1/mcps/{row.id}/skill-preview"
-    assert (await db_app.web.post(preview_url, json={"uri": resources[3]["uri"]})).status_code == 404
+    for file in resources[2:]:
+        assert (await db_app.web.post(preview_url, json={"uri": file["uri"]})).status_code == 404
 
     async def perform(spec, lease, action, uri, *, authorize):
         assert action == "read_resource" and uri == resources[0]["uri"]
@@ -149,7 +162,7 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
     assert result.structured_content["contents"][0]["text"] == "# Diagram"
     await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
     off = (await db_app.web.get(url, params={"kind": "skills"})).json()
-    assert not off["publish_skills"] and off["total"] == 2
+    assert not off["publish_skills"] and off["total"] == 5
     blocked = await invoke(db_app, ctx, "gateway_read_resource", item["read_with"]["arguments"])
     assert blocked.is_error and blocked.structured_content["error"]["code"] == "skills_disabled"
     assert (await db_app.web.post(preview_url, json={"uri": resources[0]["uri"]})).json()["verified"] is False
@@ -175,17 +188,19 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
     for order in ("global", "personal"):
         result = await db_app.web.get("/api/v1/mcps", params={"order": order})
         item = next(i for i in result.json()["items"] if i["id"] == row.id)
-        assert (item["resource_count"], item["ordinary_resource_count"], item["skill_count"]) == (3, 2, 1)
+        assert (item["resource_count"], item["ordinary_resource_count"], item["skill_count"]) == (3, 1, 1)
     url = f"/api/v1/mcps/{row.id}/capabilities"
     page = (await db_app.web.get(url, params={"kind": "resources", "limit": 1})).json()
-    assert page["total"] == 2 and page["next_cursor"]
+    assert page["total"] == 1 and page["next_cursor"] is None
     # Import verification still needs the complete upstream resource count.
     assert (await state.catalog.index.list_capabilities(scope, kind="resources")).total == 3
-    assert page["resource_counts"] == {"total": 3, "ordinary": 2, "skills": 1}
-    more = (await db_app.web.get(url, params={"kind": "resources", "limit": 1, "cursor": page["next_cursor"]})).json()
-    assert {i["uri"] for i in page["items"] + more["items"]} == {"dbx://other/SKILL.md", "skill://review/refs/notes.txt"}
+    assert page["resource_counts"] == {"total": 3, "ordinary": 1, "skills": 2}
+    assert [i["uri"] for i in page["items"]] == ["dbx://other/SKILL.md"]
     skills_page = (await db_app.web.get(url, params={"kind": "skills"})).json()
-    assert skills_page["total"] == 1 and "resource_only" not in skills_page["items"][0]
+    assert skills_page["total"] == 2 and skills_page["skill_entry_count"] == 1
+    assert skills_page["items"][1]["uri"] == "skill://review/refs/notes.txt"
+    assert skills_page["items"][1]["resource_role"] == "attachment"
+    assert "resource_only" not in skills_page["items"][0]
     assert skills_page["items"][0]["file_count"] == 3
     assert len((await state.gateway.list_resources(ctx, None)).resources) == 3
 
@@ -301,7 +316,10 @@ async def test_skills_directory_and_tools(db_app, monkeypatch):
     ctx, _ = await enabled_context(db_app)
     url = f"/api/v1/mcps/{row.id}/capabilities"
     page = (await db_app.web.get(url + "?kind=skills")).json()
-    assert page["total"] == 1
+    assert page["total"] == 3 and page["skill_entry_count"] == 1
+    assert {item["uri"] for item in page["items"] if item.get("resource_role") == "attachment"} == {
+        "skill://review/refs/notes.txt", "skill://review/binary.bin",
+    }
     assert page["items"][0]["name"] == "review"
     assert "resources" not in page["items"][0]
     default = await invoke(db_app, ctx, "gateway_search_resources", {})
@@ -389,7 +407,9 @@ async def test_global_skill_switch_retains_manifest_but_rejects_known_uris(db_ap
     changed = await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
     assert changed.status_code == 200, changed.text
     directory = (await db_app.web.get(endpoint + "/capabilities?kind=skills")).json()
-    assert directory["publish_skills"] is False and directory["total"] == 1
+    assert directory["publish_skills"] is False and directory["total"] == 3
+    assert directory["skill_entry_count"] == 1
+    assert directory["resource_counts"] == {"total": 3, "ordinary": 0, "skills": 3}
     assert not (await state.gateway.list_skills(ctx, None)).skills
     for args in ({"kind": "skill"}, {"kind": "skill", "keyword": "review"}, {"include_skills": True}):
         result = await invoke(db_app, ctx, "gateway_search_resources", args)

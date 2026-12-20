@@ -55,8 +55,8 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
             skills = group.get_by_role("button", name="技能资源", exact=True)
             ordinary = group.get_by_role("button", name="普通资源", exact=True)
             await expect(dialog.locator(".capability-tabs .capability-quantity")).to_have_text(["0", "3", "0", "0"])
-            await expect(ordinary).to_contain_text("2")
-            await expect(skills).to_contain_text("1")
+            await expect(ordinary).to_contain_text("0")
+            await expect(skills).to_contain_text("3")
             if published:
                 await expect(skills.locator(".skill-off")).to_be_hidden()
             if not published:
@@ -71,10 +71,13 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
             await page.set_viewport_size({"width": 1280, "height": 850})
             if not published:
                 await expect(dialog).to_contain_text("技能发布已停用")
-            await expect(dialog.locator(".capability-card")).to_contain_text("Review documents")
-            await dialog.get_by_role("button", name="查看完整定义").click()
+            await expect(dialog.locator(".capability-card")).to_have_count(3)
+            await expect(dialog.locator(".skill-source")).to_have_count(2)
+            await expect(dialog.get_by_role("button", name="读取 SKILL.md")).to_have_count(1)
+            native = dialog.locator(".capability-card").filter(has_text="Review documents")
+            await native.get_by_role("button", name="查看完整定义").click()
             await expect(dialog.locator(".capability-definition")).to_contain_text("notes.txt")
             await dialog.get_by_role("button", name="读取 SKILL.md").click()
-            await expect(dialog.locator(".skill-preview")).to_contain_text("Read refs")
+            await expect(native.locator(".skill-preview")).to_contain_text("Read refs")
             await page.keyboard.press("Escape")
         await browser.close()

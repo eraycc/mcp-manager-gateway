@@ -216,7 +216,7 @@ function serviceName(service){
     try{field.select();if(!document.execCommand('copy'))throw new Error('copy failed')}
     finally{field.remove();trigger.focus({preventScroll:true})}
    }
-   toast('已复制服务名称：'+name,'success')
+   toast('已复制服务名称：'+name,'success',3000)
   }catch{toast('无法复制服务名称，请检查浏览器剪贴板权限。','fail')}
  });
  return trigger

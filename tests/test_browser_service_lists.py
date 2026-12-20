@@ -479,6 +479,12 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
 
     clipboard = """() => {
         window.copiedNames = [];
+        const schedule = window.setTimeout;
+        window.setTimeout = (fn, ms, ...args) => {
+            if (document.querySelector('#toast.show')?.textContent.startsWith('已复制服务名称'))
+                window.copyDelay ??= ms;
+            return schedule(fn, ms, ...args);
+        };
         Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
             writeText: async name => window.copiedNames.push(name)
         }});
@@ -515,6 +521,7 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
     await name.click()
     await expect(page.locator("#toast")).to_contain_text("已复制")
     assert await page.evaluate("window.copiedNames") == ["Sort 10"]
+    assert await page.evaluate("window.copyDelay") == 3000
     await horizontal_drag(admin_scroll, admin_rows.first.locator(".service-description"))
     await expect(page.get_by_role("dialog")).to_have_count(0)
     await page.set_viewport_size({"width": 390, "height": 844})
@@ -544,6 +551,7 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
     await name.click()
     await expect(page.locator("#toast")).to_contain_text("已复制")
     assert await page.evaluate("window.copiedNames") == ["Sort 09"]
+    assert await page.evaluate("window.copyDelay") == 3000
     await assert_description_clamped(services.locator(".service-description").first)
     assert await page.locator("body").evaluate("node => node.scrollWidth <= innerWidth")
     await services.get_by_role("button", name="查看 Sort 09 的完整描述").click()

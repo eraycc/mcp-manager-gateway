@@ -7,8 +7,8 @@
 ## 摘要与精确详情
 
 - `GET /api/v1/mcps/{id}/capabilities?kind=tools&q=&limit=50` 只返回摘要、匹配总数、代次和 `next_cursor`，不包含完整 Schema，也不启动下游。
-- 服务列表项和各能力页返回上游技能的全局发布状态 `publish_skills`，技能页另有 `skill_status`。列表项按主文件 URI 区分。原生条目包含动态标记和文件数。资源型条目带有 `resource_only: true`，使用 `resources` 详情接口查看原始定义。仅有资源型条目且没有采集错误时，技能页返回 `skill_status: resource_only`。服务统计字段为 `skill_count`，不含网关内置指南。用 `POST /api/v1/mcps/{server_id}/skill-preview` 和请求体 `{"uri":"<目录返回的主文件 URI>"}` 显式读取已授权条目的正文。返回 `text`、`truncated` 和 `verified`（资源型为 `false`），需遵循管理接口的登录和 CSRF 规则。
-- 服务列表的 `resource_count` 是去重后的资源总数，等于 `ordinary_resource_count` 加 `skill_count`。服务目录与审批诊断的能力页均通过 `capability_counts` 返回 `tools`、`resources`、`prompts`、`templates` 四项总数。`resource_counts` 返回 `total`、`ordinary` 和 `skills`，不受当前页和关键词影响。页级 `total` 仍是当前分类的匹配数。`kind=resources` 展示普通资源，`kind=skills` 展示技能，同一目录内主文件 URI 相同的条目只在技能中展示。
+- 服务列表项和各能力页返回上游技能的全局发布状态 `publish_skills`，技能页另有 `skill_status`。条目按 URI 区分。原生条目包含动态标记和文件数。资源型条目带有 `resource_only: true`。`resource_role` 标识主文件（`entry`）、索引（`index`）或附件（`attachment`），均使用 `resources` 详情接口查看原始定义。索引和附件不可作为主文件预览。仅有资源型条目且没有采集错误时，技能页返回 `skill_status: resource_only`。服务统计字段为 `skill_count`，不含网关内置指南。用 `POST /api/v1/mcps/{server_id}/skill-preview` 和请求体 `{"uri":"<目录返回的主文件 URI>"}` 显式读取已授权条目的正文。返回 `text`、`truncated` 和 `verified`（资源型为 `false`），需遵循管理接口的登录和 CSRF 规则。
+- 服务列表的 `resource_count` 是去重后的资源总数，包含普通资源和技能资源。`ordinary_resource_count` 仅统计普通资源，`skill_count` 仅统计技能入口。服务目录与审批诊断的能力页均通过 `capability_counts` 返回 `tools`、`resources`、`prompts`、`templates` 四项总数。`resource_counts` 返回 `total`、`ordinary` 和 `skills`，不受当前页和关键词影响。页级 `total` 仍是当前分类的匹配数。`kind=resources` 展示普通资源。`kind=skills` 展示原生技能和所有 `skill://` 资源，主文件 URI 相同时优先展示原生技能。`resource_counts.skills` 统计这组的全部条目，`skill_entry_count` 只统计其中的技能入口。
 - `kind` 可为 `tools`、`resources`、`prompts`、`templates` 或 `skills`。默认每页 50，服务目录最多 200；实际返回条数还受 128 KiB 页预算限制。
 - 跟随 `next_cursor` 时保持 kind、q 和 limit 不变。配置、凭据或目录代次变化后应重新开始分页，不复用旧 cursor。
 - `GET /api/v1/mcps/{id}/capabilities/{kind}/{name}` 按精确名称读取一条完整定义。名称作为路径段时应正确进行 URL 编码。
