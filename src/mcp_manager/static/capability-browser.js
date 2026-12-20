@@ -2,7 +2,7 @@ import{api,button,dialog,el,empty,loading,renderFullJson}from './core.js';
 
 export const CAPABILITY_PAGE_SIZE=50;
 export const capabilityKinds=[
- ['tools','工具'],['resources','资源'],['prompts','提示词'],['templates','资源模板'],['skills','技能']
+ ['tools','工具'],['resources','资源'],['prompts','提示词'],['templates','资源模板']
 ];
 
 export function capabilityListUrl(resource,{kind='tools',q='',cursor=null,limit=CAPABILITY_PAGE_SIZE}={}){
@@ -37,23 +37,52 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
  }
  let kind=initialKind,q='',epoch=0,current=null,cursors=[null],page=0,data={items:[],total:0,next_cursor:null};
  const tabs=el('div',{class:'tabs capability-tabs',role:'tablist','aria-label':'能力类型'});
+ const resources=el('div',{class:'resource-switch',role:'group','aria-label':'资源类型',hidden:true});
+ let lastResource=null;
+ for(const [value,label,key] of [['resources','普通资源','ordinary'],['skills','技能资源','skills']]){
+  const choice=button(label,()=>{lastResource=value;selectKind(value)});
+  choice.dataset.kind=value;choice.dataset.count=key;
+  choice.setAttribute('aria-label',label);
+  choice.append(el('span',{class:'resource-quantity'},'—'));
+  if(value==='skills')choice.append(el('span',{class:'skill-off',hidden:true},'已停用'));
+  resources.append(choice)
+ }
  const search=el('input',{type:'search',placeholder:'搜索当前能力…','aria-label':'搜索当前能力'});
  const form=el('form',{class:'toolbar capability-toolbar'},search,el('button',{type:'submit'},'搜索'));
  const body=el('div',{class:'capability-list','aria-live':'polite'});
  const foot=el('div',{class:'pagination capability-pagination'});
  if(refreshAction)actions=[button('刷新发现缓存',async()=>{try{await refreshAction()}catch(error){body.replaceChildren(el('div',{class:'error',role:'alert'},error.message));foot.replaceChildren();throw error}page=0;cursors=[null];await load()}),...actions];
- const shell=el('div',{class:'stack capability-browser',role:'region'},actions.length?el('div',{class:'actions capability-actions'},...actions):null,tabs,form,body,foot);
+ const shell=el('div',{class:'stack capability-browser',role:'region'},actions.length?el('div',{class:'actions capability-actions'},...actions):null,tabs,resources,form,body,foot);
  const popup=dialog(title,shell);
  popup.addEventListener('close',()=>owned.abort(),{once:true});
 
  function nameOf(item){return item.name||item.uri||item.uriTemplate||'未命名能力'}
+ function selectKind(value){
+  if(kind===value)return;
+  kind=value;q='';search.value='';page=0;cursors=[null];tabState();load()
+ }
  function tabState(){
-  const label=capabilityKinds.find(([value])=>value===kind)?.[1]||'能力';
+  const parent=kind==='skills'?'resources':kind;
+  const label=kind==='skills'?'技能':capabilityKinds.find(([value])=>value===kind)?.[1]||'能力';
+  resources.hidden=parent!=='resources';
+  const counts=data.resource_counts;
+  const total=tabs.querySelector('.resource-quantity');
+  if(counts)total.parentElement.setAttribute('aria-description',counts.total+' 项，含技能 '+counts.skills+' 项');
+  total.hidden=counts?.total==null;
+  total.textContent=String(counts?.total??'');
+  for(const choice of resources.children){
+   choice.setAttribute('aria-pressed',String(choice.dataset.kind===kind));
+   choice.querySelector('.resource-quantity').textContent=counts?.[choice.dataset.count]??'—';
+   const off=choice.querySelector('.skill-off');
+   if(off)off.hidden=data.publish_skills!==false;
+   choice.setAttribute('aria-description',choice.querySelector('.resource-quantity').textContent+' 项'+(off&&!off.hidden?'，已停用':''));
+  }
+  search.placeholder=parent==='resources'?'搜索'+(kind==='skills'?'技能资源':'普通资源')+'…':'搜索当前能力…';
   shell.setAttribute('aria-label',label+'列表');
   search.setAttribute('aria-label','搜索'+label);
   form.setAttribute('aria-label',label+'筛选');
   [...tabs.children].forEach(node=>{
-   const selected=node.dataset.kind===kind;
+   const selected=node.dataset.kind===parent;
    node.classList.toggle('active',selected);
    node.setAttribute('aria-selected',String(selected));
    node.tabIndex=selected?0:-1;
@@ -102,11 +131,12 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   }
  }
  function render(){
-  const skillTab=tabs.querySelector('[data-kind="skills"]');
+  tabState();
   const off=data.publish_skills===false;
-  skillTab.querySelector('.button-label').textContent=off?'技能 · 已停用':'技能';
-  skillTab.title=off?'已停用向 Agent 发布技能，仍可查看目录和预览。':'';
   body.replaceChildren();
+  if(kind==='resources'&&!data.total&&!q&&data.skill_resource_count>0){
+   body.append(el('p',{class:'notice'},'暂无普通资源。'+data.skill_resource_count+' 个技能主文件已归入「技能资源」。'));
+  }
   if(kind==='skills'){
    if(off)body.append(el('p',{class:'notice'},'技能发布已停用。Agent 无法通过网关发现或读取技能，仍可在此查看目录和预览。'));
    const hint={unsupported:'服务未声明 Skills 扩展。',unknown:'尚无技能发现记录，请刷新能力目录。',error:'技能采集失败，请检查服务后刷新。'}[data.skill_status];
@@ -119,13 +149,12 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    const detailButton=button('查看完整定义',()=>showDefinition(item,card,detailButton));
    detailButton.setAttribute('aria-expanded','false');
    const annotations=kind==='tools'?toolAnnotationHeading(item):{};
-   card.append(
-    el('div',{class:'capability-heading'},
+   const heading=el('div',{class:'capability-heading'},
      el('div',{class:'capability-identity'},el('strong',{class:'capability-name'},nameOf(item)),annotations.subtitle),
-     annotations.badges),
-    el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'),
-    kind==='skills'?el('div',{class:'muted capability-name'},item.uri+' · '+(item.dynamic?'动态内容，无法校验':item.file_count+' 个文件')):null,
-    el('div',{class:'actions'},detailButton,
+     annotations.badges);
+   card.append(heading,el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'));
+   if(kind==='skills')card.append(el('div',{class:'muted capability-name'},item.uri+' · '+(item.dynamic?'动态内容，无法校验':item.file_count+' 个文件')));
+   card.append(el('div',{class:'actions'},detailButton,
      kind==='skills'&&!item.dynamic&&resource.startsWith('/mcps/')?
       button('读取 SKILL.md（可能启动服务）',()=>preview(item,card)):null,
      kind==='tools'&&onTool?button('调用测试',async()=>{
@@ -136,7 +165,7 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    if(kind==='skills')card.append(el('div',{class:'skill-preview','aria-live':'polite'}));
    body.append(card);
   }
-  if(!data.items.length)body.append(empty(q?'没有匹配能力。':'当前没有可展示的能力。'));
+  if(!data.items.length&&(q||kind!=='resources'||!data.skill_resource_count))body.append(empty(q?'没有匹配能力。':'当前没有可展示的能力。'));
   foot.replaceChildren();
   const previous=button('上一页',()=>{if(page){page--;load()}});
   const next=button('下一页',()=>{if(data.next_cursor){page++;cursors[page]=data.next_cursor;load()}});
@@ -153,7 +182,12 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   try{
    const result=await api(capabilityListUrl(resource,{kind,q,cursor:cursors[page]}),{signal:current.signal});
    if(request!==epoch||owned.signal.aborted||!popup.isConnected)return;
-   data=result;render();
+   data=result;
+   // A fast tab click can cancel the first request before counts arrive.
+   if(kind==='resources'&&!lastResource&&!q&&data.resource_counts?.ordinary===0&&data.resource_counts.skills>0){
+    selectKind('skills');return
+   }
+   render();
   }catch(error){
    if(error.name!=='AbortError'&&request===epoch)body.replaceChildren(el('div',{class:'empty'},el('p',{class:'error'},error.message),button('重试',load)));
   }finally{
@@ -162,7 +196,17 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   }
  }
  for(const [value,label]of capabilityKinds){
-  const tab=button(label,()=>{if(kind===value)return;kind=value;page=0;cursors=[null];tabState();load()});
+  const tab=button(label,()=>{
+   if(value!=='resources'){selectKind(value);return}
+   if(resources.hidden){
+    const counts=data.resource_counts;
+    selectKind(lastResource??(counts?.ordinary===0&&counts.skills>0?'skills':'resources'))
+   }
+  });
+  if(value==='resources'){
+   tab.setAttribute('aria-label',label);
+   tab.append(el('span',{class:'resource-quantity',hidden:true}))
+  }
   tab.dataset.kind=value;tab.setAttribute('role','tab');tabs.append(tab);
  }
  tabState();

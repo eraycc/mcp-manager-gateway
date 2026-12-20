@@ -73,7 +73,7 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 - resource templates；
 - prompts。
 
-显式指定 `kind="skill"` 时仅检索已发布的技能。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。
+显式指定 `kind="skill"` 时仅检索已发布的技能。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。混合检索在排序和分页前按同一服务目录中的主文件 URI 去重，优先返回技能。发布开启时，默认检索和 `kind="resource"` 保留上游原生资源，兼容仅支持资源的客户端。关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。
 
 查找内置指南可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。确认结果来源为 `builtin:mmg`，再按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
 

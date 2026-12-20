@@ -122,6 +122,17 @@ class ProposalSnapshotStore(CatalogStore):
         # Keep invisible partial rows for bounded retention/cleanup; never replay the test.
         return None
 
+    def _skill_match(self):
+        from sqlalchemy.orm import aliased
+
+        skill = aliased(ProposalTestEntry)
+        return select(skill.artifact_id).where(
+            skill.proposal_id == ProposalTestEntry.proposal_id, skill.actor_id == ProposalTestEntry.actor_id,
+            skill.run_id == ProposalTestEntry.run_id, skill.revision == ProposalTestEntry.revision,
+            skill.kind == "skills", skill.name_hash == ProposalTestEntry.name_hash,
+            skill.name == ProposalTestEntry.name,
+        ).correlate(ProposalTestEntry).exists()
+
     async def get_summary(self, scope):
         if scope != self.scope:
             raise ValueError("Diagnostic summary scope mismatch")
@@ -130,8 +141,13 @@ class ProposalSnapshotStore(CatalogStore):
             counts = dict((await session.execute(select(
                 ProposalTestEntry.kind, func.count()
             ).where(*self._filters()).group_by(ProposalTestEntry.kind))).all())
+            ordinary = counts.get("resources", 0)
+            if ordinary and counts.get("skills"):
+                ordinary = await session.scalar(select(func.count()).select_from(ProposalTestEntry).where(
+                    *self._filters("resources"), ~self._skill_match()))
         return {
-            "tool_count": counts.get("tools", 0), "resource_count": counts.get("resources", 0),
+            "tool_count": counts.get("tools", 0), "resource_count": ordinary + counts.get("skills", 0),
+            "ordinary_resource_count": ordinary,
             "prompt_count": counts.get("prompts", 0), "template_count": counts.get("templates", 0), "skill_count": counts.get("skills", 0),
             "snapshot_run_id": scope.credential_generation, "snapshot_owner": scope.owner,
             **self.metadata,
@@ -148,6 +164,8 @@ class ProposalSnapshotStore(CatalogStore):
         async with self.db.session() as session:
             await self._check(session, published=True)
             filters = self._filters(kind)
+            if kind == "resources":
+                filters.append(~self._skill_match())
             if query:
                 # Exact names filter without reading any Schema artifacts.
                 pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

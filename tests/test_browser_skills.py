@@ -31,10 +31,36 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
         for route, action in (("mcps", "能力/测试"), ("profile", "查看能力")):
             await page.goto(url + "/#/" + route)
             row = page.locator(f'tr[data-row-id="{server_id}"]')
-            await expect(row.locator(".capability-summary > span").last).to_have_text("技能 1" + suffix)
+            await expect(row.locator(".capability-summary > span")).to_have_count(5)
+            await expect(row.locator(".capability-summary").get_by_text("技能 1" + suffix, exact=True)).to_be_visible()
             await row.get_by_role("button", name=action, exact=True).click()
             dialog = page.locator("dialog .capability-browser")
-            await dialog.get_by_role("tab", name="技能" + suffix, exact=True).click()
+            if route == "mcps":
+                tools = page.locator("tr").filter(has_text="Echo").get_by_role("button", name=action, exact=True)
+                await page.keyboard.press("Escape")
+                await tools.first.click()
+                await expect(dialog.locator(".capability-card").first).to_be_visible()
+                assert not await dialog.locator(".capability-card").evaluate_all(
+                    """nodes => nodes.some(node => [...node.childNodes].some(
+                        part => part.nodeType === 3 && part.textContent.trim() === "null"))"""
+                )
+                await page.keyboard.press("Escape")
+                await row.get_by_role("button", name=action, exact=True).click()
+            await expect(dialog.locator(".capability-tabs > button")).to_have_count(4)
+            await dialog.get_by_role("tab", name="资源", exact=True).click()
+            group = dialog.get_by_role("group", name="资源类型")
+            skills = group.get_by_role("button", name="技能资源", exact=True)
+            ordinary = group.get_by_role("button", name="普通资源", exact=True)
+            await expect(skills).to_contain_text("1")
+            if not published:
+                await expect(skills).to_contain_text("已停用")
+            await ordinary.click()
+            await expect(ordinary).to_have_attribute("aria-pressed", "true")
+            await skills.click()
+            await expect(skills).to_have_attribute("aria-pressed", "true")
+            await page.set_viewport_size({"width": 390, "height": 844})
+            assert await group.evaluate("n => n.scrollWidth <= n.clientWidth + 1")
+            await page.set_viewport_size({"width": 1280, "height": 850})
             if not published:
                 await expect(dialog).to_contain_text("技能发布已停用")
             await expect(dialog.locator(".capability-card")).to_contain_text("Review documents")

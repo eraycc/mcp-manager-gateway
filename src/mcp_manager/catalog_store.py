@@ -9,7 +9,7 @@ from collections import OrderedDict
 
 from sqlalchemy import String, and_, cast, delete, func, or_, select, union
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import aliased, load_only
 
 from .artifact_store import ArtifactStore
 from .catalog_control import CatalogControl
@@ -20,6 +20,22 @@ from .db_types import strict_json_dumps
 from .derived_models import CatalogServer
 from .derived_queries import ALLOWED, query_generations
 from .runtime import GatewayError
+
+
+def resource_counts(summary):
+    """Management counts partition the union of resources and skill entry points."""
+    return {"total": summary["resource_count"], "ordinary": summary["ordinary_resource_count"],
+            "skills": summary["skill_count"]}
+
+
+def _also_listed_as_skill():
+    """Match only the exact entry point within one authorized catalog snapshot."""
+    skill = aliased(CatalogEntry)
+    return select(skill.id).where(
+        skill.generation_id == CatalogEntry.generation_id, skill.kind == "skills",
+        skill.name_hash == CatalogEntry.name_hash, skill.original_name == CatalogEntry.original_name,
+    ).correlate(CatalogEntry).exists()
+
 
 KINDS = {"tools", "resources", "prompts", "templates", "skills"}
 MAX_DEFINITION_BYTES = 8 * 1024 * 1024
@@ -587,7 +603,8 @@ class CatalogStore:
         return generation
 
     async def query_tool_entries(self, generations, *, kind="tools", query="", exact_names=None, offset=0, limit=20,
-                                 uri_prefix="", display_name=None, static_only=False):
+                                 uri_prefix="", display_name=None, static_only=False, separate_skills=False,
+                                 hide_skill_uris=False):
         """Filter/count/page lightweight rows in SQL before any contract or artifact read."""
         self._check_kind(kind)
         if query and exact_names is None and kind == "tools":
@@ -622,6 +639,10 @@ class CatalogStore:
         # and scan all its tools before applying the exact-name hit set.
         generation_column = cast(CatalogEntry.generation_id, String) if exact_names is not None else CatalogEntry.generation_id
         filters = [generation_column.in_(select(ALLOWED.c.id)), CatalogEntry.kind == kind]
+        if hide_skill_uris and kind in {"resources", "templates"}:
+            filters.append(~func.lower(CatalogEntry.original_name).startswith("skill://"))
+        if kind == "resources" and (separate_skills or hide_skill_uris):
+            filters.append(~_also_listed_as_skill())
         if kind == "skills" and static_only:
             filters.append(CatalogEntry.summary["dynamic"].as_boolean().is_(False))
         if uri_prefix:
@@ -677,7 +698,7 @@ class CatalogStore:
         async with self.db.session() as session:
             generation = await self._current(session, scope)
             counts = generation.counts if generation else {}
-            return {
+            result = {
                 "generation": generation.id if generation else None,
                 "catalog_version": generation.digest if generation else "",
                 "status": "ready" if generation else "empty",
@@ -686,7 +707,10 @@ class CatalogStore:
                 **(generation.details if generation else {}),
             }
 
-    async def get_summaries(self, scopes, *, preview=False):
+        await self._separate_skill_counts({scope.server_id: result})
+        return result
+
+    async def get_summaries(self, scopes, *, preview=False, separate_skills=False):
         """Bounded authority/control reads followed by derived-only metadata queries."""
         expected = {scope_key(scope): scope for scope in scopes}
         if not expected:
@@ -761,7 +785,27 @@ class CatalogStore:
                     **({"tools_preview": [], "generated_description": ""} if preview else {}),
                     **{name: value for name, value in health.items() if name not in {"invalidated", "failure_sequence"}},
                 }
+        if separate_skills:
+            await self._separate_skill_counts(result)
         return result
+
+    async def _separate_skill_counts(self, summaries):
+        # Counts in the persisted generation remain the upstream protocol counts.
+        targets = {item["generation"]: item for item in summaries.values()
+                   if item.get("generation") and item.get("skill_count") and item.get("resource_count")}
+        ids = list(targets)
+        for start in range(0, len(ids), 200):
+            async with self.db.session() as session:
+                overlaps = await session.execute(select(CatalogEntry.generation_id, func.count()).where(
+                    CatalogEntry.generation_id.in_(ids[start:start + 200]),
+                    CatalogEntry.kind == "resources", _also_listed_as_skill(),
+                ).group_by(CatalogEntry.generation_id))
+                for generation, count in overlaps:
+                    targets[generation]["skill_resource_count"] = count
+        for item in summaries.values():
+            ordinary = item["resource_count"] - item.get("skill_resource_count", 0)
+            item["ordinary_resource_count"] = ordinary
+            item["resource_count"] = ordinary + (item.get("skill_count") or 0)
 
     def _cursor(self, payload):
         raw = strict_json_dumps(payload).encode()
@@ -783,7 +827,7 @@ class CatalogStore:
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             raise GatewayError("invalid_cursor", "Cursor is invalid or its query/scope changed") from None
 
-    async def list_capabilities(self, scope, *, kind, query="", cursor=None, limit=50):
+    async def list_capabilities(self, scope, *, kind, query="", cursor=None, limit=50, separate_skills=False):
         await self._recover_scope(scope)
         self._check_kind(kind)
         if not isinstance(limit, int) or not 1 <= limit <= 200 or not isinstance(query, str):
@@ -796,9 +840,11 @@ class CatalogStore:
                     raise GatewayError("invalid_cursor", "Catalog scope or generation changed")
                 return CatalogPage([], 0, None, "")
             binding = digest(strict_json_dumps([scope_key(scope), generation.id, scope.revision,
-                                               scope.credential_generation, kind, query, limit]))
+                                               scope.credential_generation, kind, query, limit, separate_skills]))
             key = self._decode_cursor(cursor, binding) if cursor else None
             filters = [CatalogEntry.generation_id == generation.id, CatalogEntry.kind == kind]
+            if separate_skills and kind == "resources" and generation.counts.get("skills"):
+                filters.append(~_also_listed_as_skill())
             if query:
                 escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
                 filters.append(CatalogEntry.search_text.like("%" + escaped + "%", escape="\\"))

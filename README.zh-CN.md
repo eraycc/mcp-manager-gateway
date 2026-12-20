@@ -70,12 +70,12 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 ### Skills over MCP（Beta）
 
-连接网关后，即使还没有添加上游服务，也能读取内置的 [MMG 使用指南](SKILL/mmg/SKILL.md)（`skill://mmg/SKILL.md`）。添加服务并刷新发现缓存后，在「MCP 服务」和「个人资料 → 可访问的服务」查看上游技能。
+连接网关后，即使还没有添加上游服务，也能读取内置的 [MMG 使用指南](SKILL/mmg/SKILL.md)（`skill://mmg/SKILL.md`）。添加服务并刷新发现缓存后，在「MCP 服务」和「个人资料 → 可访问的服务」查看上游技能。列表中的资源总数包含技能，打开「资源」可分别浏览「普通资源」和「技能资源」。同一服务内重复发布的技能主文件只计一次。
 
 - 支持扩展的客户端可通过 HTTP 或 stdio 桥调用 `skills/list`、`skills/get` 和 `resources/read`。
 - 启用资源工具的发现模式令牌可用 `gateway_search_resources` 搜索 `{"kind":"skill"}`，再按结果中的 `read_with` 读取。
 
-「系统设置 → 工具检索 → [资源兼容](wiki/guides/embedded-resources.md)」中，「向 Agent 发布技能」控制上游技能，「发布 MMG 使用指南」单独控制内置指南。两项均默认开启。MMG 按需校验文件，Agent 客户端决定如何展示和加载。读取不会安装技能或授权执行脚本。[技能与缓存](wiki/concepts/progressive-discovery.md)
+「系统设置 → 工具检索 → [资源兼容](wiki/guides/embedded-resources.md)」中，「向 Agent 发布技能」控制上游技能，「发布 MMG 使用指南」单独控制内置指南。两项均默认开启。关闭上游技能发布后，Agent 也无法通过普通资源入口访问上游 `skill://` 条目和已登记的技能主文件。管理界面保留数量并标注「已停用」。MMG 按需校验文件，Agent 客户端决定如何展示和加载。读取不会安装技能或授权执行脚本。[技能与缓存](wiki/concepts/progressive-discovery.md)
 
 ### OAuth
 

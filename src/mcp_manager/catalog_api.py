@@ -118,7 +118,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         )
     rows = [row for row, _, _ in records]
     scopes = await cat.index_scopes(rows, actor.id)
-    summaries = await cat.index.get_summaries(scopes.values())
+    summaries = await cat.index.get_summaries(scopes.values(), separate_skills=True)
     credentials = (await cat.credentials.configuration_summaries(rows, actor.id)
                    if actor.role == "admin" else {})
     items = []
@@ -438,7 +438,9 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     actor, row = await indexed_permission(request, server_id)
     cat = request.app.state.catalog
     scope = await cat.index_scope(row, actor.id)
-    page = await cat.index.list_capabilities(scope, kind=kind, query=q, cursor=cursor, limit=limit)
+    page = await cat.index.list_capabilities(
+        scope, kind=kind, query=q, cursor=cursor, limit=limit, separate_skills=kind == "resources",
+    )
     fresh_actor, fresh_row = await indexed_permission(request, server_id)
     if actor.id != fresh_actor.id or await cat.index_scope(fresh_row, fresh_actor.id) != scope:
         raise GatewayError("permission_revoked", "MCP scope changed during capability query")
@@ -446,7 +448,11 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     if (summary["generation"] or "") != page.generation:
         raise GatewayError("revision_changed", "MCP catalog changed during capability query")
     legacy = cat.cached_view(row, actor.id) if not page.generation else {}
-    skill_state = {"publish_skills": request.app.state.gateway.skills_enabled()}
+    from .catalog_store import resource_counts
+
+    skill_state = {"publish_skills": request.app.state.gateway.skills_enabled(),
+                   "resource_counts": resource_counts(summary),
+                   "skill_resource_count": summary.get("skill_resource_count", 0)}
     if kind == "skills":
         failed = any(isinstance(item, dict) and item.get("capability") == "skills"
                      for item in summary.get("capability_errors") or [])

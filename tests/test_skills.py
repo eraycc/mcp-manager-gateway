@@ -96,6 +96,112 @@ async def test_projection_preserves_interoperability_size_boundaries():
     assert manifest.resources[0].digest == main["digest"]
 
 
+async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_app):
+    row, _ = await indexed_catalog(db_app, 0)
+    state = db_app.app.state
+    scope = await state.catalog.index_scope(row)
+    async with downstream() as conn:
+        entry = (await conn.discover())["skills"][0]
+    generation = await state.catalog.index.begin_refresh(scope)
+    await state.catalog.index.stage_page(generation.id, "skills", [entry])
+    await state.catalog.index.stage_page(generation.id, "resources", [
+        {"name": "review", "uri": entry["uri"]},
+        {"name": "review", "uri": "dbx://other/SKILL.md"},
+        {"name": "notes", "uri": "skill://review/refs/notes.txt"},
+    ])
+    await state.catalog.index.publish(generation.id, expected_scope=scope)
+    ctx, _ = await enabled_context(db_app)
+    for order in ("global", "personal"):
+        result = await db_app.web.get("/api/v1/mcps", params={"order": order})
+        item = next(i for i in result.json()["items"] if i["id"] == row.id)
+        assert (item["resource_count"], item["ordinary_resource_count"], item["skill_count"]) == (3, 2, 1)
+    url = f"/api/v1/mcps/{row.id}/capabilities"
+    page = (await db_app.web.get(url, params={"kind": "resources", "limit": 1})).json()
+    assert page["total"] == 2 and page["next_cursor"]
+    # Import verification still needs the complete upstream resource count.
+    assert (await state.catalog.index.list_capabilities(scope, kind="resources")).total == 3
+    assert page["resource_counts"] == {"total": 3, "ordinary": 2, "skills": 1}
+    more = (await db_app.web.get(url, params={"kind": "resources", "limit": 1, "cursor": page["next_cursor"]})).json()
+    assert {i["uri"] for i in page["items"] + more["items"]} == {"dbx://other/SKILL.md", "skill://review/refs/notes.txt"}
+    assert len((await state.gateway.list_resources(ctx, None)).resources) == 3
+
+    async def search(**params):
+        res = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, **params})
+        assert not res.is_error, res
+        return res.structured_content
+
+    for params in ({}, {"kind": "resource"}):
+        assert (await search(**params))["total"] == 3
+    for match in ("exact", "keyword_only", "fuzzy"):
+        page = await search(include_skills=True, keyword="review", match=match)
+        assert sorted(i["kind"] for i in page["items"]) == ["resource", "skill"]
+        assert any(i["uri"].endswith("dbx://other/SKILL.md") for i in page["items"])
+    page = await search(include_skills=True, keyword="*", limit=1)
+    entries = list(page["items"])
+    while page.get("next_cursor"):
+        page = await search(include_skills=True, keyword="*", limit=1, cursor=page["next_cursor"])
+        entries.extend(page["items"])
+    assert page["total"] == len(entries) == 3
+    assert sorted(i["kind"] for i in entries) == ["resource", "resource", "skill"]
+    assert (await search(include_skills=True, uri_prefix="skill://review/"))["total"] == 2
+    await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
+    for args in ({}, {"kind": "resource"}, {"include_skills": True}):
+        page = await search(**args)
+        assert page["total"] == 1 and page["items"][0]["uri"].endswith("dbx://other/SKILL.md")
+    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    for source in (entry["uri"], "skill://review/refs/notes.txt", "SKILL://unlisted/SKILL.md"):
+        old = f"mcp-manager://{row.id}/{source}"
+        with pytest.raises(MCPError):
+            await state.gateway.read_resource(ctx, SimpleNamespace(uri=old))
+        error = await invoke(db_app, ctx, "gateway_read_resource", {"uri": old})
+        assert error.is_error and error.structured_content["error"]["code"] == "skills_disabled"
+    assert state.runtime.status() == []
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_skill_policy_covers_custom_uri_and_resource_templates(db_app, legacy):
+    from mcp_manager.database import McpServer
+
+    state = db_app.app.state
+    row = await state.catalog.create({"name": "URI policy", "transport": "stdio", "mode": "disabled",
+                                      "config": {"command": "fixture-never-launched"}})
+    async with db_app.db.locked() as db:
+        (await db.get(McpServer, row.id)).mode = "lazy"
+    row = await state.catalog.get(row.id)
+    async with downstream() as conn:
+        entry = (await conn.discover())["skills"][0]
+    entry["uri"] = "dbx://review/SKILL.md"
+    for f in entry["resources"]:
+        f["uri"] = f["uri"].replace("skill://", "dbx://")
+    values = {
+        "resources": [{"name": "review", "uri": entry["uri"]}, {"name": "keep", "uri": "dbx://ordinary"}],
+        "templates": [{"name": "skill-files", "uriTemplate": "skill://review/{path}"},
+                      {"name": "ordinary", "uriTemplate": "dbx://ordinary/{id}"}],
+        "skills": [entry],
+    }
+    if legacy:
+        state.catalog.save_cache(row, dict(values, cache_status="ready"))
+    else:
+        scope = await state.catalog.index_scope(row)
+        generation = await state.catalog.index.begin_refresh(scope)
+        for kind, entries in values.items():
+            await state.catalog.index.stage_page(generation.id, kind, entries)
+        await state.catalog.index.publish(generation.id, expected_scope=scope)
+    ctx, _ = await enabled_context(db_app)
+    query = {"mcp": row.id, "include_skills": True, "uri_prefix": "dbx://review/"}
+    result = await invoke(db_app, ctx, "gateway_search_resources", query)
+    assert [i["kind"] for i in result.structured_content["items"]] == ["skill"]
+    await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
+    page = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id})
+    assert sorted(i["name"] for i in page.structured_content["items"]) == ["keep", "ordinary"]
+    assert len((await state.gateway.list_templates(ctx, None)).resource_templates) == 1
+    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    old = f"mcp-manager://{row.id}/" + entry["uri"]
+    result = await invoke(db_app, ctx, "gateway_read_resource", {"uri": old})
+    assert result.is_error and result.structured_content["error"]["code"] == "skills_disabled"
+    assert state.runtime.status() == []
+
+
 async def test_discover_skills():
     async with downstream() as conn:
         data = await conn.discover()

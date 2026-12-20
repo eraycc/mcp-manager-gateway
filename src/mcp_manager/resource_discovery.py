@@ -43,6 +43,9 @@ def matches(item, arguments):
     if not item.get("temporary"):
         provider = item.get("mcp", {}).get("id")
         uri = uri.removeprefix("mcp-manager://" + str(provider) + "/")
+    if prefix and item["kind"] == "skill" and item.get("mcp", {}).get("id") != "builtin:mmg":
+        from .skills import resolve_uri
+        _, uri, _ = resolve_uri(uri)
     if prefix and (item["kind"] == "prompt" or not uri.startswith(prefix)):
         return False
     query = arguments.get("keyword", "").strip()
@@ -88,8 +91,9 @@ async def resource_page(gateway, request, arguments):
         raise validation_error(exc, name="gateway_search_resources") from None
     if arguments.get("keyword", "").strip() == "*":
         arguments = {**arguments, "keyword": ""}
-    wants_skills = arguments.get("kind") == "skill" or arguments.get("include_skills", False)
-    publication = (gateway.skills_enabled(), gateway.guide_enabled()) if wants_skills else None
+    kind_filter = arguments.get("kind", "all")
+    wants_skills = kind_filter == "skill" or (kind_filter == "all" and arguments.get("include_skills", False))
+    publication = (gateway.skills_enabled(), gateway.guide_enabled())
     if wants_skills and not any(publication):
         if arguments.get("kind") == "skill":
             raise GatewayError("skills_disabled", "Skill publication is disabled")
@@ -101,8 +105,8 @@ async def resource_page(gateway, request, arguments):
     expected = await gateway.search_scope(request, user, token, rows)
     async def authorize():
         await gateway.revalidate_search_scope(request, expected)
-        if wants_skills and publication != (gateway.skills_enabled(), gateway.guide_enabled()):
-            raise GatewayError("permission_revoked", "Skill publication disabled during search")
+        if publication != (gateway.skills_enabled(), gateway.guide_enabled()):
+            raise GatewayError("permission_revoked", "Skill publication changed during search")
 
     scopes = await catalog.index_scopes(rows, user.id if user else None)
     summaries = await catalog.index.get_summaries(scopes.values())
@@ -129,7 +133,12 @@ async def resource_page(gateway, request, arguments):
     dynamic = await asyncio.to_thread(lambda: [item for item in dynamic if matches(item, arguments)])
     guides = guide_results(gateway, arguments)
     dynamic = guides + dynamic
-    version_parts = [expected, "resources-v2", config_version, temporary, publication, guides,
+    # Remove overlapping source URIs before ranking, counting and paging. Native
+    # resource-only clients can use the original URIs while publication is on.
+    mixed = arguments.get("kind", "all") == "all" and wants_skills and publication[0]
+    visibility = {"separate_skills": mixed, "hide_skill_uris": not publication[0]}
+    version_parts = [expected, "resources-v3",
+                     config_version, temporary, publication, guides,
                      {key: value for key, value in arguments.items() if key != "cursor"}]
     generations = [summaries[row.id]["generation"] for row in selected
                    if summaries.get(row.id, {}).get("generation")]
@@ -156,11 +165,13 @@ async def resource_page(gateway, request, arguments):
         lexical, supplemental, labels = [], [], {}
         for kind, label in kinds:
             _total, entries = await catalog.index.query_tool_entries(
-                generations, kind=kind, query=query, limit=MAX_CANDIDATES, uri_prefix=prefix)
+                generations, kind=kind, query=query, limit=MAX_CANDIDATES, uri_prefix=prefix,
+                **visibility)
             lexical.extend(entries)
             labels.update({entry.id: label for entry in entries})
             _total, entries = await catalog.index.query_tool_entries(
-                generations, kind=kind, limit=MAX_CANDIDATES, uri_prefix=prefix)
+                generations, kind=kind, limit=MAX_CANDIDATES, uri_prefix=prefix,
+                **visibility)
             supplemental.extend(entries)
             labels.update({entry.id: label for entry in entries})
         candidates = list({entry.id: entry for entry in [*lexical, *supplemental]}.values())[:MAX_CANDIDATES]
@@ -196,7 +207,7 @@ async def resource_page(gateway, request, arguments):
             state.embeddings.schedule_candidate_builds(scopes, candidates, config)
         return envelope(page)
 
-    options = {"uri_prefix": prefix}
+    options = {"uri_prefix": prefix, **visibility}
     if query and match == "exact":
         options["display_name"] = query
     elif query:
