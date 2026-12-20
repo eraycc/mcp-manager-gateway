@@ -3,6 +3,7 @@ import asyncio
 import logging
 from weakref import WeakSet
 
+from mcp.extensions.skills.client import SkillsClientExtension
 from mcp.server.lowlevel import Server
 from mcp.server.subscriptions import (
     InMemorySubscriptionBus,
@@ -16,12 +17,18 @@ logger = logging.getLogger(__name__)
 
 
 class ResourceServer(Server):
+    publish_skills = True
+    publish_mmg_guide = True
+
     def get_capabilities(self, *args, **kwargs):
         capabilities = super().get_capabilities(*args, **kwargs)
         if capabilities.resources is not None:
             capabilities.resources.list_changed = True
         if capabilities.prompts is not None:
             capabilities.prompts.list_changed = True
+        if not (self.publish_skills or self.publish_mmg_guide) and capabilities.extensions:
+            capabilities.extensions = {key: value for key, value in capabilities.extensions.items()
+                                       if key != SkillsClientExtension.identifier}
         return capabilities
 
 

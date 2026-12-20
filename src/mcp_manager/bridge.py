@@ -7,12 +7,17 @@ import httpx
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.extensions.skills.client import SkillsClientExtension
+from mcp.extensions.skills.server import Skills
+from mcp.extensions.skills.types import GET_SKILL, LIST_SKILLS, GetSkillRequestParams, ListSkillsRequestParams
+from mcp.server import apply_extensions
 from mcp.server.stdio import stdio_server
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from .about import NAME, VERSION
 from .protocol_errors import is_request_error
 from .resource_notifications import ResourceNotifications, ResourceServer
+from .tool_headers import single_dispatch_method
 
 logger = logging.getLogger(__name__)
 
@@ -114,11 +119,12 @@ class BridgeUpstream:
                     ) as http,
                     Client(
                         streamable_http_client(self.base + "/mcp", http_client=http),
-                        cache=None,
+                        extensions=[SkillsClientExtension()], cache=None,
                         read_timeout_seconds=300,
                     ) as client,
                     self.resource_events(client),
                 ):
+                    self.skills_enabled = SkillsClientExtension.identifier in (client.server_capabilities.extensions or {})
                     yield client
             finally:
                 task.cancel()
@@ -146,7 +152,7 @@ class BridgeUpstream:
 
     async def dispatch(self, client, current, method, args, kwargs):
         try:
-            result = await getattr(client, method)(*args, **kwargs)
+            result = await single_dispatch_method(client, method)(*args, **kwargs)
         except asyncio.CancelledError:
             if not current.done():
                 current.set_exception(RuntimeError("Bridge connection closed"))
@@ -245,6 +251,15 @@ def create_bridge_server(upstream):
                             on_list_resources=resources, on_list_resource_templates=templates,
                             on_read_resource=read, on_list_prompts=prompts, on_get_prompt=prompt,
                             on_subscriptions_listen=notifications.listen)
+    if getattr(upstream, "skills_enabled", False):
+        async def list_skills(ctx, params):
+            return await upstream.request("request", LIST_SKILLS,
+                                          ListSkillsRequestParams(cursor=params.cursor if params else None))
+
+        async def get_skill(ctx, params):
+            return await upstream.request("request", GET_SKILL, GetSkillRequestParams(uri=params.uri))
+
+        apply_extensions(server, [Skills(list_skills=list_skills, get_skill=get_skill)])
     server.middleware.append(notifications.track_legacy)
     return server
 

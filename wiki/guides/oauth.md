@@ -1,5 +1,9 @@
 # OAuth 预注册、CIMD 与 DCR
 
+自动发现授权服务器元数据时，MMG 检查 `code_challenge_methods_supported` 是否包含 `S256`。缺少声明时须由授权服务器修正元数据。DCR 已进入协议弃用期，保留原有注册和回退策略，新集成优先使用已有预注册信息或 CIMD。
+
+新建表单默认只申请明确配置或资源端建议的范围。需要长期后台刷新时，可选择「离线访问」，服务器支持时再追加 `offline_access`。配置项为 `auth.request_offline_access`。旧配置省略该布尔字段时保留原有自动追加行为。手动填写的范围总是保留。遇到 403 `insufficient_scope` 时，请先核实所需范围再更新配置并重新授权。网关不会自动扩大授权或重放业务调用。
+
 [文档首页](../README.md) · [English README](../../README.md) · [简体中文 README](../../README.zh-CN.md) · [服务管理](manage-services.md)
 
 MMG 作为 OAuth 客户端访问下游 MCP；这与 Agent 登录 MMG 所使用的访问 Token 相互独立。新增、编辑、审批和个人独享配置使用相同字段规则。

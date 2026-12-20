@@ -43,6 +43,10 @@ export function oauthFields(initial={}, {secretsVisible=false,allowAutomatic=tru
  callback.node.append(el('small',{},'OAuth 回调路径。大多数服务使用默认的 /api/v1/oauth/callback；Figma 等部分远程 MCP 服务要求使用 /callback，若授权时提示 invalid_redirect_uri，请切换到 /callback 重试。'));
  const scopes=field('Scopes（空格分隔）',Array.isArray(initial.scopes)?initial.scopes.join(' '):initial.scopes||'','text',el('span',{},'用于声明申请的权限范围，多个权限用空格分隔（如 read write mcp:connect）。',el('br'),'留空时由服务器发现信息自动确定；Figma 等远程 MCP 通常填 mcp:connect。'));
  scopes.input.setAttribute('aria-label','Scopes（空格分隔）');
+ const offline=selectField('离线访问（offline_access）',
+  initial.request_offline_access===undefined?(initial.auth_mode||initial.client_id?'legacy':'no'):initial.request_offline_access?'yes':'no',
+  [['no','仅按申请范围授权'],['yes','服务器支持时申请，供后台刷新使用'],['legacy','沿用旧版自动申请策略']]);
+ offline.node.append(el('small',{},'仅影响下次授权。明确填写的 Scopes 始终保留。DCR 已进入协议弃用期，已有注册可继续使用。'));
  const cimd=cimdFields(initial,{callback:callback.input,mode:mode.input,clientName:name.input});
  function sync(clear=false){
   const auto=mode.input.value!=='pre_registration',dcr=['prefer_cimd_fallback_dcr','dcr_only'].includes(mode.input.value);
@@ -53,7 +57,7 @@ export function oauthFields(initial={}, {secretsVisible=false,allowAutomatic=tru
   id.input.disabled=auto;secret.input.disabled=auto;name.input.disabled=!auto;cimd.sync();
  }
  mode.input.addEventListener('change',()=>sync(true));sync();
- const node=el('div',{class:'form-grid span2 oauth-fields'},mode.node,modeHelp,manual,automatic,method.node,methodHelp,...Object.values(endpoints).map(f=>f.node),callback.node,scopes.node,cimd.node);
+ const node=el('div',{class:'form-grid span2 oauth-fields'},mode.node,modeHelp,manual,automatic,method.node,methodHelp,...Object.values(endpoints).map(f=>f.node),callback.node,scopes.node,offline.node,cimd.node);
  return{node,value(validate=true){
   const auth={...initial,type:'oauth',auth_mode:mode.input.value};
   for(const key of [...runtimeFields,'client_id','client_secret','client_name','allow_dcr','token_endpoint_auth_method','callback_path',...Object.keys(endpoints)])delete auth[key];
@@ -71,6 +75,8 @@ export function oauthFields(initial={}, {secretsVisible=false,allowAutomatic=tru
   for(const[key,f]of Object.entries(endpoints))if(f.input.value.trim())auth[key]=f.input.value.trim();
   for(const key of Object.keys(auth))if(key.startsWith('cimd_'))delete auth[key];
   Object.assign(auth,cimd.value(validate));
+  if(offline.input.value==='legacy')delete auth.request_offline_access;
+  else auth.request_offline_access=offline.input.value==='yes';
   auth.scopes=scopes.input.value.split(/[ ,]+/).filter(Boolean);
   return auth;
  }};

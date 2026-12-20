@@ -2,7 +2,7 @@ import{api,button,dialog,el,empty,loading,renderFullJson}from './core.js';
 
 export const CAPABILITY_PAGE_SIZE=50;
 export const capabilityKinds=[
- ['tools','工具'],['resources','资源'],['prompts','提示词'],['templates','资源模板']
+ ['tools','工具'],['resources','资源'],['prompts','提示词'],['templates','资源模板'],['skills','技能']
 ];
 
 export function capabilityListUrl(resource,{kind='tools',q='',cursor=null,limit=CAPABILITY_PAGE_SIZE}={}){
@@ -12,7 +12,7 @@ export function capabilityListUrl(resource,{kind='tools',q='',cursor=null,limit=
 }
 
 export function capabilityDetailUrl(resource,kind,item){
- const name=typeof item==='string'?item:kind==='resources'?item.uri:kind==='templates'?item.uriTemplate:item.name;
+ const name=typeof item==='string'?item:['resources','skills'].includes(kind)?item.uri:kind==='templates'?item.uriTemplate:item.name;
  return resource+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(name);
 }
 
@@ -85,8 +85,33 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    if(request===epoch){control.disabled=false;control.removeAttribute('aria-busy')}
   }
  }
+ async function preview(item,card){
+  const target=card.querySelector('.skill-preview');
+  if(target.hasChildNodes()){target.replaceChildren();return}
+  target.replaceChildren(loading('正在从服务读取并校验…'));
+  const marker=target.firstChild;
+  try{
+   const result=await api(resource.replace(/\/capabilities$/,'/skill-preview'),{
+    method:'POST',body:{uri:item.uri},signal:owned.signal
+   });
+   if(!target.isConnected||target.firstChild!==marker||owned.signal.aborted)return;
+   target.replaceChildren(el('div',{class:'muted'},result.truncated?'已校验，预览已截断':'已校验，仅供阅读'),
+    el('pre',{},result.text));
+  }catch(error){
+   if(error.name!=='AbortError'&&target.firstChild===marker)target.replaceChildren(el('div',{class:'error',role:'alert'},error.message));
+  }
+ }
  function render(){
+  const skillTab=tabs.querySelector('[data-kind="skills"]');
+  const off=data.publish_skills===false;
+  skillTab.querySelector('.button-label').textContent=off?'技能 · 已停用':'技能';
+  skillTab.title=off?'已停用向 Agent 发布技能，仍可查看目录和预览。':'';
   body.replaceChildren();
+  if(kind==='skills'){
+   if(off)body.append(el('p',{class:'notice'},'技能发布已停用。Agent 无法通过网关发现或读取技能，仍可在此查看目录和预览。'));
+   const hint={unsupported:'服务未声明 Skills 扩展。',unknown:'尚无技能发现记录，请刷新能力目录。',error:'技能采集失败，请检查服务后刷新。'}[data.skill_status];
+   if(hint)body.append(el('p',{class:'notice'},hint));
+  }
   if(data.cache_error)body.append(el('div',{class:'error',role:'alert'},data.cache_error));
   if(data.refresh_required)body.append(el('p',{class:'notice capability-cache-hint'},'检测到旧版发现缓存，请点击“刷新发现缓存”更新能力目录。'));
   for(const item of data.items.slice(0,CAPABILITY_PAGE_SIZE)){
@@ -99,12 +124,16 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
      el('div',{class:'capability-identity'},el('strong',{class:'capability-name'},nameOf(item)),annotations.subtitle),
      annotations.badges),
     el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'),
+    kind==='skills'?el('div',{class:'muted capability-name'},item.uri+' · '+(item.dynamic?'动态内容，无法校验':item.file_count+' 个文件')):null,
     el('div',{class:'actions'},detailButton,
+     kind==='skills'&&!item.dynamic&&resource.startsWith('/mcps/')?
+      button('读取 SKILL.md（可能启动服务）',()=>preview(item,card)):null,
      kind==='tools'&&onTool?button('调用测试',async()=>{
       const definition=await api(capabilityDetailUrl(resource,kind,item),{signal:owned.signal});
       onTool(definition);
      }):null)
    );
+   if(kind==='skills')card.append(el('div',{class:'skill-preview','aria-live':'polite'}));
    body.append(card);
   }
   if(!data.items.length)body.append(empty(q?'没有匹配能力。':'当前没有可展示的能力。'));

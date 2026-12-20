@@ -31,9 +31,9 @@ dependencies = [
   "fastapi>=0.115", "uvicorn[standard]>=0.34",
   "sqlalchemy[asyncio]>=2.0", "aiosqlite>=0.21", "asyncmy>=0.2",
   "alembic>=1.15", "pydantic-settings>=2.8", "httpx[socks]>=0.28",
-  "mcp>=2.2,<3", "PyJWT>=2.10", "argon2-cffi>=23.1",
+  "mcp[skills]>=2.4.0,<3", "mcp-types>=2.4.0,<3", "PyJWT>=2.15.0,<3", "argon2-cffi>=23.1",
   "cryptography>=44", "jsonschema>=4.23", "referencing>=0.28.4", "apscheduler>=3.11,<4",
-  "filelock>=3.32.7", "python-multipart>=0.0.20", "pyyaml>=6.0.3",
+  "filelock>=4.3.0,<5", "python-multipart>=0.0.20", "pyyaml>=6.0.3",
   "pywin32>=308; sys_platform == 'win32'"
 ]
 
@@ -61,8 +61,21 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/mcp_manager"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"SKILL/mmg/SKILL.md" = "mcp_manager/builtin/mmg/SKILL.md"
+
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md", "/README.zh-CN.md", "/pyproject.toml", "/uv.lock", "/.env.example", "/Dockerfile", "/compose.yaml", "/compose.mysql.yaml", "/alembic.ini", "/deploy"]
+include = ["/SKILL/mmg/SKILL.md", "/src", "/tests", "/README.md", "/README.zh-CN.md", "/pyproject.toml", "/uv.lock", "/.env.example", "/Dockerfile", "/compose.yaml", "/compose.mysql.yaml", "/alembic.ini", "/deploy"]
+
+# Keep SDK releases available even when a configured mirror lags behind PyPI.
+[[tool.uv.index]]
+name = "mcp-pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[tool.uv.sources]
+mcp = { index = "mcp-pypi" }
+mcp-types = { index = "mcp-pypi" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

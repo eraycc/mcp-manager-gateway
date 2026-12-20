@@ -9,12 +9,18 @@ from .paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from .runtime import GatewayError
 from .tool_index import fingerprint, tokens
 
-KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"))
+KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"), ("skills", "skill"))
 MAX_CANDIDATES = 200
 
 
 def public_summary(row, kind, value):
     item = dict(value, kind=kind, mcp={"id": row.id, "name": row.name, "slug": row.slug})
+    if kind == "skill":
+        from .skills import public_uri
+        item["uri"] = public_uri(row.id, value["uri"])
+        if not item.get("dynamic"):
+            item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
+        return item
     field = "uri" if kind == "resource" else "uriTemplate"
     if item.get(field) and not item.get("temporary"):
         item[field] = "mcp-manager://" + row.id + "/" + item[field]
@@ -28,6 +34,8 @@ def public_summary(row, kind, value):
 
 def matches(item, arguments):
     kind = arguments.get("kind", "all")
+    if kind == "all" and item["kind"] == "skill" and not arguments.get("include_skills"):
+        return False
     if kind != "all" and kind != item["kind"]:
         return False
     prefix = arguments.get("uri_prefix", "")
@@ -56,6 +64,20 @@ def typo_match(query, text):
                for a in tokens(query)[:16] for b in tokens(text)[:512])
 
 
+def guide_results(gateway, arguments):
+    from .skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, summary
+
+    if not (arguments.get("kind") == "skill" or arguments.get("include_skills")) or not gateway.guide_enabled():
+        return []
+    mcp = arguments.get("mcp", "").strip().casefold()
+    provider = vars(GUIDE_PROVIDER)
+    if mcp and mcp != "*" and mcp not in " ".join(provider.values()).casefold():
+        return []
+    item = dict(summary(guide_entry()), kind="skill", mcp=provider.copy(),
+                read_with={"tool": "gateway_read_resource", "arguments": {"uri": GUIDE_URI}})
+    return [item] if matches(item, arguments) else []
+
+
 async def resource_page(gateway, request, arguments):
     from .embedding_api import load_embedding_config
     from .gateway import RESOURCE_TOOLS
@@ -66,37 +88,53 @@ async def resource_page(gateway, request, arguments):
         raise validation_error(exc, name="gateway_search_resources") from None
     if arguments.get("keyword", "").strip() == "*":
         arguments = {**arguments, "keyword": ""}
+    wants_skills = arguments.get("kind") == "skill" or arguments.get("include_skills", False)
+    publication = (gateway.skills_enabled(), gateway.guide_enabled()) if wants_skills else None
+    if wants_skills and not any(publication):
+        if arguments.get("kind") == "skill":
+            raise GatewayError("skills_disabled", "Skill publication is disabled")
+        arguments = {**arguments, "include_skills": False}
+        wants_skills = False
     user, token, allowed = await gateway.principal(request)
     catalog, state = gateway.app.state.catalog, gateway.app.state
     rows = [row for row in await catalog.rows(ids=allowed, metadata_only=True) if row.mode != "disabled"]
     expected = await gateway.search_scope(request, user, token, rows)
-    authorize = lambda: gateway.revalidate_search_scope(request, expected)
+    async def authorize():
+        await gateway.revalidate_search_scope(request, expected)
+        if wants_skills and publication != (gateway.skills_enabled(), gateway.guide_enabled()):
+            raise GatewayError("permission_revoked", "Skill publication disabled during search")
+
     scopes = await catalog.index_scopes(rows, user.id if user else None)
     summaries = await catalog.index.get_summaries(scopes.values())
     mcp = arguments.get("mcp", "").strip().casefold()
     selected = [row for row in rows if not mcp or mcp == "*" or
                 mcp in (row.id + " " + row.slug + " " + row.name).casefold()]
+    kinds = [(kind, label) for kind, label in KINDS if arguments.get("kind", "all") in ("all", label)
+             and (kind != "skills" or (wants_skills and publication[0]))]
     legacy = [row for row in selected if row.id not in summaries and
-              any(catalog.cached_view(row, user.id if user else None)[kind] for kind, _label in KINDS)]
+              any(catalog.cached_view(row, user.id if user else None)[kind] for kind, _label in kinds)]
     if legacy:
         count = sum(len(catalog.cached_view(row, user.id if user else None)[kind])
-                    for row in legacy for kind, _label in KINDS)
+                    for row in legacy for kind, _label in kinds)
         if count > 1000 or any(row.id in summaries for row in selected):
             raise GatewayError("catalog_migration_required", "Upgrade legacy resource catalogs before large or mixed searches")
-        return await gateway.legacy_resource_page(request, user, token, rows, arguments)
+        result = await gateway.legacy_resource_page(request, user, token, rows, arguments)
+        await authorize()
+        return result
     config = await load_embedding_config(state)
     config_version = fingerprint(config)
     temporary = await gateway.temporary_summaries(request, user, token, selected)
     by_id = {row.id: row for row in selected}
     dynamic = [public_summary(by_id[server], "resource", value) for server, value in temporary]
     dynamic = await asyncio.to_thread(lambda: [item for item in dynamic if matches(item, arguments)])
-    version_parts = [expected, "resources-v2", config_version, temporary,
+    guides = guide_results(gateway, arguments)
+    dynamic = guides + dynamic
+    version_parts = [expected, "resources-v2", config_version, temporary, publication, guides,
                      {key: value for key, value in arguments.items() if key != "cursor"}]
     generations = [summaries[row.id]["generation"] for row in selected
                    if summaries.get(row.id, {}).get("generation")]
     query = arguments.get("keyword", "").strip()
     match = arguments.get("match", "fuzzy")
-    kinds = [(kind, label) for kind, label in KINDS if arguments.get("kind", "all") in ("all", label)]
     prefix = arguments.get("uri_prefix", "")
     if prefix:
         kinds = [(kind, label) for kind, label in kinds if kind != "prompts"]

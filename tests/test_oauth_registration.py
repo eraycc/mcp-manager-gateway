@@ -129,6 +129,7 @@ async def test_authorization_adds_offline_scope_only_when_as_advertises_it(
     from test_oauth_discovery import harness
 
     metadata = {"issuer": "https://auth.test/tenant",
+        "code_challenge_methods_supported": ["S256"],
         "authorization_endpoint": "https://auth.test/tenant/authorize",
         "token_endpoint": "https://auth.test/tenant/token",
         "registration_endpoint": "https://auth.test/tenant/register",
@@ -151,3 +152,19 @@ async def test_authorization_adds_offline_scope_only_when_as_advertises_it(
     registration = await db_app.app.state.credentials.load(row.id, "service")
     assert registration["oauth_registration"]["auth"]["scopes"] == (
         scopes.split() if isinstance(scopes, str) else scopes or ["read"])
+
+
+async def test_explicit_minimal_scope_does_not_request_offline_access(db_app, monkeypatch):
+    from test_oauth_discovery import harness
+
+    issuer = "https://auth.test/tenant"
+    harness(monkeypatch, metadata={
+        "issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+        "token_endpoint": issuer + "/token", "code_challenge_methods_supported": ["S256"],
+        "scopes_supported": ["read", "offline_access"], "client_id_metadata_document_supported": True,
+    })
+    db_app.app.state.config.public_url = "https://gateway.example.com"
+    row = await server(db_app, {"type": "oauth", "auth_mode": "cimd_only", "request_offline_access": False})
+    response = await db_app.web.post(f"/api/v1/mcps/{row.id}/oauth/start")
+    assert response.status_code == 200, response.text
+    assert parse_qs(urlsplit(response.json()["authorization_url"]).query)["scope"] == ["read"]

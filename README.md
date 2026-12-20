@@ -68,6 +68,19 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 Ask the agent to find a tool on the server you added and try a read-only call. In discovery mode, it uses `gateway_search_tools` to fetch the schema and `gateway_call` to run the tool. [First-run guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/getting-started/quick-start.md)
 
+### Skills over MCP (Beta)
+
+MMG ships with its own [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md) at `skill://mmg/SKILL.md`. You can read it before adding a server. After refreshing discovery, check the service list or your profile for upstream skills.
+
+- Clients that support the extension use `skills/list`, `skills/get` and `resources/read` over HTTP or the stdio bridge.
+- With a discovery token and resource tools enabled, call `gateway_search_resources` with `{"kind":"skill"}` and follow the returned `read_with` hint.
+
+[Resource compatibility settings](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/embedded-resources.md) have independent switches for the guide and upstream skills. Both default to on. MMG verifies files on demand. The client decides how to display and load remote skills. Reading one never installs it or authorizes scripts. [Skills and caching](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/concepts/progressive-discovery.md)
+
+### OAuth
+
+OAuth keeps pre-registration, CIMD and DCR. Automatic metadata discovery requires PKCE S256. New forms let you choose offline access for background refresh. [OAuth settings](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/oauth.md)
+
 ### Backups
 
 Back up `DATA_DIR`, the database, the MMG home `.env`, and the original key together. The default key is stored in `secret.key`; if you set a `SECRET_KEY` environment variable instead, keep that value. Without the original key, encrypted credentials cannot be decrypted. [Backup and migration](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/backup-and-migration.md)

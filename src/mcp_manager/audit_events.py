@@ -26,7 +26,7 @@ POLICIES = {
     "mcp.stop": {"instance_id", "mode", "isolation", "force", "lease_count", "operation_id",
                  "idle_seconds", "idle_limit_seconds", "error_code"},
     "mcp.refresh": {"cache_status", "cache_stale", "duration_ms", "trigger",
-                    "tool_count", "resource_count", "prompt_count", "template_count"},
+                    "tool_count", "resource_count", "prompt_count", "template_count", "skill_count"},
     "mcp.start.failed": {"error_type"}, "mcp.export": {"count", "include_secrets"},
     "mcp.credentials.refresh": set(),
     "mcp.proposal.submit": {"count", "ids"}, "mcp.proposal.configure": {"changed_fields"},

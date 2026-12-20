@@ -73,7 +73,11 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 - resource templates；
 - prompts。
 
-支持 `mcp`、`keyword`、`kind`（`resource` / `prompt` / `template` / `all`）、`match`（`exact` / 默认 `fuzzy` / `keyword_only`）及下游原始 `uri_prefix`。`keyword` 为空或仅为 `*`（允许首尾空白）时浏览全部授权条目，跳过 embedding，仍保留类型、URI 前缀筛选与 `limit`/`cursor` 分页；这不启用其他通配符表达式。精确匹配区分名称大小写；关键词模式跳过 embedding；模糊模式使用有界候选和向量融合，成功状态为 `hybrid` / `ready`，失败时明确报告关键词降级原因。静态资源向量在后台构建；查询不启动下游服务。
+显式指定 `kind="skill"` 时仅检索已发布的技能。`kind="all"` 默认保持上述三类，传入 `include_skills: true` 可将技能纳入混合检索。
+
+查找内置指南可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。确认结果来源为 `builtin:mmg`，再按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
+
+支持 `mcp`、`keyword`、`kind`（`resource` / `prompt` / `template` / `skill` / `all`）、`match`（`exact` / 默认 `fuzzy` / `keyword_only`）及下游原始 `uri_prefix`。`keyword` 为空或仅为 `*`（允许首尾空白）时浏览全部授权条目，跳过 embedding，仍保留类型、URI 前缀筛选与 `limit`/`cursor` 分页；这不启用其他通配符表达式。精确匹配区分名称大小写；关键词模式跳过 embedding；模糊模式使用有界候选和向量融合，成功状态为 `hybrid` / `ready`，失败时明确报告关键词降级原因。静态资源向量在后台构建；查询不启动下游服务。
 
 系统设置 `embedded_resource.inject` 默认关闭。开启时合并当前会话或租约的工具内嵌资源快照，临时资源先于静态条目、按生成时间倒序显示，返回提供方、精确 URI、`temporary` 标记及后续读取方式。`keyword` 支持 `source_uri` 子串和分词匹配，例如 `admin/layout.tsx`、`layout.tsx` 或 `admin layout tsx`。已认证无状态请求复用当前隐式 retention 租约，不因缺少显式会话头静默漏掉新快照。关闭时停止捕获并清空全部临时快照，旧 URI 不再可读，工具响应原样透传；重新开启后必须重新调用工具。临时资源不参与向量索引。会话要求、容量、GitHub MCP 示例与 HTTP 参数镜像见[内嵌资源兼容与检索](../guides/embedded-resources.md)。
 
@@ -85,7 +89,7 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 
 ## `gateway_read_resource`
 
-使用列表结果中的精确 URI 读取资源或提示词。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
+使用列表结果中的精确 URI 读取资源、技能文件或提示词。技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
 
 提示词项提供 `uri`、`read_with` 和原生 `prompts/get` 的 `get_with`。兼容 URI 形如 `mcp-manager://<server-id>/prompt://example/workflow`，应直接使用列表返回值，不自行猜测名称。读取时网关精确查找授权提示词并调用下游 `prompts/get`，不会将资源读取失败后盲目重试为提示词。真实声明的同 URI 资源优先按资源处理。
 

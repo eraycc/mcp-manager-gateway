@@ -125,6 +125,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
     for row, sort_index, _ in records:
         item = lightweight_public(cat, row, actor.id)
         item["sort_index"] = sort_index
+        item["publish_skills"] = request.app.state.gateway.skills_enabled()
         if row.mode != "disabled" and row.id in summaries:
             item.update(summaries[row.id])
         if row.id in credentials:
@@ -324,6 +325,7 @@ async def diagnose(data: dict, request: Request, user=ADMIN):
                     "resource_count": len(value.get("resources", [])),
                     "prompt_count": len(value.get("prompts", [])),
                     "template_count": len(value.get("templates", [])),
+                    "skill_count": len(value.get("skills", [])),
                     "capability_errors": value.get("capability_errors", []),
                 }
                 await ensure_json_budget(value, max_bytes=16384)
@@ -440,14 +442,54 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     fresh_actor, fresh_row = await indexed_permission(request, server_id)
     if actor.id != fresh_actor.id or await cat.index_scope(fresh_row, fresh_actor.id) != scope:
         raise GatewayError("permission_revoked", "MCP scope changed during capability query")
-    if ((await cat.index.get_summary(scope))["generation"] or "") != page.generation:
+    summary = await cat.index.get_summary(scope)
+    if (summary["generation"] or "") != page.generation:
         raise GatewayError("revision_changed", "MCP catalog changed during capability query")
     legacy = cat.cached_view(row, actor.id) if not page.generation else {}
+    skill_state = {"publish_skills": request.app.state.gateway.skills_enabled()}
+    if kind == "skills":
+        failed = any(isinstance(item, dict) and item.get("capability") == "skills"
+                     for item in summary.get("capability_errors") or [])
+        skill_state["skill_status"] = ("error" if failed else "available" if summary.get("skill_count")
+                                       or summary.get("skills_declared") else "unsupported"
+                                       if summary.get("skills_declared") is False else "unknown")
     return {"items": page.items, "total": page.total, "next_cursor": page.next_cursor,
-            "generation": page.generation,
+            "generation": page.generation, **skill_state,
             **{key: value for key, value in (await cat.index.get_summaries([scope])).get(row.id, {}).items()
                if key in {"cache_status", "cache_error", "cache_error_code", "last_refresh_failure_at"}},
             "refresh_required": not page.generation and legacy.get("cache_status") == "ready"}
+
+
+@router.post("/mcps/{server_id}/skill-preview")
+async def preview_skill(server_id: str, data: dict, request: Request, user=USER):
+    from .skills import read_file
+
+    uri = data.get("uri")
+    if not isinstance(uri, str) or not 0 < len(uri) <= 8192:
+        raise HTTPException(422, "Invalid skill URI")
+    actor, row = await indexed_permission(request, server_id, configuration=True)
+    cat = request.app.state.catalog
+    scope = await cat.index_scope(row, actor.id)
+    entry = await cat.index.get_definition(scope, kind="skills", name=uri)
+    if not entry:
+        raise HTTPException(404, "Skill not found")
+
+    async def authorize():
+        current, fresh = await indexed_permission(request, server_id)
+        if (actor.id != current.id or fresh.mode == "disabled"
+                or await cat.index_scope(fresh, current.id) != scope
+                or await cat.index.get_definition(scope, kind="skills", name=uri) != entry):
+            raise GatewayError("permission_revoked", "Skill authorization or manifest changed")
+
+    lease = cat.runtime.create_lease(actor.id, "maintenance", kind="maintenance")
+    try:
+        result, _ = await read_file(cat, row, actor.id, lease.id, entry, "SKILL.md", authorize)
+        text = result["contents"][0].get("text")
+        if text is None:
+            raise GatewayError("invalid_arguments", "Skill preview requires text")
+        return {"text": text[:65536], "truncated": len(text) > 65536}
+    finally:
+        await cat.runtime.release(lease.id)
 
 
 @router.get("/mcps/{server_id}/capabilities/{kind}/{name:path}")
@@ -482,7 +524,7 @@ async def cached_tools(server_id: str, request: Request, user=USER):
         except GatewayError as exc:
             if exc.code != "auth_required":
                 raise
-            value = value | {key: [] for key in ("tools", "resources", "prompts", "templates")}
+            value = value | {key: [] for key in ("tools", "resources", "prompts", "templates", "skills")}
             value.update(cache_status="auth_required", cache_error=str(exc), cache_error_code=exc.code)
     await ensure_json_budget(value, max_bytes=1048576)
     await indexed_permission(request, server_id)

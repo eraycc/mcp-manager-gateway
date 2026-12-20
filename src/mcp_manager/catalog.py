@@ -34,7 +34,7 @@ from .service_order import prepend_service, remove_global_position
 from .storage_async import run_blocking
 from .transports import validate_service_config
 
-CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates")
+CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 FAILURE_DEFAULTS = {
     "runtime_status": "stopped",
     "startup_failure_count": 0,
@@ -178,7 +178,8 @@ class Catalog:
         runtime_filter = user_id if self.failure_scope(row) == "user" else runtime_user_id
         result.update(
             status=self.service_status(row, user_id),
-            tool_count=cache.get("tool_count", len(cache["tools"])) if cache["cache_status"] == "ready" else 0,
+            **{kind[:-1] + "_count": cache.get(kind[:-1] + "_count", len(cache[kind]))
+               if cache["cache_status"] == "ready" else 0 for kind in CAPABILITY_KEYS},
             cache_at=cache.get("cache_at"),
             cache_error=cache.get("cache_error"),
             cache_status=cache.get("cache_status"),
@@ -315,7 +316,7 @@ class Catalog:
             error = GatewayError("cache_write_failed", "Local MCP cache write failed: " + str(exc))
             # Fail closed even when the disk cannot record the failure. Disabled
             # policy is committed separately, so restart cannot resurrect tools.
-            failure = value | {key: [] for key in ("tools", "resources", "prompts", "templates")}
+            failure = value | {key: [] for key in ("tools", "resources", "prompts", "templates", "skills")}
             failure.update(cache_status="error", cache_at=None)
             if not failure.get("cache_error"):
                 failure.update(cache_error=str(error), cache_error_code=error.code,
@@ -343,7 +344,7 @@ class Catalog:
         """Explicit revocation or account/client changes invalidate the old authorization immediately."""
         value = self.cached(row, user_id)
         value.update(**{key: [] for key in CAPABILITY_KEYS},
-                     **{key: 0 for key in ("tool_count", "resource_count", "prompt_count", "template_count")},
+                     **{key: 0 for key in ("tool_count", "resource_count", "prompt_count", "template_count", "skill_count")},
                      cache_status="auth_required", cache_at=None, cache_stale=False,
                      cache_error=str(error), cache_error_code=error.code)
         self.save_cache(row, value, user_id)
@@ -437,7 +438,7 @@ class Catalog:
                 for offset in range(0, len(entries), 250):
                     await self.index.stage_page(generation.id, kind, entries[offset:offset + 250])
             await self.index.set_metadata(generation.id, {
-                key: result.get(key) for key in ("serverInfo", "protocolVersion", "capability_errors")
+                key: result.get(key) for key in ("serverInfo", "protocolVersion", "capability_errors", "skills_declared")
             })
             await self.index.publish(generation.id, expected_scope=scope)
         except BaseException:
@@ -460,7 +461,7 @@ class Catalog:
 
     async def refresh_after_change(self, row, user_id=None, authorize=None):
         if row.mode == "disabled":
-            await run_blocking(self.save_cache, row, {"tools": [], "resources": [], "prompts": [], "templates": [],
+            await run_blocking(self.save_cache, row, {"tools": [], "resources": [], "prompts": [], "templates": [], "skills": [],
                                   "cache_status": "disabled"}, user_id)
             return
         try:
@@ -938,7 +939,7 @@ class Catalog:
                 cached = self.cached(current, user_id)
                 cached.update(
                     **{key: [] for key in CAPABILITY_KEYS},
-                    **{key: result[key] for key in ("tool_count", "resource_count", "prompt_count", "template_count")},
+                    **{key: result[key] for key in ("tool_count", "resource_count", "prompt_count", "template_count", "skill_count")},
                     cache_status="ready", cache_at=now().isoformat(), cache_attempt_at=now().isoformat(),
                     cache_error=None, cache_error_code=None, runtime_status="stopped",
                     startup_failure_count=0, failed_gateway_names=[], last_startup_error_code=None, last_startup_error=None,

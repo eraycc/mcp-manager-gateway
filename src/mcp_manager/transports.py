@@ -22,6 +22,9 @@ from mcp import Client
 from mcp.client.sse import sse_client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.extensions.skills.client import SkillsClientExtension
+from mcp.extensions.skills.types import GET_SKILL, LIST_SKILLS, GetSkillRequestParams, ListSkillsRequestParams
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
 from .environment import connection_config, environment_value, stdio_environment
@@ -313,8 +316,8 @@ async def iter_capabilities(connection, *, budget):
         return
     # Legacy transport plugins remain compatible; streaming plugins should expose iter_capabilities.
     result = await connection.discover()
-    await budget.consume(result, sum(len(result.get(kind, [])) for kind in ("tools", "resources", "prompts", "templates")))
-    for kind in ("tools", "resources", "prompts", "templates"):
+    await budget.consume(result, sum(len(result.get(kind, [])) for kind in ("tools", "resources", "prompts", "templates", "skills")))
+    for kind in ("tools", "resources", "prompts", "templates", "skills"):
         entries = result.get(kind, [])
         for offset in range(0, len(entries), budget.batch_size):
             yield kind, entries[offset:offset + budget.batch_size]
@@ -424,7 +427,7 @@ class RestConnection(CapabilityConnection):
         yield "_metadata", [{"capability_errors": []}]
 
     async def discover(self):
-        result = {"tools": [], "resources": [], "prompts": [], "templates": []}
+        result = {"tools": [], "resources": [], "prompts": [], "templates": [], "skills": []}
         async for kind, entries in iter_capabilities(self, budget=DiscoveryBudget.from_config(self.config)):
             if kind == "_metadata":
                 continue
@@ -499,11 +502,14 @@ class SdkConnection(CapabilityConnection):
         self.oauth_failure = oauth_failure
 
     async def _request(self, method, *args, **kwargs):
+        from .tool_headers import single_dispatch_method
+
+        dispatch = single_dispatch_method(self.client, method)
         if self.oauth_failure is None:
-            return await getattr(self.client, method)(*args, **kwargs)
+            return await dispatch(*args, **kwargs)
         if self.oauth_failure.done():
             raise self.oauth_failure.result()
-        request = asyncio.create_task(getattr(self.client, method)(*args, **kwargs))
+        request = asyncio.create_task(dispatch(*args, **kwargs))
         try:
             await asyncio.wait({request, self.oauth_failure}, return_when=asyncio.FIRST_COMPLETED)
             if self.oauth_failure.done():
@@ -521,7 +527,11 @@ class SdkConnection(CapabilityConnection):
         cursor, seen = None, set()
         while True:
             budget.before_page()
-            result = wire(await self._request(method, cursor=cursor, cache_mode="bypass"))
+            if method == "list_skills":
+                # SkillsClient.list_skills follows every cursor internally, bypassing our page budget.
+                result = wire(await self._request("request", LIST_SKILLS, ListSkillsRequestParams(cursor=cursor)))
+            else:
+                result = wire(await self._request(method, cursor=cursor, cache_mode="bypass"))
             entries = result.get(key, [])
             if not isinstance(entries, list):
                 raise GatewayError("invalid_pagination", "Capability page is not a list")
@@ -548,6 +558,9 @@ class SdkConnection(CapabilityConnection):
         if "resources" in caps:
             probes.extend((("resources", "list_resources", "resources"),
                            ("templates", "list_resource_templates", "resourceTemplates")))
+            if (self.client.protocol_version in MODERN_PROTOCOL_VERSIONS
+                    and SkillsClientExtension.identifier in (caps.get("extensions") or {})):
+                probes.append(("skills", "list_skills", "skills"))
         if "prompts" in caps:
             probes.append(("prompts", "list_prompts", "prompts"))
         if not probes:
@@ -564,7 +577,7 @@ class SdkConnection(CapabilityConnection):
             except GatewayError as exc:
                 from .runtime import oauth_http_401
 
-                if oauth_http_401(exc) or exc.code == "discovery_budget_exceeded":
+                if oauth_http_401(exc) or exc.code in {"insufficient_scope", "discovery_budget_exceeded"}:
                     raise
                 from .diagnostics import safe_diagnostic_error
                 error = {"capability": capability, "error": safe_diagnostic_error(exc, config=self.config)["message"]}
@@ -585,10 +598,11 @@ class SdkConnection(CapabilityConnection):
         yield "_metadata", [{
             "capability_errors": errors, "serverInfo": wire(self.client.server_info) if self.client.server_info else {},
             "protocolVersion": self.client.protocol_version,
+            "skills_declared": any(kind == "skills" for kind, _, _ in probes),
         }]
 
     async def discover(self):
-        result = dict.fromkeys(("tools", "resources", "prompts", "templates"))
+        result = dict.fromkeys(("tools", "resources", "prompts", "templates", "skills"))
         result = {kind: [] for kind in result}
         async for kind, entries in iter_capabilities(self, budget=DiscoveryBudget.from_config(self.config)):
             if kind == "_error":
@@ -604,6 +618,19 @@ class SdkConnection(CapabilityConnection):
         if not self.tool_allowed(name):
             raise GatewayError("tool_disabled", "Tool is disabled by the imported service configuration")
         return wire(await self._request("call_tool", name, arguments))
+
+    async def get_skill(self, uri):
+        # Explicit URI lookup is allowed for partial lists, never probe a legacy peer.
+        caps = wire(self.client.server_capabilities) or {}
+        if ("resources" not in caps or self.client.protocol_version not in MODERN_PROTOCOL_VERSIONS
+                or SkillsClientExtension.identifier not in (caps.get("extensions") or {})):
+            raise GatewayError("invalid_arguments", "Unknown skill")
+        result = await self._request("request", GET_SKILL, GetSkillRequestParams(uri=uri))
+        if result.skill.uri != uri:
+            raise GatewayError("invalid_arguments", "Downstream returned a different skill")
+        entry = wire(result.skill)
+        await DiscoveryBudget.from_config(self.config).consume_bytes(entry)
+        return entry
 
     async def read_resource(self, uri):
         return wire(await self._request("read_resource", uri))
@@ -692,7 +719,7 @@ async def connect(spec: ServerSpec):
         else:
             from .posix_transport import posix_stdio
             source = posix_stdio(source, max_message_bytes=DiscoveryBudget.from_config(config).max_message_bytes)
-        client = Client(source, read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
+        client = Client(source, extensions=[SkillsClientExtension()], read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
         # The timeout scope encloses the SDK's scopes; disable its deadline once ready.
         with anyio.fail_after(timeout) as startup:
             async with client:
@@ -702,6 +729,18 @@ async def connect(spec: ServerSpec):
         oauth_failure = asyncio.get_running_loop().create_future()
 
         async def oauth_response(response):
+            if response.status_code == 403:
+                from .oauth_discovery import challenge_values
+                challenge = challenge_values(response.headers)
+                if challenge.get("error") == "insufficient_scope":
+                    scopes = challenge.get("scope", "")[:512]
+                    error = GatewayError("insufficient_scope", "授权范围不足，请确认所需权限后重新授权，本次不会重放调用",
+                                         details={"required_scopes": scopes})
+                    error.oauth_insufficient_scope = True
+                    # HTTP and SSE run in an SDK worker. Preserve the challenge before it closes.
+                    if not oauth_failure.done():
+                        oauth_failure.set_result(error)
+                    raise error
             if response.status_code == 401:
                 error = GatewayError("auth_required", "授权已失效，请重新授权；本次不会自动重放调用")
                 error.oauth_http_401 = True
@@ -725,7 +764,7 @@ async def connect(spec: ServerSpec):
                                  httpx_client_factory=sse_http_factory)
                       if spec.transport == "sse" else
                       streamable_http_client(config["url"], http_client=http))
-            client = Client(source, read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
+            client = Client(source, extensions=[SkillsClientExtension()], read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
             try:
                 with anyio.fail_after(timeout) as startup:
                     async with client:

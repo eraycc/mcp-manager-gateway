@@ -422,7 +422,7 @@ class EmbeddingIndex:
                                 )
                                 .where(
                                     CatalogEntry.generation_id == generation,
-                                    CatalogEntry.kind.in_(("tools", "resources", "prompts", "templates")),
+                                    CatalogEntry.kind.in_(("tools", "resources", "prompts", "templates", "skills")),
                                     ~indexed,
                                 )
                                 .order_by(CatalogEntry.sort_key, CatalogEntry.name_hash)
@@ -563,7 +563,7 @@ class EmbeddingIndex:
         )
         missing_vector = exists().where(
             CatalogEntry.generation_id == CatalogGeneration.id,
-            CatalogEntry.kind.in_(("tools", "resources", "prompts", "templates")),
+            CatalogEntry.kind.in_(("tools", "resources", "prompts", "templates", "skills")),
             ~indexed_entry,
         )
         async with self.db.session() as session:

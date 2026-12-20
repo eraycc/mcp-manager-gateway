@@ -12,6 +12,7 @@ FROM python-runtime AS build
 WORKDIR /build
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
+COPY SKILL/mmg/SKILL.md ./SKILL/mmg/SKILL.md
 RUN uv sync --frozen --no-dev \
     && uv build --wheel \
     && uv export --frozen --no-dev --no-emit-project --output-file requirements.txt
@@ -36,6 +37,7 @@ COPY --from=uv-bin /uv /uvx /usr/local/bin/
 WORKDIR /build
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
+COPY SKILL/mmg/SKILL.md ./SKILL/mmg/SKILL.md
 COPY tests ./tests
 RUN uv sync --frozen --group dev
 CMD ["uv", "run", "--no-sync", "pytest", "-q"]

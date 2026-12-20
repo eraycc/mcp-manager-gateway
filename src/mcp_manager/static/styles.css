@@ -144,6 +144,7 @@ body.dark .capability-annotations .orange{color:#fbbf24}
 .capability-card p{margin:8px 0 14px;overflow-wrap:anywhere}
 .capability-definition{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
 .capability-definition pre{max-height:320px;margin:0}
+.skill-preview pre{max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto}
 .capability-pagination{padding-inline:0}
 .capability-actions{justify-content:flex-end}
 .job-progress{display:grid;gap:14px;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
@@ -168,7 +169,7 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 .dialog-body .form-grid{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr))}
 .dialog-body label,.dialog-body .actions,.dialog-body pre,.dialog-body .notice{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .dialog-body .tabs{min-width:0;max-width:100%;overflow-x:auto;flex-wrap:wrap}
-.dialog-body .capability-tabs{flex-wrap:nowrap}
+.dialog-body .capability-tabs{flex-wrap:wrap}
 .capability-cache-hint{grid-column:1/-1;margin:0}
 @media(max-width:720px){.dialog-head{padding:14px 18px;gap:12px}.dialog-body .form-grid{grid-template-columns:minmax(0,1fr)}.dialog-head h2{font-size:16px}}
 

@@ -46,26 +46,34 @@ export async function embeddingSettings(signal){
   el('div',{class:'actions'},save,probe),status,errors);
  const inject=check('启用内嵌资源注入',system['embedded_resource.inject']===true);
  const native=check('对外暴露原生资源',system.exposeNativeResources!==false);
+ const skills=check('向 Agent 发布技能',system.publishSkills!==false);
+ const guide=check('发布 MMG 使用指南',system.publishMmgGuide!==false);
  const nativeHint=el('p',{class:'notice',hidden:native.input.checked},'需要按需发现资源时，可在访问令牌中开启「启用资源工具」。该选项独立控制 MMG 的资源搜索与读取工具。');
  native.input.onchange=()=>nativeHint.hidden=native.input.checked;
  const compatibilityStatus=el('p',{role:'status','aria-live':'polite'}),compatibilityError=el('p',{class:'error',role:'alert',hidden:true});
  const compatibilitySave=button('保存资源兼容设置',async()=>{
-  compatibilitySave.disabled=true;inject.input.disabled=true;native.input.disabled=true;compatibilityError.hidden=true;compatibilityStatus.textContent='正在保存…';
+  compatibilitySave.disabled=true;inject.input.disabled=true;native.input.disabled=true;skills.input.disabled=true;guide.input.disabled=true;compatibilityError.hidden=true;compatibilityStatus.textContent='正在保存…';
   try{
-   const result=await api('/settings',{method:'PATCH',body:{'embedded_resource.inject':inject.input.checked,exposeNativeResources:native.input.checked}});
-   inject.input.checked=result['embedded_resource.inject'];native.input.checked=result.exposeNativeResources;
+   const result=await api('/settings',{method:'PATCH',body:{'embedded_resource.inject':inject.input.checked,exposeNativeResources:native.input.checked,publishSkills:skills.input.checked,publishMmgGuide:guide.input.checked}});
+   inject.input.checked=result['embedded_resource.inject'];native.input.checked=result.exposeNativeResources;skills.input.checked=result.publishSkills;guide.input.checked=result.publishMmgGuide;
    nativeHint.hidden=native.input.checked;compatibilityStatus.textContent='资源兼容设置已保存。';
    if(!native.input.checked)toast('已隐藏原生资源列表。需要按需发现资源的令牌可开启「启用资源工具」；已知 URI 仍可读取。','warning');
   }catch(e){compatibilityStatus.textContent='';compatibilityError.textContent=e.message;compatibilityError.hidden=false}
-  finally{compatibilitySave.disabled=false;inject.input.disabled=false;native.input.disabled=false}
+  finally{compatibilitySave.disabled=false;inject.input.disabled=false;native.input.disabled=false;skills.input.disabled=false;guide.input.disabled=false}
  },'primary');
  inject.input.setAttribute('aria-describedby','embedded-resource-hint');
  native.input.setAttribute('aria-describedby','native-resource-hint');
+ guide.input.setAttribute('aria-describedby','publish-mmg-guide-hint');
+ skills.input.setAttribute('aria-describedby','publish-skills-hint');
  const compatibility=el('section',{class:'card resource-compatibility'},el('h2',{},'资源兼容'),
   el('div',{class:'resource-compat-option'},inject.node,
    el('p',{id:'embedded-resource-hint',class:'muted'},'默认关闭。客户端不支持 embedded resource 时可开启，生成会话临时快照。关闭注入会清空快照。')),
   el('div',{class:'resource-compat-option'},native.node,
-   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后仅隐藏原生资源、提示词与模板列表（含临时资源），已知 URI 仍可读取。')),
+   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后仅隐藏原生资源、提示词、模板与上游技能列表（含临时资源），已知 URI 仍可读取。')),
+  el('div',{class:'resource-compat-option'},el('div',{class:'actions'},skills.node,el('span',{class:'badge blue'},'Beta')),
+   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，适用于所有上游服务。由 Agent 客户端决定如何展示和加载远程技能，不会安装到本地技能目录。关闭后，Agent 无法检索或读取上游技能 URI，管理端仍可查看目录和预览。普通资源不受影响。')),
+  el('div',{class:'resource-compat-option'},el('div',{class:'actions'},guide.node,el('span',{class:'badge blue'},'Beta')),
+   el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启。将网关自带的 mmg 使用指南作为技能提供给 Agent，独立于上游技能发布和原生资源列表开关。')),
   nativeHint,el('div',{class:'actions'},compatibilitySave),compatibilityStatus,compatibilityError);
  return el('div',{class:'stack'},card,compatibility);
 }
