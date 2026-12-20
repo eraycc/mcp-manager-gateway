@@ -179,14 +179,14 @@ async def record_result(catalog, row, user_id=None, *, error=None, kind="call",
     if generation is not None and not invalidated:
         value.update(cache_status="ready", cache_at=generation.published_at.isoformat(),
                      **{key[:-1] + "_count": (generation.counts or {}).get(key, 0)
-                        for key in ("tools", "resources", "prompts", "templates")})
+                        for key in ("tools", "resources", "prompts", "templates", "skills")})
     from .catalog import FAILURE_DEFAULTS
     value.update(FAILURE_DEFAULTS, cache_error=None, cache_error_code=None, cache_stale=False)
     value.update({key: item for key, item in health.items() if key not in {"invalidated", "failure_sequence"}})
     if invalidated:
         value.update(cache_status="error", cache_at=None, cache_stale=False,
-                     **{key: [] for key in ("tools", "resources", "prompts", "templates")},
-                     **{key: 0 for key in ("tool_count", "resource_count", "prompt_count", "template_count")})
+                     **{key: [] for key in ("tools", "resources", "prompts", "templates", "skills")},
+                     **{key: 0 for key in ("tool_count", "resource_count", "prompt_count", "template_count", "skill_count")})
     elif error is not None and generation is None:
         value["cache_status"] = "auth_required" if error.code == "auth_required" else "error"
     try:

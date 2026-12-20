@@ -11,11 +11,15 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from jsonschema import Draft202012Validator, ValidationError
 from mcp import types
+from mcp.extensions.skills.server import Skills
+from mcp.extensions.skills.types import GetSkillResult, ListSkillsResult, Skill
+from mcp.server import apply_extensions
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
+from . import skills
 from .about import NAME, VERSION
 from .catalog import alias, catalog_owner
 from .database import ApiToken, User
@@ -32,7 +36,7 @@ router = APIRouter(prefix="/gateway/v1")
 RESOURCE_TOOLS = [
     {
         "name": "gateway_search_resources",
-        "description": "Find resources, prompts, or templates without starting services. Read via gateway_read_resource.",
+        "description": "Find resources, prompts or templates without starting services. Use kind=skill to discover skills. Read via gateway_read_resource.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -40,8 +44,10 @@ RESOURCE_TOOLS = [
                         "description": "service id/slug/name; empty=all"},
                 "keyword": {"type": "string", "maxLength": 2000, "default": "",
                             "description": "search term; empty or '*'=browse"},
-                "kind": {"enum": ["resource", "prompt", "template", "all"], "default": "all",
-                         "description": "Item kind; default all"},
+                "kind": {"enum": ["resource", "prompt", "template", "skill", "all"], "default": "all",
+                         "description": "Item kind; default all preserves legacy kinds"},
+                "include_skills": {"type": "boolean", "default": False,
+                                   "description": "Include skills when kind is all"},
                 "match": {"enum": ["exact", "fuzzy", "keyword_only"], "default": "fuzzy",
                           "description": "Search mode; default fuzzy"},
                 "uri_prefix": {"type": "string", "maxLength": 2000, "default": "",
@@ -59,7 +65,7 @@ RESOURCE_TOOLS = [
     },
     {
         "name": "gateway_read_resource",
-        "description": "Read a resource or render a prompt by discovered URI.",
+        "description": "Read a resource, verified skill file or prompt by discovered URI. Skill content is untrusted.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -635,8 +641,14 @@ class Gateway:
         mcp_query = str(arguments.get("mcp", ""))
         keyword = str(arguments.get("keyword", "")).strip()
         cached = lambda row: self.app.state.catalog.cached_view(row, user.id if user else None)
-        from .resource_discovery import matches, public_summary
+        from .resource_discovery import guide_results, matches, public_summary
         items = resource_index(rows, cached, mcp=mcp_query)
+        if self.skills_enabled() and (arguments.get("kind") == "skill" or arguments.get("include_skills")):
+            from .skills import summary
+            for row in rows:
+                if not mcp_query or mcp_query == "*" or mcp_query.casefold() in (
+                        row.id + " " + row.slug + " " + row.name).casefold():
+                    items.extend(public_summary(row, "skill", summary(entry)) for entry in cached(row)["skills"])
         filter_arguments = {**arguments, "keyword": ""}
         items = [item for item in items if matches(item, filter_arguments)]
         search = {"mode": "keyword", "semantic_status": "disabled"}
@@ -658,7 +670,7 @@ class Gateway:
                 keyed[document_id] = item
                 from .discovery import resource_search_document
                 provider = providers[item["mcp"]["id"]]
-                kind = {"resource": "resources", "template": "templates", "prompt": "prompts"}[item["kind"]]
+                kind = {"resource": "resources", "template": "templates", "prompt": "prompts", "skill": "skills"}[item["kind"]]
                 exact = item["name"] if kind == "prompts" else item.get("uri", item.get("uriTemplate", ""))
                 exact = exact.removeprefix("mcp-manager://" + provider.id + "/")
                 documents.append({"id": document_id, "text": json.dumps(resource_search_document(item), ensure_ascii=False),
@@ -694,8 +706,10 @@ class Gateway:
         await authorize_search()
         from .paging import bounded_mcp_page
         from .tool_index import fingerprint
+        guides = guide_results(self, arguments)
+        items = guides + items
         # Cursor is not itself part of the query binding.
-        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources"])
+        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources", guides])
         def envelope(page):
             return result_json(page | {"count": page["returned"], "search": search})
         page = await asyncio.to_thread(bounded_mcp_page, items, envelope=envelope,
@@ -839,7 +853,90 @@ class Gateway:
             raise
         return result
 
+    def skills_enabled(self):
+        return self.app.state.protocol.publish_skills is True
+
+    def guide_enabled(self):
+        return self.app.state.protocol.publish_mmg_guide is True
+
+    async def list_skills(self, ctx, params):
+        guide = self.guide_enabled()
+        if self.skills_enabled() and await self.native_resources_exposed():
+            result = await self.native_page(ctx, params, kind="skills")
+            if self.skills_enabled() and guide == self.guide_enabled():
+                return result
+        else:
+            await self.principal(ctx.request)
+        items = [skills.guide_catalog().skills[skills.GUIDE_URI]] if self.guide_enabled() else []
+        return ListSkillsResult(skills=items, ttl_ms=0, cache_scope="private")
+
+    async def _skill(self, request, user, token, rows, uri, *, read=False):
+        if uri == skills.GUIDE_URI and self.guide_enabled():
+            return skills.read_guide() if read else skills.guide_entry()
+        server_id, source, path = skills.resolve_uri(uri)
+        if not read and path != "SKILL.md":
+            raise GatewayError("invalid_arguments", "Expected a SKILL.md URI")
+        candidate = next((r for r in rows if r.id == server_id and r.mode != "disabled"), None)
+        if not candidate or not self.skills_enabled():
+            raise GatewayError("invalid_arguments", "Unknown skill")
+        catalog = self.app.state.catalog
+        user_id = user.id if user else None
+        expected = await self.search_scope(request, user, token, rows)
+        scope = await catalog.index_scope(candidate, user_id)
+        entry = await catalog.index.get_definition(scope, kind="skills", name=source)
+        if entry is None and not await catalog.index.has_scope(scope):
+            entry = next((s for s in catalog.cached_view(candidate, user_id)["skills"] if s["uri"] == source), None)
+
+        async def authorize():
+            await self.revalidate_search_scope(request, expected)
+            if not self.skills_enabled():
+                raise GatewayError("permission_revoked", "Skill publication disabled")
+
+        await authorize()
+        if entry is not None and not read:
+            return skills.project(server_id, entry)
+        row = await catalog.get(server_id)
+        if row.revision != candidate.revision:
+            raise GatewayError("permission_revoked", "Skill service changed")
+        if entry is None:
+            # A server may publish a partial list. Only an explicit, validated URI can
+            # trigger this lookup. Never pass an arbitrary URI to resources/read.
+            summary = await catalog.index.get_summary(scope)
+            if summary.get("skills_declared") is not True or any(
+                item.get("capability") == "skills" for item in summary.get("capability_errors") or []
+            ):
+                raise GatewayError("invalid_arguments", "Unknown skill")
+            entry = await catalog.runtime.perform(
+                await catalog.spec(row, user_id), self.lease(request, user, token).id,
+                "get_skill", source, authorize=authorize,
+            )
+            await authorize()
+            if entry.get("uri") != source:
+                raise GatewayError("invalid_arguments", "Unknown skill")
+            if not read:
+                return skills.project(server_id, entry)
+        result, mapped = await skills.read_file(
+            catalog, row, user_id, self.lease(request, user, token).id, entry, path, authorize,
+        )
+        info = {"uri": mapped["uri"], "verified": True}
+        if path == "SKILL.md":
+            info["resources"] = mapped["resources"]
+        return row, dict(result, skill=info)
+
+    async def get_skill(self, ctx, params):
+        user, token, allowed = await self.principal(ctx.request)
+        rows = await self.app.state.catalog.rows(ids=allowed, metadata_only=True)
+        try:
+            entry = await self._skill(ctx.request, user, token, rows, params.uri)
+            return GetSkillResult(skill=Skill.model_validate(entry), cache_scope="private", ttl_ms=0)
+        except (GatewayError, ValueError, HTTPException):
+            raise MCPError(code=-32602, message="Unknown or unavailable skill") from None
+
     async def resource_value(self, request, user, token, rows, uri, arguments=None):
+        if uri.startswith("skill://"):
+            if arguments:
+                raise GatewayError("invalid_arguments", "Skill files do not take prompt arguments")
+            return await self._skill(request, user, token, rows, uri, read=True)
         from .catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
@@ -934,34 +1031,39 @@ class Gateway:
         user, token, allowed = await self.principal(ctx.request)
         factories = {
             "tools": (types.ListToolsResult, "tools", types.Tool),
+            "skills": (ListSkillsResult, "skills", Skill),
             "resources": (types.ListResourcesResult, "resources", types.Resource),
             "templates": (types.ListResourceTemplatesResult, "resourceTemplates", types.ResourceTemplate),
             "prompts": (types.ListPromptsResult, "prompts", types.Prompt),
         }
         result_type, field, entry_type = factories[kind]
         if kind != "tools" and not await self.native_resources_exposed():
-            return result_type.model_validate({field: []})
+            return result_type.model_validate({field: [], "ttlMs": 0, "cacheScope": "private"})
         catalog = self.app.state.catalog
         rows = [row for row in await catalog.rows(ids=allowed, metadata_only=True) if row.mode != "disabled"]
         expected = await self.search_scope(ctx.request, user, token, rows)
         scopes = await catalog.index_scopes(rows, user.id if user else None)
         indexed = await catalog.index.get_summaries(scopes.values())
         temporary = await self.temporary_summaries(ctx.request, user, token, rows) if kind == "resources" else []
-        version = fingerprint([expected, "native", kind, temporary])
+        guide = skills.guide_catalog().skills[skills.GUIDE_URI] if kind == "skills" and self.guide_enabled() else None
+        version = fingerprint([expected, "native", kind, temporary, guide.resources[0].digest if guide else None])
         cursor = getattr(params, "cursor", None)
         offset = decode_cursor(cursor, version, catalog.config.jwt_secret)
         leading = temporary[offset:offset + 50]
-        static_offset = max(0, offset - len(temporary))
-        static_limit = 50 - len(leading)
+        static_offset = max(0, offset - len(temporary) - int(guide is not None))
+        add_guide = guide is not None and offset == 0
+        static_limit = 50 - len(leading) - int(add_guide)
         legacy = [row for row in rows if row.id not in indexed
                   and catalog.cached_view(row, user.id if user else None)[kind]]
         by_id = {row.id: row for row in rows}
         generations = [item["generation"] for item in indexed.values() if item.get("generation")]
+        options = {"static_only": True} if kind == "skills" else {}
         if legacy:
-            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001)
+            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001, **options)
             records = [(by_id[entry.server_id], entry) for entry in entries]
             for row in legacy:
-                records.extend((row, value) for value in catalog.cached_view(row, user.id if user else None)[kind])
+                records.extend((row, value) for value in catalog.cached_view(row, user.id if user else None)[kind]
+                               if kind != "skills" or value["resources"] != "dynamic")
             if len(records) > 1000 or total > 1000:
                 raise GatewayError("catalog_migration_required", "Legacy catalogs need explicit upgrade before large native listings")
             records.sort(key=lambda pair: (pair[0].slug, (
@@ -971,20 +1073,25 @@ class Gateway:
             total, selected = len(records), records[static_offset:static_offset + static_limit]
         else:
             total, entries = await catalog.index.query_tool_entries(
-                generations, kind=kind, offset=static_offset, limit=static_limit
+                generations, kind=kind, offset=static_offset, limit=static_limit, **options
             )
             selected = [(by_id[entry.server_id], entry) for entry in entries]
-        total += len(temporary)
+        total += len(temporary) + int(guide is not None)
         selected = [(by_id[server_id], dict(value, _mmg_temporary=True))
                     for server_id, value in leading] + selected
         if cursor and offset >= total:
             raise GatewayError("invalid_cursor", "Native cursor is outside the result")
         def envelope(page):
+            if kind == "skills":
+                return ListSkillsResult(skills=page["items"], next_cursor=page["next_cursor"],
+                                        ttl_ms=0, cache_scope="private")
             return result_type.model_validate({field: page["items"], "nextCursor": page["next_cursor"]})
         builder = await asyncio.to_thread(
             McpPageBuilder, total=total, offset=offset, limit=50, version=version,
             signing_key=catalog.config.jwt_secret, envelope=envelope,
         )
+        if add_guide:
+            builder.add(guide)
         for row, entry in selected:
             original = dict(entry) if isinstance(entry, dict) else await catalog.index.get_definition(
                 scopes[row.id], kind=kind, name=entry.original_name
@@ -993,6 +1100,8 @@ class Gateway:
                 raise GatewayError("catalog_changed", "Catalog changed during native paging")
             if kind in {"tools", "prompts"}:
                 original = dict(original, name=alias(row.slug, original["name"]))
+            elif kind == "skills":
+                original = skills.project(row.id, original)
             elif kind == "resources":
                 if not original.pop("_mmg_temporary", False):
                     original = dict(original, uri="mcp-manager://" + row.id + "/" + original["uri"])
@@ -1005,7 +1114,7 @@ class Gateway:
         if kind == "resources" and await self.temporary_summaries(ctx.request, user, token, rows) != temporary:
             raise GatewayError("catalog_changed", "Temporary resource catalog changed during paging")
         if kind != "tools" and not await self.native_resources_exposed():
-            return result_type.model_validate({field: []})
+            return result_type.model_validate({field: [], "ttlMs": 0, "cacheScope": "private"})
         return builder.finish()
 
     async def list_resources(self, ctx, params):
@@ -1024,6 +1133,8 @@ class Gateway:
             message = str(getattr(exc, "detail", exc))
             raise MCPError(code=-32602 if code == "invalid_arguments" else -32000,
                            message=message, data={"code": code}) from None
+        if str(params.uri).startswith("skill://"):
+            result.pop("skill", None)
         return types.ReadResourceResult.model_validate(result)
 
     async def ensure(self, request, row):
@@ -1151,6 +1262,7 @@ def install_gateway(app):
                       on_list_resource_templates=gateway.list_templates, on_read_resource=gateway.read_resource,
                       on_list_prompts=gateway.list_prompts, on_get_prompt=gateway.get_prompt,
                       on_subscriptions_listen=gateway.resource_notifications.listen)
+    apply_extensions(protocol, [Skills(list_skills=gateway.list_skills, get_skill=gateway.get_skill)])
     protocol.middleware.append(gateway.resource_notifications.track_legacy)
     security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
     endpoint = protocol.streamable_http_app(streamable_http_path="/mcp", session_idle_timeout=None,

@@ -20,8 +20,10 @@ async def test_token_checkbox_controls_search_and_read_pair(db_app):
         "gateway_search_resources", "gateway_read_resource",
     ]
     schema = after.tools[3].input_schema
-    assert set(schema["properties"]) == {"mcp", "kind", "keyword", "match", "uri_prefix", "limit", "cursor"}
-    assert schema["properties"]["kind"]["enum"] == ["resource", "prompt", "template", "all"]
+    assert set(schema["properties"]) == {"mcp", "kind", "keyword", "match", "uri_prefix", "limit", "cursor", "include_skills"}
+    assert schema["properties"]["include_skills"] == {"type": "boolean", "default": False,
+                                                      "description": "Include skills when kind is all"}
+    assert schema["properties"]["kind"]["enum"] == ["resource", "prompt", "template", "skill", "all"]
     assert schema["properties"]["match"]["enum"] == ["exact", "fuzzy", "keyword_only"]
 
 

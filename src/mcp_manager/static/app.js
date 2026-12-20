@@ -125,7 +125,7 @@ async function tokenEditor(row){
   '客户端直接获取当前令牌授权范围内的全部工具定义。';
  discovery.input.onchange=describe;describe();
  const expiry=field('到期时间（可选）',row?.expires_at?new Date(new Date(row.expires_at).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'','datetime-local');
- const resourceTools=check('启用资源工具',row?.enable_resource_tools),proposalTools=check('允许 Agent 提交/查询 MCP 提案',row?.enable_mcp_proposal),resourceHelp=el('div',{class:'stack'},resourceTools.node,el('p',{class:'muted'},'启用后可通过 gateway_search_resources / gateway_read_resource 按需发现与读取资源、提示词和模板。此选项独立于系统的原生资源列表开关。')),proposalHelp=el('div',{class:'stack'},proposalTools.node,el('p',{class:'muted'},'仅管理员 Token 可启用；新增 gateway_mcp_proposals，Agent 可单条或批量提交 MCP 配置进入审批队列，也可查询提案审核状态，不会直接创建服务。')),disabled=check('禁用令牌',row?.disabled),parts=[name.node,scope.node,discovery.node,help,resourceHelp,...(admin()?[proposalHelp]:[]),expiry.node];
+ const resourceTools=check('启用资源工具',row?.enable_resource_tools),proposalTools=check('允许 Agent 提交/查询 MCP 提案',row?.enable_mcp_proposal),resourceHelp=el('div',{class:'stack'},resourceTools.node,el('p',{class:'muted'},'启用后可通过 gateway_search_resources / gateway_read_resource 按需发现与读取资源、提示词、模板和技能（kind=skill）。此选项独立于系统的原生资源列表开关。')),proposalHelp=el('div',{class:'stack'},proposalTools.node,el('p',{class:'muted'},'仅管理员 Token 可启用；新增 gateway_mcp_proposals，Agent 可单条或批量提交 MCP 配置进入审批队列，也可查询提案审核状态，不会直接创建服务。')),disabled=check('禁用令牌',row?.disabled),parts=[name.node,scope.node,discovery.node,help,resourceHelp,...(admin()?[proposalHelp]:[]),expiry.node];
  if(row){
   parts.push(disabled.node);let data;
   if(row.secret_available){try{data=await api('/tokens/'+row.id+'/secret')}catch(e){if(e.code!=='token_secret_unavailable')throw e}}
@@ -217,7 +217,7 @@ function proposalTestResult(row){
  const result=row.test_result||{},tested=row.tested_at?el('span',{class:'subtext'},'最近测试：'+date(row.tested_at)):null;
  if(row.test_status==='success'){
   const errors=new Map((result.capability_errors||[]).map(x=>[x.capability,x.error])),part=(key,label,count)=>errors.has(key)?label+'不可用（'+errors.get(key)+'）':label+' '+(count??0)+(key==='tools'?' 个':'');
-  return el('div',{},errors.size?'部分可用':'成功',el('span',{class:'subtext'},[['tools','工具',result.tool_count],['resources','资源',result.resource_count],['prompts','提示词',result.prompt_count],['templates','模板',result.template_count]].map(x=>part(...x)).join(' · ')),tested)
+  return el('div',{},errors.size?'部分可用':'成功',el('span',{class:'subtext'},[['tools','工具',result.tool_count],['resources','资源',result.resource_count],['prompts','提示词',result.prompt_count],['templates','模板',result.template_count],['skills','技能',result.skill_count]].map(x=>part(...x)).join(' · ')),tested)
  }
  if(row.test_status==='failed')return el('div',{},el('span',{class:'danger'},'测试失败'),el('span',{class:'subtext danger'},row.test_error||'原因未知'),tested);
  if(row.test_status==='cancelled')return el('div',{},'已取消',tested);

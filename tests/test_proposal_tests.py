@@ -94,6 +94,7 @@ async def test_single_test_success_failure_and_retest_are_persisted(proposal_web
         "resource_count": 1,
         "prompt_count": 1,
         "template_count": 1,
+        "skill_count": 0,
         "capability_errors": [],
     }
     assert success["test_error"] == ""

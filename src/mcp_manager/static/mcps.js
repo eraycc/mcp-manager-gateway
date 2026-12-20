@@ -72,7 +72,7 @@ function personalRefreshControls(service,initial,onChange){
    let next=status,text='',error=false;
    try{
     const value=await api('/mcps/'+service.id+'/credentials/refresh',{method:'POST',body:{revision:service.revision}});
-    next=value;text='已刷新：工具 '+value.tool_count+' · 资源 '+value.resource_count+' · 提示词 '+value.prompt_count+' · 资源模板 '+value.template_count;
+    next=value;text='已刷新：工具 '+value.tool_count+' · 资源 '+value.resource_count+' · 提示词 '+value.prompt_count+' · 资源模板 '+value.template_count+' · 技能 '+(value.skill_count??'—');
    }catch(e){
     text=e.message;error=true;
     try{next=await api('/mcps/'+service.id+'/credentials/status')}

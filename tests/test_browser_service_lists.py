@@ -272,7 +272,7 @@ async def test_admin_personal_capabilities_show_own_authentication_and_user_tota
     await expect(own).to_contain_text("当前用户能力列表")
     await expect(own).to_contain_text("已认证 3 / 4")
     labels = own.locator(".capability-summary > span")
-    await expect(labels).to_have_text(["工具 2", "资源 3", "提示词 4", "资源模板 5"])
+    await expect(labels).to_have_text(["工具 2", "资源 3", "提示词 4", "资源模板 5", "技能 —"])
     positions = await labels.evaluate_all("nodes => nodes.map(n => n.getBoundingClientRect().top)")
     assert positions == sorted(set(positions)), positions
     missing = page.locator('tr[data-row-id="row-1"] .service-capabilities')
@@ -283,7 +283,7 @@ async def test_admin_personal_capabilities_show_own_authentication_and_user_tota
     failed = page.locator('tr[data-row-id="row-3"] .service-capabilities')
     await expect(failed).to_contain_text("当前用户能力列表")
     await expect(failed.locator(".capability-summary > span")).to_have_text(
-        ["工具 0", "资源 0", "提示词 0", "资源模板 0"],
+        ["工具 0", "资源 0", "提示词 0", "资源模板 0", "技能 —"],
     )
     await expect(failed).to_contain_text("已认证 3 / 4")
 
@@ -309,7 +309,7 @@ async def test_profile_scroll_width_follows_current_page_actions(console_page):
     assert await scroller.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
     counts = services.locator(".credential-service").first.locator(".capability-summary > span")
     vertical_positions = await counts.evaluate_all("nodes => nodes.map(node => node.getBoundingClientRect().top)")
-    assert len(vertical_positions) == 4 and vertical_positions == sorted(set(vertical_positions))
+    assert len(vertical_positions) == 5 and vertical_positions == sorted(set(vertical_positions))
 
     await page.set_viewport_size({"width": 390, "height": 844})
     assert await scroller.evaluate("node => node.scrollWidth > node.clientWidth")

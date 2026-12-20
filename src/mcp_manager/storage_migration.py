@@ -195,7 +195,7 @@ async def _copy_legacy_tables(db, tables, receipt):
         for generation in generations:
             if generation.status == "ready" and any(
                     (generation.counts or {}).get(kind, 0) != actual.get(generation.id, {}).get(kind, 0)
-                    for kind in ("tools", "resources", "prompts", "templates")):
+                    for kind in ("tools", "resources", "prompts", "templates", "skills")):
                 raise RuntimeError("Legacy catalog counts do not match stored definitions")
     return generations
 

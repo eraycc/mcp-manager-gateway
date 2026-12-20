@@ -226,5 +226,5 @@ async def refresh_personal_capabilities(server_id: str, data: PersonalRefresh, r
     return {
         **await personal_credential_status(state, current, actor.id),
         "cache_status": cache["cache_status"], "cache_at": cache.get("cache_at"),
-        **{key: result[key] for key in ("tool_count", "resource_count", "prompt_count", "template_count")},
+        **{key: result[key] for key in ("tool_count", "resource_count", "prompt_count", "template_count", "skill_count")},
     }

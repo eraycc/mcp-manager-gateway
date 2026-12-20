@@ -25,7 +25,7 @@ DEFAULTS = {"title": "MCP Manager", "registration_enabled": True, "jwt_days": 30
             "idle_seconds": 86400, "connection_ttl_seconds": 43200, "refresh_enabled": False, "refresh_cron": "0 3 * * *",
             "bridge_heartbeat_seconds": 90, "bridge_missed_heartbeats": 3,
             "startup_failure_threshold": 3, "timezone": "Asia/Shanghai", "embedded_resource.inject": False,
-            "exposeNativeResources": True,
+            "exposeNativeResources": True, "publishSkills": True, "publishMmgGuide": True,
             "log_retention_days": 0, "audit_log_retention_days": 0, "cors_origins": ["*"], "allowed_hosts": ["*"],
             "update_auto_check": True, "update_check_interval_seconds": DEFAULT_AUTO_CHECK_INTERVAL_SECONDS,
             "translation_config": DEFAULT_TRANSLATION_CONFIG}
@@ -291,7 +291,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     for key in ("registration_enabled", "token_auth_enabled", "refresh_enabled", "update_auto_check",
-                "embedded_resource.inject", "exposeNativeResources"):
+                "embedded_resource.inject", "exposeNativeResources", "publishSkills", "publishMmgGuide"):
         if not isinstance(result[key], bool):
             raise HTTPException(422, key + " must be a boolean")
     for key in ("jwt_days", "idle_seconds", "log_retention_days", "audit_log_retention_days"):
@@ -334,13 +334,17 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
             old_value = row.value if row else DEFAULTS.get(key)
             if old_value != value:
                 audit_changes[key] = {"old": old_value, "new": value}
-            if key == "exposeNativeResources":
-                native_resources_changed = (row.value if row else True) != value
+            if key in {"exposeNativeResources", "publishSkills", "publishMmgGuide"} and old_value != value:
+                native_resources_changed = True
             if row:
                 row.value = value
             else:
                 s.add(SystemSetting(key=key, value=value))
     invalidate_setting_cache(request.app.state.db, data)
+    if "publishSkills" in data:
+        request.app.state.protocol.publish_skills = data["publishSkills"]
+    if "publishMmgGuide" in data:
+        request.app.state.protocol.publish_mmg_guide = data["publishMmgGuide"]
     if data.get("embedded_resource.inject") is False:
         # This global policy applies to every session, including idle clients.
         request.app.state.gateway.embedded.clear()

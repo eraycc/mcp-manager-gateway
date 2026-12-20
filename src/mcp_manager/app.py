@@ -211,7 +211,7 @@ async def _scheduled_refresh_target(state, target):
         result = await state.catalog.refresh_target(target)
         if isinstance(result, dict):
             details.update({key: result[key] for key in
-                            ("tool_count", "resource_count", "prompt_count", "template_count") if key in result})
+                            ("tool_count", "resource_count", "prompt_count", "template_count", "skill_count") if key in result})
         details["cache_status"] = "ready"
         outcome = "success"
         return result
@@ -446,6 +446,8 @@ def create_app(config=None):
                 state.db, "startup_failure_threshold", 3
             )
             if hasattr(state, "protocol"):
+                state.protocol.publish_skills = await get_setting(state.db, "publishSkills", True) is True
+                state.protocol.publish_mmg_guide = await get_setting(state.db, "publishMmgGuide", True) is True
                 await resources.enter_async_context(state.protocol.session_manager.run())
             eager = {
                 row.id

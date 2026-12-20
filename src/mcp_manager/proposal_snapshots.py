@@ -65,7 +65,7 @@ class ProposalSnapshotStore(CatalogStore):
             raise ValueError("Invalid diagnostic staging page")
         prepared = []
         for entry in entries:
-            name = entry.get("uri") if kind == "resources" else entry.get("uriTemplate") if kind == "templates" else entry.get("name")
+            name = entry.get("uri") if kind in {"resources", "skills"} else entry.get("uriTemplate") if kind == "templates" else entry.get("name")
             if not isinstance(name, str) or not name:
                 raise ValueError("Diagnostic capability has no exact name")
             ref = await self.artifacts.put_json(entry, max_bytes=8 * 1024 * 1024)
@@ -77,6 +77,9 @@ class ProposalSnapshotStore(CatalogStore):
                 annotations = tool_annotation_summary(entry.get("annotations"))
                 if annotations:
                     summary["annotations"] = annotations
+            if kind == "skills":
+                from .skills import summary as skill_summary
+                summary.update(skill_summary(entry))
             if kind in {"resources", "templates"}:
                 summary["uri" if kind == "resources" else "uriTemplate"] = name
             prepared.append((ref, ProposalTestEntry(
@@ -129,7 +132,7 @@ class ProposalSnapshotStore(CatalogStore):
             ).where(*self._filters()).group_by(ProposalTestEntry.kind))).all())
         return {
             "tool_count": counts.get("tools", 0), "resource_count": counts.get("resources", 0),
-            "prompt_count": counts.get("prompts", 0), "template_count": counts.get("templates", 0),
+            "prompt_count": counts.get("prompts", 0), "template_count": counts.get("templates", 0), "skill_count": counts.get("skills", 0),
             "snapshot_run_id": scope.credential_generation, "snapshot_owner": scope.owner,
             **self.metadata,
         }

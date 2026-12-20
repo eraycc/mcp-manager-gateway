@@ -21,7 +21,7 @@ from .derived_models import CatalogServer
 from .derived_queries import ALLOWED, query_generations
 from .runtime import GatewayError
 
-KINDS = {"tools", "resources", "prompts", "templates"}
+KINDS = {"tools", "resources", "prompts", "templates", "skills"}
 MAX_DEFINITION_BYTES = 8 * 1024 * 1024
 MAX_METADATA_BYTES = 8192
 
@@ -60,6 +60,8 @@ def metadata_summary(metadata):
     # Fixed JSON-byte budgets leave room for field names, counts and truncation markers.
     limits = {"name": 512, "version": 256, "title": 512, "description": 1024, "websiteUrl": 768}
     result = {"serverInfo": {}, "capability_errors": [], "metadata_truncated": True}
+    if isinstance(metadata.get("skills_declared"), bool):
+        result["skills_declared"] = metadata["skills_declared"]
     truncated = []
     if isinstance(info, dict):
         for key, limit in limits.items():
@@ -77,7 +79,7 @@ def metadata_summary(metadata):
         result["protocolVersion"], clipped = _metadata_text(metadata["protocolVersion"], 128)
         if clipped:
             truncated.append("protocolVersion")
-    if set(metadata) - {"serverInfo", "protocolVersion", "capability_errors", "metadata_omitted_fields"}:
+    if set(metadata) - {"serverInfo", "protocolVersion", "capability_errors", "skills_declared", "metadata_omitted_fields"}:
         omitted.append("extensions")
 
     errors = metadata.get("capability_errors") or []
@@ -92,7 +94,7 @@ def metadata_summary(metadata):
             known.setdefault(capability, item)
         elif len(extra) < 4:
             extra.append(item)
-    selected = list(known.values()) + extra[:4 - len(known)]
+    selected = list(known.values()) + extra[:max(0, 4 - len(known))]
     clipped_errors = len(selected) != len(errors)
     for item in selected:
         capability, clipped_name = _metadata_text(item.get("capability", ""), 64)
@@ -350,7 +352,7 @@ class CatalogStore:
         for entry in entries:
             if not isinstance(entry, dict):
                 raise TypeError("Capability entries must be objects")
-            name = entry.get("uri") if kind == "resources" else entry.get("uriTemplate") if kind == "templates" else entry.get("name")
+            name = entry.get("uri") if kind in {"resources", "skills"} else entry.get("uriTemplate") if kind == "templates" else entry.get("name")
             if not isinstance(name, str) or not name:
                 raise ValueError("Capability entry has no exact name or URI")
             ref = await self.artifacts.put_json(entry, max_bytes=MAX_DEFINITION_BYTES)
@@ -362,10 +364,13 @@ class CatalogStore:
                 annotations = tool_annotation_summary(entry.get("annotations"))
                 if annotations:
                     summary["annotations"] = annotations
+            if kind == "skills":
+                from .skills import summary as skill_summary
+                summary.update(skill_summary(entry))
             if kind != "tools":
                 from .embeddings import resource_vector_hash
 
-                summary["semantic_hash"] = resource_vector_hash(entry)
+                summary["semantic_hash"] = resource_vector_hash(summary if kind == "skills" else entry)
             if kind in {"resources", "templates"}:
                 summary["uri" if kind == "resources" else "uriTemplate"] = name
             gateway_name = alias(slug, name) if kind in {"tools", "prompts"} else None
@@ -375,8 +380,9 @@ class CatalogStore:
                 lambda definition=entry: digest(strict_json_dumps(definition.get("inputSchema", {})))
             ) if kind == "tools" else ""
             entry_id = uid()
+            fields = summary if kind == "skills" else entry
             searchable = entry if kind == "tools" else {
-                key: entry[key] for key in ("name", "title", "description") if key in entry
+                key: fields[key] for key in ("name", "title", "description") if key in fields
             }
             search_text = await asyncio.to_thread(searchable_text, searchable)
             values = {
@@ -581,7 +587,7 @@ class CatalogStore:
         return generation
 
     async def query_tool_entries(self, generations, *, kind="tools", query="", exact_names=None, offset=0, limit=20,
-                                 uri_prefix="", display_name=None):
+                                 uri_prefix="", display_name=None, static_only=False):
         """Filter/count/page lightweight rows in SQL before any contract or artifact read."""
         self._check_kind(kind)
         if query and exact_names is None and kind == "tools":
@@ -616,6 +622,8 @@ class CatalogStore:
         # and scan all its tools before applying the exact-name hit set.
         generation_column = cast(CatalogEntry.generation_id, String) if exact_names is not None else CatalogEntry.generation_id
         filters = [generation_column.in_(select(ALLOWED.c.id)), CatalogEntry.kind == kind]
+        if kind == "skills" and static_only:
+            filters.append(CatalogEntry.summary["dynamic"].as_boolean().is_(False))
         if uri_prefix:
             filters.append(func.hex(CatalogEntry.original_name).startswith(uri_prefix.encode("utf-8").hex().upper()))
         if display_name is not None:
@@ -674,7 +682,7 @@ class CatalogStore:
                 "catalog_version": generation.digest if generation else "",
                 "status": "ready" if generation else "empty",
                 "tool_count": counts.get("tools", 0), "resource_count": counts.get("resources", 0),
-                "prompt_count": counts.get("prompts", 0), "template_count": counts.get("templates", 0),
+                "prompt_count": counts.get("prompts", 0), "template_count": counts.get("templates", 0), "skill_count": counts.get("skills", 0),
                 **(generation.details if generation else {}),
             }
 
@@ -729,7 +737,7 @@ class CatalogStore:
                 "control_epoch": control.epoch if valid else None,
                 "cache_status": "ready" if ready else "error" if health.get("invalidated") or row.status == "error" else "empty",
                 "cache_at": row.published_at if ready else None,
-                **{key[:-1] + "_count": counts.get(key, 0) for key in KINDS},
+                **{key[:-1] + "_count": counts.get(key, None if key == "skills" else 0) for key in KINDS},
                 **{key: value for key, value in health.items() if key != "invalidated"},
             }
             if preview:
