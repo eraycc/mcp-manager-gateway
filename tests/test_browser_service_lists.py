@@ -181,6 +181,9 @@ async def test_service_and_profile_show_cached_capability_counts_and_description
     await expect(row.get_by_role("button", name="能力/测试", exact=True)).to_be_visible()
     for text in ("工具 2", "资源 3", "提示词 4", "资源模板 5"):
         await expect(row.locator(".capability-summary")).to_contain_text(text)
+    counts = row.locator(".capability-summary > span")
+    positions = await counts.evaluate_all("nodes => nodes.map(n => n.getBoundingClientRect().top)")
+    assert len(positions) == 4 and positions == sorted(set(positions))
     await expect(page.locator('tr[data-row-id="row-1"]')).to_contain_text("暂无能力缓存")
     await page.goto(url + "/#/profile")
     available = page.locator(".credential-service").filter(has_text="Service 0")
@@ -309,6 +312,40 @@ async def test_capability_cards_do_not_render_null_placeholders(console_page):
         await expect(dialog.locator(".capability-name")).to_have_text(kind)
         await expect(dialog.locator(".capability-tabs .capability-quantity")).to_have_text(["2", "1", "4", "5"])
         await expect(dialog.locator(".capability-card")).not_to_contain_text("null")
+
+
+async def test_resource_only_badge_and_unverified_preview(console_page):
+    page, url = console_page
+    await mock_records(page, "/mcps", [service(0)], [])
+    root = "**/api/v1/mcps/row-0"
+    entry = {"name": "diagram", "uri": "skill://design/diagram/SKILL.md", "resource_only": True}
+
+    async def summaries(route):
+        kind = parse_qs(urlparse(route.request.url).query)["kind"][0]
+        items = [entry] if kind == "skills" else []
+        await route.fulfill(json={
+            "items": items, "total": len(items), "skill_status": "resource_only",
+            "resource_counts": {"total": 1, "ordinary": 0, "skills": 1},
+        })
+
+    await page.route(root + "/capabilities?*", summaries)
+    await page.route(root + "/capabilities/resources/**", lambda route: route.fulfill(json=entry))
+    await page.route(root + "/skill-preview", lambda route: route.fulfill(json={
+        "text": "# Diagram", "verified": False, "truncated": False,
+    }))
+    await page.goto(url + "/#/mcps")
+    await page.get_by_role("button", name="能力/测试", exact=True).click()
+    dialog = page.locator("dialog .capability-browser")
+    await dialog.get_by_role("tab", name="资源", exact=True).click()
+    badge = dialog.get_by_text("资源型", exact=True)
+    await badge.focus()
+    assert "无原生技能清单" in await badge.evaluate("n => getComputedStyle(n, '::after').content")
+    await dialog.get_by_role("button", name="查看完整定义").click()
+    await expect(dialog.locator(".capability-definition")).to_contain_text(entry["uri"])
+    await dialog.get_by_role("button", name="读取 SKILL.md").click()
+    await expect(dialog.locator(".skill-preview")).to_contain_text("未校验")
+    await expect(dialog.locator(".skill-preview")).to_contain_text("# Diagram")
+    await expect(dialog.locator(".capability-card")).not_to_contain_text("undefined")
 
 
 async def test_profile_scroll_width_follows_current_page_actions(console_page):
@@ -440,6 +477,13 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
                 await page.mouse.up()
         assert (await saved.value).ok
 
+    clipboard = """() => {
+        window.copiedNames = [];
+        Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+            writeText: async name => window.copiedNames.push(name)
+        }});
+    }"""
+    await page.evaluate(clipboard)
     await page.goto(url + "/#/mcps?page_size=10")
     position = page.get_by_role("spinbutton", name="Sort 11 的全局序号", exact=True)
     await expect(position).to_have_value("1")
@@ -465,6 +509,12 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
     admin_scroll = page.locator(".service-table .table-scroll")
     await page.set_viewport_size({"width": 900, "height": 740})
     await uniform_row_height(admin_rows, desktop_height)
+    name = admin_rows.first.get_by_role("button", name="复制服务名称 Sort 10", exact=True)
+    await horizontal_drag(admin_scroll, name)
+    assert await page.evaluate("window.copiedNames") == []
+    await name.click()
+    await expect(page.locator("#toast")).to_contain_text("已复制")
+    assert await page.evaluate("window.copiedNames") == ["Sort 10"]
     await horizontal_drag(admin_scroll, admin_rows.first.locator(".service-description"))
     await expect(page.get_by_role("dialog")).to_have_count(0)
     await page.set_viewport_size({"width": 390, "height": 844})
@@ -487,7 +537,13 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
     profile_rows = services.locator(".credential-service")
     mobile_height = await uniform_row_height(profile_rows)
     await assert_centered_controls(profile_rows.first, 2)
+    await page.evaluate(clipboard)
     await horizontal_drag(services.locator(".table-scroll"), profile_rows.first.locator("strong"), touch=True)
+    assert await page.evaluate("window.copiedNames") == []
+    name = profile_rows.first.get_by_role("button", name="复制服务名称 Sort 09", exact=True)
+    await name.click()
+    await expect(page.locator("#toast")).to_contain_text("已复制")
+    assert await page.evaluate("window.copiedNames") == ["Sort 09"]
     await assert_description_clamped(services.locator(".service-description").first)
     assert await page.locator("body").evaluate("node => node.scrollWidth <= innerWidth")
     await services.get_by_role("button", name="查看 Sort 09 的完整描述").click()

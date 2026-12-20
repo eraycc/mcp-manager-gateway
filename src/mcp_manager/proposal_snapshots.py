@@ -10,7 +10,9 @@ from .catalog_store import (
     CatalogStore,
     bounded_summary_rows,
     digest,
+    grouped_kind,
     metadata_summary,
+    resource_group_counts,
     tool_annotation_summary,
 )
 from .catalog_types import ArtifactRef, CatalogPage, GenerationRef
@@ -142,9 +144,12 @@ class ProposalSnapshotStore(CatalogStore):
                 ProposalTestEntry.kind, func.count()
             ).where(*self._filters()).group_by(ProposalTestEntry.kind))).all())
             ordinary = counts.get("resources", 0)
-            if ordinary and counts.get("skills"):
-                ordinary = await session.scalar(select(func.count()).select_from(ProposalTestEntry).where(
-                    *self._filters("resources"), ~self._skill_match()))
+            if ordinary:
+                moved, fallback, condition = resource_group_counts(ProposalTestEntry.name, self._skill_match())
+                total, extra = (await session.execute(select(moved, fallback).select_from(ProposalTestEntry).where(
+                    *self._filters("resources"), condition))).one()
+                ordinary -= total
+                counts["skills"] = counts.get("skills", 0) + int(extra or 0)
         return {
             "tool_count": counts.get("tools", 0), "resource_count": ordinary + counts.get("skills", 0),
             "ordinary_resource_count": ordinary,
@@ -159,19 +164,22 @@ class ProposalSnapshotStore(CatalogStore):
             raise ValueError("Invalid diagnostic capability query")
         query = query.casefold().strip()
         binding = digest(strict_json_dumps([scope.server_id, scope.owner, scope.revision,
-                                           scope.credential_generation, kind, query, limit]))
+                                           scope.credential_generation, kind, query, limit, "grouped-v2"]))
         key = self._decode_cursor(cursor, binding) if cursor else None
         async with self.db.session() as session:
             await self._check(session, published=True)
             filters = self._filters(kind)
-            if kind == "resources":
-                filters.append(~self._skill_match())
+            if kind in {"resources", "skills"}:
+                filters = [*self._filters(), grouped_kind(
+                    ProposalTestEntry, ProposalTestEntry.name, self._skill_match(), kind,
+                )]
             if query:
                 # Exact names filter without reading any Schema artifacts.
                 pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
                 filters.append(ProposalTestEntry.search_text.like(pattern, escape="\\"))
             total = await session.scalar(select(func.count()).select_from(ProposalTestEntry).where(*filters))
-            statement = select(ProposalTestEntry.summary, ProposalTestEntry.sort_key, ProposalTestEntry.name_hash).where(*filters)
+            statement = select(ProposalTestEntry.summary, ProposalTestEntry.sort_key, ProposalTestEntry.name_hash,
+                               ProposalTestEntry.kind).where(*filters)
             if key:
                 statement = statement.where(or_(
                     ProposalTestEntry.sort_key > key[0],
@@ -180,6 +188,10 @@ class ProposalSnapshotStore(CatalogStore):
             rows = (await session.execute(statement.order_by(
                 ProposalTestEntry.sort_key, ProposalTestEntry.name_hash
             ).limit(limit + 1))).all()
+        if kind == "skills":
+            for row in rows:
+                if row.kind == "resources":
+                    row.summary["resource_only"] = True
         selected = await bounded_summary_rows(rows, limit)
         next_cursor = self._cursor({"binding": binding, "key": [selected[-1].sort_key, selected[-1].name_hash]}) if len(rows) > len(selected) else None
         async with self.db.session() as session:

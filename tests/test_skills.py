@@ -96,6 +96,67 @@ async def test_projection_preserves_interoperability_size_boundaries():
     assert manifest.resources[0].digest == main["digest"]
 
 
+async def test_resource_only_skill_entries_are_grouped_without_fabricating_manifests(db_app, monkeypatch):
+    row, _ = await indexed_catalog(db_app, 0)
+    state = db_app.app.state
+    scope = await state.catalog.index_scope(row)
+    generation = await state.catalog.index.begin_refresh(scope)
+    resources = [
+        {"name": "diagram", "uri": "skill://figma/diagram/SKILL.md", "title": "Skill: diagram"},
+        {"name": "prototype", "uri": "skill://figma/prototype/SKILL.md"},
+        {"name": "index", "uri": "skill://index.json"},
+        {"name": "attachment", "uri": "skill://figma/diagram/references/usage.md"},
+        {"name": "same name", "uri": "dbx://figma/diagram/SKILL.md"},
+        {"name": "query", "uri": "skill://figma/other?path=/SKILL.md"},
+    ]
+    await state.catalog.index.stage_page(generation.id, "resources", resources)
+    await state.catalog.index.set_metadata(generation.id, {"skills_declared": False})
+    await state.catalog.index.publish(generation.id, expected_scope=scope)
+    url = f"/api/v1/mcps/{row.id}/capabilities"
+    normal = (await db_app.web.get(url, params={"kind": "resources"})).json()
+    assert normal["resource_counts"] == {"total": 6, "ordinary": 4, "skills": 2}
+    assert {item["uri"] for item in normal["items"]} == {r["uri"] for r in resources[2:]}
+    page = (await db_app.web.get(url, params={"kind": "skills", "limit": 1})).json()
+    assert page["total"] == 2 and page["skill_status"] == "resource_only"
+    assert page["items"][0]["resource_only"] and "file_count" not in page["items"][0]
+    more = (await db_app.web.get(url, params={"kind": "skills", "limit": 1, "cursor": page["next_cursor"]})).json()
+    assert [page["items"][0]["name"], more["items"][0]["name"]] == ["diagram", "prototype"]
+    filtered = (await db_app.web.get(url, params={"kind": "skills", "q": "diagram"})).json()
+    assert filtered["total"] == 1 and filtered["resource_counts"] == normal["resource_counts"]
+    ctx, _ = await enabled_context(db_app)
+    assert all(s.uri == skills.GUIDE_URI for s in (await state.gateway.list_skills(ctx, None)).skills)
+    assert len((await state.gateway.list_resources(ctx, None)).resources) == 6
+    for mode in ({"kind": "skill"}, {"include_skills": True}):
+        hits = await invoke(db_app, ctx, "gateway_search_resources", {
+            "mcp": row.id, "uri_prefix": "skill://figma/diagram/SKILL.md", **mode,
+        })
+        item, = hits.structured_content["items"]
+        assert item["kind"] == "skill" and item["resource_only"]
+        assert item["read_with"]["arguments"]["uri"] == f'mcp-manager://{row.id}/{resources[0]["uri"]}'
+    assert state.runtime.status() == []
+    preview_url = f"/api/v1/mcps/{row.id}/skill-preview"
+    assert (await db_app.web.post(preview_url, json={"uri": resources[3]["uri"]})).status_code == 404
+
+    async def perform(spec, lease, action, uri, *, authorize):
+        assert action == "read_resource" and uri == resources[0]["uri"]
+        await authorize()
+        return {"contents": [{"uri": uri, "text": "# Diagram"}]}
+
+    monkeypatch.setattr(state.runtime, "perform", perform)
+    preview = await db_app.web.post(preview_url, json={"uri": resources[0]["uri"]})
+    assert preview.json() == {"text": "# Diagram", "truncated": False, "verified": False}
+    result = await invoke(db_app, ctx, "gateway_read_resource", item["read_with"]["arguments"])
+    assert result.structured_content["contents"][0]["text"] == "# Diagram"
+    await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
+    off = (await db_app.web.get(url, params={"kind": "skills"})).json()
+    assert not off["publish_skills"] and off["total"] == 2
+    blocked = await invoke(db_app, ctx, "gateway_read_resource", item["read_with"]["arguments"])
+    assert blocked.is_error and blocked.structured_content["error"]["code"] == "skills_disabled"
+    assert (await db_app.web.post(preview_url, json={"uri": resources[0]["uri"]})).json()["verified"] is False
+    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    assert state.runtime.status() == []
+
+
 async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_app):
     row, _ = await indexed_catalog(db_app, 0)
     state = db_app.app.state
@@ -123,6 +184,9 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
     assert page["resource_counts"] == {"total": 3, "ordinary": 2, "skills": 1}
     more = (await db_app.web.get(url, params={"kind": "resources", "limit": 1, "cursor": page["next_cursor"]})).json()
     assert {i["uri"] for i in page["items"] + more["items"]} == {"dbx://other/SKILL.md", "skill://review/refs/notes.txt"}
+    skills_page = (await db_app.web.get(url, params={"kind": "skills"})).json()
+    assert skills_page["total"] == 1 and "resource_only" not in skills_page["items"][0]
+    assert skills_page["items"][0]["file_count"] == 3
     assert len((await state.gateway.list_resources(ctx, None)).resources) == 3
 
     async def search(**params):
@@ -174,7 +238,8 @@ async def test_skill_policy_covers_custom_uri_and_resource_templates(db_app, leg
     for f in entry["resources"]:
         f["uri"] = f["uri"].replace("skill://", "dbx://")
     values = {
-        "resources": [{"name": "review", "uri": entry["uri"]}, {"name": "keep", "uri": "dbx://ordinary"}],
+        "resources": [{"name": "review", "uri": entry["uri"]}, {"name": "keep", "uri": "dbx://ordinary"},
+                      {"name": "diagram", "uri": "skill://figma/diagram/SKILL.md"}],
         "templates": [{"name": "skill-files", "uriTemplate": "skill://review/{path}"},
                       {"name": "ordinary", "uriTemplate": "dbx://ordinary/{id}"}],
         "skills": [entry],
@@ -191,6 +256,12 @@ async def test_skill_policy_covers_custom_uri_and_resource_templates(db_app, leg
     query = {"mcp": row.id, "include_skills": True, "uri_prefix": "dbx://review/"}
     result = await invoke(db_app, ctx, "gateway_search_resources", query)
     assert [i["kind"] for i in result.structured_content["items"]] == ["skill"]
+    for mode in ({"kind": "skill"}, {"include_skills": True}):
+        fallback = await invoke(db_app, ctx, "gateway_search_resources", {
+            "mcp": row.id, "keyword": "diagram", "uri_prefix": "skill://figma/", **mode,
+        })
+        item, = fallback.structured_content["items"]
+        assert item["kind"] == "skill" and item["resource_only"] and item["uri"].endswith("diagram/SKILL.md")
     await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
     page = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id})
     assert sorted(i["name"] for i in page.structured_content["items"]) == ["keep", "ordinary"]

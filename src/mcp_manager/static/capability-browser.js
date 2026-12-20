@@ -12,6 +12,7 @@ export function capabilityListUrl(resource,{kind='tools',q='',cursor=null,limit=
 }
 
 export function capabilityDetailUrl(resource,kind,item){
+ if(kind==='skills'&&item.resource_only)kind='resources';
  const name=typeof item==='string'?item:['resources','skills'].includes(kind)?item.uri:kind==='templates'?item.uriTemplate:item.name;
  return resource+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(name);
 }
@@ -120,14 +121,14 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
  async function preview(item,card){
   const target=card.querySelector('.skill-preview');
   if(target.hasChildNodes()){target.replaceChildren();return}
-  target.replaceChildren(loading('正在从服务读取并校验…'));
+  target.replaceChildren(loading(item.resource_only?'正在读取技能资源…':'正在从服务读取并校验…'));
   const marker=target.firstChild;
   try{
    const result=await api(resource.replace(/\/capabilities$/,'/skill-preview'),{
     method:'POST',body:{uri:item.uri},signal:owned.signal
    });
    if(!target.isConnected||target.firstChild!==marker||owned.signal.aborted)return;
-   target.replaceChildren(el('div',{class:'muted'},result.truncated?'已校验，预览已截断':'已校验，仅供阅读'),
+   target.replaceChildren(el('div',{class:'muted'},(result.verified?'已校验':'未校验（无原生技能清单）')+(result.truncated?'，预览已截断':'，仅供阅读')),
     el('pre',{},result.text));
   }catch(error){
    if(error.name!=='AbortError'&&target.firstChild===marker)target.replaceChildren(el('div',{class:'error',role:'alert'},error.message));
@@ -152,11 +153,14 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    const detailButton=button('查看完整定义',()=>showDefinition(item,card,detailButton));
    detailButton.setAttribute('aria-expanded','false');
    const annotations=kind==='tools'?toolAnnotationHeading(item):{};
+   const resourceOnly=kind==='skills'&&item.resource_only;
+   const sourceHint='通过 MCP 资源提供，无原生技能清单';
    const heading=el('div',{class:'capability-heading'},
      el('div',{class:'capability-identity'},el('strong',{class:'capability-name'},nameOf(item)),annotations.subtitle),
-     annotations.badges);
+     resourceOnly?el('span',{class:'badge blue skill-source',tabindex:0,'aria-description':sourceHint,
+       'data-hint':sourceHint},'资源型'):annotations.badges);
    card.append(heading,el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'));
-   if(kind==='skills')card.append(el('div',{class:'muted capability-name'},item.uri+' · '+(item.dynamic?'动态内容，无法校验':item.file_count+' 个文件')));
+   if(kind==='skills')card.append(el('div',{class:'muted capability-name'},item.uri+(resourceOnly?'':item.dynamic?' · 动态内容，无法校验':' · '+item.file_count+' 个文件')));
    card.append(el('div',{class:'actions'},detailButton,
      kind==='skills'&&!item.dynamic&&resource.startsWith('/mcps/')?
       button('读取 SKILL.md（可能启动服务）',()=>preview(item,card)):null,

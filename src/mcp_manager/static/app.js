@@ -202,11 +202,30 @@ function serviceDescription(service){
   el('p',{class:'service-description-full'},text)));
  return trigger;
 }
+function serviceName(service){
+ const name=service.name;
+ const trigger=el('button',{type:'button',class:'service-name-copy',title:'点击复制服务名称：'+name,
+  'aria-label':'复制服务名称 '+name,'data-table-drag-start':''},el('strong',{},name));
+ trigger.addEventListener('click',async()=>{
+  try{
+   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);
+   else{
+    // Older browsers and HTTP deployments may not expose the Clipboard API.
+    const field=el('textarea',{readonly:'',class:'copy-buffer'},name);
+    document.body.append(field);
+    try{field.select();if(!document.execCommand('copy'))throw new Error('copy failed')}
+    finally{field.remove();trigger.focus({preventScroll:true})}
+   }
+   toast('已复制服务名称：'+name,'success')
+  }catch{toast('无法复制服务名称，请检查浏览器剪贴板权限。','fail')}
+ });
+ return trigger
+}
 function serviceIdentity(row){
  const failure=row.startup_failure_count>0?'连续失败 '+row.startup_failure_count+' 次 · '+(row.last_startup_error||'原因未知'):'';
  const failureClass=row.status==='failed'?'subtext danger':'subtext';
  return el('div',{class:failure?'service-identity has-failure':'service-identity'},
-  el('strong',{title:row.name},row.name),serviceDescription(row),
+  serviceName(row),serviceDescription(row),
   failure?el('span',{class:failureClass,title:failure},failure):null);
 }
 async function mcps(main,signal){const rowOrder=createServiceOrder('/mcps/order',signal);let orderTotal=0;main.append(title('MCP 服务','集中配置服务，按需启动，共享 MCP 完整能力。',[button('导入配置',()=>mcpImport(refresh)),button('导出配置',()=>ask('是否导出全部 MCP 服务配置为 JSON 文件？敏感字段将脱敏，重新导入后需补齐。',async()=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{include_secrets:false}})))),button('新增服务',()=>mcpEditor(null,refresh),'primary')]));await tablePage(main,{path:'/mcps',signal,rowOrder,onData:data=>orderTotal=data.order_total,columns:[['排序',x=>rowOrder.controls(x,orderTotal)],['服务名称',serviceIdentity],['传输',x=>badge(x.transport)],['运行策略',x=>badge(x.mode)],['运行状态',x=>badge(x.status||'stopped')],['能力列表',serviceCapabilities],['缓存状态 / 时间',x=>cacheInfo(x)]],filters:[['transport','传输',[['stdio','stdio'],['streamable-http','Streamable HTTP'],['sse','SSE'],['rest','REST']]],['mode','策略',[['lazy','按需'],['eager','常驻'],['disabled','禁用']]],['status','状态',[['running','运行中'],['ready','就绪'],['stopped','已停止'],['failed','连续失败']]]],rowActions:r=>[button('能力/测试',()=>mcpTools(r,admin())),button('编辑',()=>mcpEditor(r,refresh)),button('更多',()=>mcpMore(r))],bulk:[...['start','stop','refresh','lazy','enable','disable','delete'].map((a,i)=>[['启动','停止','刷新缓存','设为按需','设为常驻','设为禁用','删除'][i],ids=>ask('对 '+ids.length+' 个服务执行此操作？',async()=>{const success=await batchJobs('/mcps/batch',ids,{action:a},{autoCloseOnSuccess:a==='delete',title:a==='delete'?'正在删除服务':'后台任务'});if(success&&a==='delete')toast('删除完成','success');return success})]),['导出',async ids=>download('mcp-services.json',await api('/mcps/export',{method:'POST',body:{ids,include_secrets:false}})),{reload:false}]]})}
@@ -346,7 +365,7 @@ async function credentialServices(signal){
     return el('tr',{class:'credential-service','data-row-id':service.id},
      el('td',{},rowOrder.controls(service,result.order_total)),
      el('td',{class:'credential-service-info'},
-      el('div',{class:'credential-service-name'},el('strong',{title:service.name},service.name),
+      el('div',{class:'credential-service-name'},serviceName(service),
        state.required?badge(credentialStateLabel(state.state)):null),
       service.description?serviceDescription(service):null),
      el('td',{},capabilitySummary(service)),

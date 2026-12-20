@@ -15,6 +15,9 @@ MAX_CANDIDATES = 200
 
 def public_summary(row, kind, value):
     item = dict(value, kind=kind, mcp={"id": row.id, "name": row.name, "slug": row.slug})
+    if kind == "skill" and value.get("resource_only"):
+        # Resource entries have no upstream file manifest. Keep the ordinary read route.
+        return dict(public_summary(row, "resource", value), kind="skill", resource_only=True)
     if kind == "skill":
         from .skills import public_uri
         item["uri"] = public_uri(row.id, value["uri"])
@@ -43,7 +46,7 @@ def matches(item, arguments):
     if not item.get("temporary"):
         provider = item.get("mcp", {}).get("id")
         uri = uri.removeprefix("mcp-manager://" + str(provider) + "/")
-    if prefix and item["kind"] == "skill" and item.get("mcp", {}).get("id") != "builtin:mmg":
+    if prefix and item["kind"] == "skill" and not item.get("resource_only") and item.get("mcp", {}).get("id") != "builtin:mmg":
         from .skills import resolve_uri
         _, uri, _ = resolve_uri(uri)
     if prefix and (item["kind"] == "prompt" or not uri.startswith(prefix)):
@@ -115,11 +118,14 @@ async def resource_page(gateway, request, arguments):
                 mcp in (row.id + " " + row.slug + " " + row.name).casefold()]
     kinds = [(kind, label) for kind, label in KINDS if arguments.get("kind", "all") in ("all", label)
              and (kind != "skills" or (wants_skills and publication[0]))]
+    legacy_kinds = {kind for kind, _ in kinds}
+    if "skills" in legacy_kinds:
+        legacy_kinds.add("resources")
     legacy = [row for row in selected if row.id not in summaries and
-              any(catalog.cached_view(row, user.id if user else None)[kind] for kind, _label in kinds)]
+              any(catalog.cached_view(row, user.id if user else None)[kind] for kind in legacy_kinds)]
     if legacy:
         count = sum(len(catalog.cached_view(row, user.id if user else None)[kind])
-                    for row in legacy for kind, _label in kinds)
+                    for row in legacy for kind in legacy_kinds)
         if count > 1000 or any(row.id in summaries for row in selected):
             raise GatewayError("catalog_migration_required", "Upgrade legacy resource catalogs before large or mixed searches")
         result = await gateway.legacy_resource_page(request, user, token, rows, arguments)
@@ -135,9 +141,8 @@ async def resource_page(gateway, request, arguments):
     dynamic = guides + dynamic
     # Remove overlapping source URIs before ranking, counting and paging. Native
     # resource-only clients can use the original URIs while publication is on.
-    mixed = arguments.get("kind", "all") == "all" and wants_skills and publication[0]
-    visibility = {"separate_skills": mixed, "hide_skill_uris": not publication[0]}
-    version_parts = [expected, "resources-v3",
+    visibility = {"separate_skills": wants_skills and publication[0], "hide_skill_uris": not publication[0]}
+    version_parts = [expected, "resources-v4",
                      config_version, temporary, publication, guides,
                      {key: value for key, value in arguments.items() if key != "cursor"}]
     generations = [summaries[row.id]["generation"] for row in selected
