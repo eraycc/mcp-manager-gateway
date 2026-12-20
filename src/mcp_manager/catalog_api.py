@@ -456,7 +456,7 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
     if kind == "skills":
         failed = any(isinstance(item, dict) and item.get("capability") == "skills"
                      for item in summary.get("capability_errors") or [])
-        only_resources = summary.get("resource_only_skill_count", 0) > 0 and (
+        only_resources = summary.get("skill_resource_count", 0) > 0 and (
             summary["resource_only_skill_count"] == summary["skill_count"])
         skill_state["skill_status"] = ("error" if failed else "resource_only" if only_resources
                                        else "available" if summary.get("skill_count")

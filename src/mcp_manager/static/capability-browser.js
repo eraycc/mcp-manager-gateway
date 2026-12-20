@@ -85,7 +85,7 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    badge.hidden=count==null;
    badge.textContent=count??'';
    if(count==null)node.removeAttribute('aria-description');
-   else node.setAttribute('aria-description',count+' 项'+(key==='resources'&&counts?'，含技能 '+counts.skills+' 项':''));
+   else node.setAttribute('aria-description',count+' 项'+(key==='resources'&&counts?'，含技能资源 '+counts.skills+' 项':''));
    const selected=key===parent;
    node.classList.toggle('active',selected);
    node.setAttribute('aria-selected',String(selected));
@@ -138,10 +138,13 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
   tabState();
   const off=data.publish_skills===false;
   body.replaceChildren();
-  if(kind==='resources'&&!data.total&&!q&&data.skill_resource_count>0){
-   body.append(el('p',{class:'notice'},'暂无普通资源。'+data.skill_resource_count+' 个技能主文件已归入「技能资源」。'));
+  if(kind==='resources'&&!data.total&&!q&&data.resource_counts?.skills>0){
+   body.append(el('p',{class:'notice'},'暂无普通资源。请在「技能资源」中查看全部 '+data.resource_counts.skills+' 项。'));
   }
   if(kind==='skills'){
+   const entries=data.skill_entry_count,files=data.resource_counts?.skills;
+   if(entries!=null&&files>entries)body.append(el('div',{class:'muted capability-cache-hint'},
+    '技能入口 '+entries+' · 索引与附件 '+(files-entries)));
    if(off)body.append(el('p',{class:'notice'},'技能发布已停用。Agent 无法通过网关发现或读取技能，仍可在此查看目录和预览。'));
    const hint={unsupported:'服务未声明 Skills 扩展。',unknown:'尚无技能发现记录，请刷新能力目录。',error:'技能采集失败，请检查服务后刷新。'}[data.skill_status];
    if(hint)body.append(el('p',{class:'notice'},hint));
@@ -154,25 +157,26 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    detailButton.setAttribute('aria-expanded','false');
    const annotations=kind==='tools'?toolAnnotationHeading(item):{};
    const resourceOnly=kind==='skills'&&item.resource_only;
-   const sourceHint='通过 MCP 资源提供，无原生技能清单';
+   const fileLabel=resourceOnly&&({index:'索引',attachment:'附件'})[item.resource_role];
+   const sourceHint=fileLabel?'技能'+fileLabel+'，通过 MCP 资源提供':'通过 MCP 资源提供，无原生技能清单';
    const heading=el('div',{class:'capability-heading'},
      el('div',{class:'capability-identity'},el('strong',{class:'capability-name'},nameOf(item)),annotations.subtitle),
      resourceOnly?el('span',{class:'badge blue skill-source',tabindex:0,'aria-description':sourceHint,
        'data-hint':sourceHint},'资源型'):annotations.badges);
    card.append(heading,el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'));
-   if(kind==='skills')card.append(el('div',{class:'muted capability-name'},item.uri+(resourceOnly?'':item.dynamic?' · 动态内容，无法校验':' · '+item.file_count+' 个文件')));
+   if(kind==='skills')card.append(el('div',{class:'muted capability-name'},(fileLabel?fileLabel+' · ':'')+item.uri+(resourceOnly?'':item.dynamic?' · 动态内容，无法校验':' · '+item.file_count+' 个文件')));
    card.append(el('div',{class:'actions'},detailButton,
-     kind==='skills'&&!item.dynamic&&resource.startsWith('/mcps/')?
+     kind==='skills'&&!fileLabel&&!item.dynamic&&resource.startsWith('/mcps/')?
       button('读取 SKILL.md（可能启动服务）',()=>preview(item,card)):null,
      kind==='tools'&&onTool?button('调用测试',async()=>{
       const definition=await api(capabilityDetailUrl(resource,kind,item),{signal:owned.signal});
       onTool(definition);
      }):null)
    );
-   if(kind==='skills')card.append(el('div',{class:'skill-preview','aria-live':'polite'}));
+   if(kind==='skills'&&!fileLabel)card.append(el('div',{class:'skill-preview','aria-live':'polite'}));
    body.append(card);
   }
-  if(!data.items.length&&(q||kind!=='resources'||!data.skill_resource_count))body.append(empty(q?'没有匹配能力。':'当前没有可展示的能力。'));
+  if(!data.items.length&&(q||kind!=='resources'||!data.resource_counts?.skills))body.append(empty(q?'没有匹配能力。':'当前没有可展示的能力。'));
   foot.replaceChildren();
   const previous=button('上一页',()=>{if(page){page--;load()}});
   const next=button('下一页',()=>{if(data.next_cursor){page++;cursors[page]=data.next_cursor;load()}});

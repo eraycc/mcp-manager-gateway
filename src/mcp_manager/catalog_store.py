@@ -31,8 +31,9 @@ def catalog_counts(summary):
         },
         "resource_counts": {
             "total": summary["resource_count"], "ordinary": summary["ordinary_resource_count"],
-            "skills": summary["skill_count"],
+            "skills": summary["resource_count"] - summary["ordinary_resource_count"],
         },
+        "skill_entry_count": summary["skill_count"],
     }
 
 
@@ -43,16 +44,30 @@ def skill_resource_uri(uri):
                 ~path.contains("?"), ~path.contains("#"))
 
 
-def grouped_kind(model, uri, native_match, kind):
-    entry = skill_resource_uri(uri)
+def grouped_kind(model, uri, native_match, kind, *, include_files=False):
+    # Agent skill discovery returns entry points. Management also groups indexes and supporting files.
+    entry = func.lower(uri).startswith("skill://") if include_files else skill_resource_uri(uri)
     if kind == "resources":
         return and_(model.kind == "resources", ~entry, ~native_match)
     return or_(model.kind == "skills", and_(model.kind == "resources", entry, ~native_match))
 
 
 def resource_group_counts(uri, native_match):
-    """Count each moved resource once, distinguishing entries without a manifest."""
-    return func.count(), func.sum(case((native_match, 0), else_=1)), or_(skill_resource_uri(uri), native_match)
+    """Count resources moved to the skill tab, separating native duplicates and entry points."""
+    moved = or_(func.lower(uri).startswith("skill://"), native_match)
+    additional = func.sum(case((native_match, 0), else_=1))
+    entries = func.sum(case((and_(skill_resource_uri(uri), ~native_match), 1), else_=0))
+    return func.count(), additional, entries, moved
+
+
+def mark_skill_files(rows):
+    from .skills import is_skill_resource
+
+    for row in rows:
+        if row.kind == "resources":
+            uri = row.summary["uri"]
+            role = "index" if uri.lower() == "skill://index.json" else "attachment"
+            row.summary.update(resource_only=True, resource_role="entry" if is_skill_resource(uri) else role)
 
 
 def _also_listed_as_skill():
@@ -825,26 +840,31 @@ class CatalogStore:
 
     async def _separate_skill_counts(self, summaries):
         # Counts in the persisted generation remain the upstream protocol counts.
-        targets = {item["generation"]: item for item in summaries.values()
-                   if item.get("generation") and item.get("resource_count")}
-        ids = list(targets)
+        ids = [item["generation"] for item in summaries.values()
+               if item.get("generation") and item.get("resource_count")]
+        groups = {}
         for start in range(0, len(ids), 200):
             async with self.db.session() as session:
-                moved, fallback, condition = resource_group_counts(CatalogEntry.original_name, _also_listed_as_skill())
-                counts = await session.execute(select(CatalogEntry.generation_id, moved, fallback).where(
+                moved, additional, entries, condition = resource_group_counts(
+                    CatalogEntry.original_name, _also_listed_as_skill(),
+                )
+                counts = await session.execute(select(CatalogEntry.generation_id, moved, additional, entries).where(
                     CatalogEntry.generation_id.in_(ids[start:start + 200]),
                     CatalogEntry.kind == "resources", condition,
                 ).group_by(CatalogEntry.generation_id))
-                for generation, count, extra in counts:
-                    item = targets[generation]
-                    item["skill_resource_count"] = count
-                    if extra:
-                        item["resource_only_skill_count"] = int(extra)
-                        item["skill_count"] = (item.get("skill_count") or 0) + int(extra)
+                for generation, count, extra, roots in counts:
+                    groups[generation] = (count, int(extra), int(roots))
         for item in summaries.values():
-            ordinary = item["resource_count"] - item.get("skill_resource_count", 0)
+            count, extra, roots = groups.get(item.get("generation"), (0, 0, 0))
+            ordinary = item["resource_count"] - count
+            native = item.get("skill_count") or 0
             item["ordinary_resource_count"] = ordinary
-            item["resource_count"] = ordinary + (item.get("skill_count") or 0)
+            item["resource_count"] = ordinary + native + extra
+            if count:
+                item["skill_resource_count"] = count
+                item["resource_only_skill_count"] = roots
+            if roots:
+                item["skill_count"] = native + roots
 
     def _cursor(self, payload):
         raw = strict_json_dumps(payload).encode()
@@ -879,11 +899,13 @@ class CatalogStore:
                     raise GatewayError("invalid_cursor", "Catalog scope or generation changed")
                 return CatalogPage([], 0, None, "")
             binding = digest(strict_json_dumps([scope_key(scope), generation.id, scope.revision,
-                                               scope.credential_generation, kind, query, limit, "grouped-v2" if separate_skills else False]))
+                                               scope.credential_generation, kind, query, limit, "grouped-v3" if separate_skills else False]))
             key = self._decode_cursor(cursor, binding) if cursor else None
             kind_filter = CatalogEntry.kind == kind
             if separate_skills and kind in {"resources", "skills"}:
-                kind_filter = grouped_kind(CatalogEntry, CatalogEntry.original_name, _also_listed_as_skill(), kind)
+                kind_filter = grouped_kind(
+                    CatalogEntry, CatalogEntry.original_name, _also_listed_as_skill(), kind, include_files=True,
+                )
             filters = [CatalogEntry.generation_id == generation.id, kind_filter]
             if query:
                 escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -899,9 +921,7 @@ class CatalogStore:
                 CatalogEntry.sort_key, CatalogEntry.name_hash
             ).limit(limit + 1))).all()
             if kind == "skills":
-                for row in rows:
-                    if row.kind == "resources":
-                        row.summary["resource_only"] = True
+                mark_skill_files(rows)
             selected = await bounded_summary_rows(rows, limit)
             next_cursor = self._cursor({"binding": binding, "key": [selected[-1].sort_key, selected[-1].name_hash]}) if len(rows) > len(selected) else None
             return CatalogPage([dict(row.summary) for row in selected], total, next_cursor, generation.id)
