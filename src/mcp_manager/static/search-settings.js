@@ -46,7 +46,7 @@ export async function embeddingSettings(signal){
   el('div',{class:'actions'},save,probe),status,errors);
  const inject=check('启用内嵌资源注入',system['embedded_resource.inject']===true);
  const native=check('对外暴露原生资源',system.exposeNativeResources!==false);
- const skills=check('向 Agent 发布技能',system.publishSkills!==false);
+ const skills=check('向 Agent 发布上游技能',system.publishSkills!==false);
  const guide=check('发布 MMG 使用指南',system.publishMmgGuide!==false);
  const nativeHint=el('p',{class:'notice',hidden:native.input.checked},'需要按需发现资源时，可在访问令牌中开启「启用资源工具」。该选项独立控制 MMG 的资源搜索与读取工具。');
  native.input.onchange=()=>nativeHint.hidden=native.input.checked;
@@ -71,9 +71,9 @@ export async function embeddingSettings(signal){
   el('div',{class:'resource-compat-option'},native.node,
    el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后仅隐藏原生资源、提示词、模板与上游技能列表（含临时资源），已知 URI 仍可读取。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},skills.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，适用于所有上游服务。由 Agent 客户端决定如何展示和加载远程技能，不会安装到本地技能目录。关闭后，Agent 也无法通过普通资源入口访问上游 skill:// 资源、模板及已登记的技能主文件。管理端仍可查看和预览，其他资源不受影响。')),
+   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，允许 Agent 发现和读取上游原生技能与资源型技能。关闭后，技能目录、搜索和普通资源入口都会屏蔽上游 skill:// 文件、模板及已登记的技能主文件。管理端仍可查看和预览。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},guide.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启。将网关自带的 mmg 使用指南作为技能提供给 Agent，独立于上游技能发布和原生资源列表开关。')),
+   el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启，独立于上游技能发布。Agent 可通过技能目录或资源搜索发现指南。开启「对外暴露原生资源」后，指南也会出现在原生资源列表中。')),
   nativeHint,el('div',{class:'actions'},compatibilitySave),compatibilityStatus,compatibilityError);
  return el('div',{class:'stack'},card,compatibility);
 }

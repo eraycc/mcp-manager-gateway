@@ -332,7 +332,7 @@ async def test_star_resource_query_browses_all_kinds_with_bounded_pages(db_app, 
     })
     assert configured.status_code == 200
 
-    async def collect(keyword, total=5, **filters):
+    async def collect(keyword, total=6, **filters):
         cursor, seen = None, []
         while True:
             result = await invoke(db_app, ctx, "gateway_search_resources", {
@@ -349,6 +349,7 @@ async def test_star_resource_query_browses_all_kinds_with_bounded_pages(db_app, 
             assert len(seen) < total
 
     expected = await collect("")
+    assert [i["name"] for i in expected if i["kind"] == "skill"] == ["mmg"]
     for match in ("fuzzy", "exact", "keyword_only"):
         assert await collect("*", match=match) == expected
     filtered = await collect(" * ", total=1, kind="template", uri_prefix="fixture://sensor")

@@ -13,7 +13,7 @@ const categories={identity:'身份认证',token:'访问令牌',user:'用户权�
 const results={success:'成功',failure:'失败',pending:'进行中',unknown:'未知'};
 const actors={user:'用户',system:'系统',anonymous:'未登录用户'};
 const sources={web:'控制台',gateway:'网关',system:'系统',cli:'命令行',unknown:'历史记录'};
-const fieldNames={title:'站点名称',role:'角色',disabled:'启用状态',scope_mode:'授权范围',mcp_ids:'授权服务',log_retention_days:'调用日志保留天数',audit_log_retention_days:'审计日志保留天数',enable_resource_tools:'资源工具',enable_mcp_proposal:'提议权限',exposeNativeResources:'原生资源列表',publishSkills:'向 Agent 发布技能',publishMmgGuide:'发布 MMG 使用指南'};
+const fieldNames={title:'站点名称',role:'角色',disabled:'启用状态',scope_mode:'授权范围',mcp_ids:'授权服务',log_retention_days:'调用日志保留天数',audit_log_retention_days:'审计日志保留天数',enable_resource_tools:'资源工具',enable_mcp_proposal:'提议权限',exposeNativeResources:'原生资源列表',publishSkills:'向 Agent 发布上游技能',publishMmgGuide:'发布 MMG 使用指南'};
 const stopReasons={idle_timeout:'空闲回收',lease_expired:'租期过期后无引用',lease_released:'租期释放后无引用',unreferenced:'无租期引用',lease_timeout:'租期超时释放',bridge_heartbeat_timeout:'Bridge 心跳超时',capacity_eviction:'实例容量回收',credential_changed:'凭据变更',configuration_changed:'配置变更',permission_revoked:'权限已撤销',shutdown:'网关关闭',connection_error:'下游连接异常',stop_requested:'停止实例'};
 const size=value=>value<1024?value+' B':value<1048576?(value/1024).toFixed(1)+' KiB':(value/1048576).toFixed(1)+' MiB';
 const cellText=(value,className='')=>el('span',{class:'audit-cell-text '+className,title:String(value??'—')},value??'—');

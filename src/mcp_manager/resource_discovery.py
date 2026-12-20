@@ -37,8 +37,6 @@ def public_summary(row, kind, value):
 
 def matches(item, arguments):
     kind = arguments.get("kind", "all")
-    if kind == "all" and item["kind"] == "skill" and not arguments.get("include_skills"):
-        return False
     if kind != "all" and kind != item["kind"]:
         return False
     prefix = arguments.get("uri_prefix", "")
@@ -70,16 +68,24 @@ def typo_match(query, text):
                for a in tokens(query)[:16] for b in tokens(text)[:512])
 
 
-def guide_results(gateway, arguments):
-    from .skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, summary
+def wants_skill_entries(arguments):
+    # Accept a cached tool schema's explicit opt-out for one transition period.
+    kind = arguments.get("kind", "all")
+    return kind == "skill" or (kind == "all" and arguments.get("include_skills", True))
 
-    if not (arguments.get("kind") == "skill" or arguments.get("include_skills")) or not gateway.guide_enabled():
+
+def guide_results(gateway, arguments):
+    from .skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
+
+    as_resource = arguments.get("kind") == "resource"
+    if not gateway.guide_enabled() or not (as_resource or wants_skill_entries(arguments)):
         return []
     mcp = arguments.get("mcp", "").strip().casefold()
     provider = vars(GUIDE_PROVIDER)
     if mcp and mcp != "*" and mcp not in " ".join(provider.values()).casefold():
         return []
-    item = dict(summary(guide_entry()), kind="skill", mcp=provider.copy(),
+    metadata = guide_resource() if as_resource else summary(guide_entry())
+    item = dict(metadata, kind="resource" if as_resource else "skill", mcp=provider.copy(),
                 read_with={"tool": "gateway_read_resource", "arguments": {"uri": GUIDE_URI}})
     return [item] if matches(item, arguments) else []
 
@@ -88,20 +94,21 @@ async def resource_page(gateway, request, arguments):
     from .embedding_api import load_embedding_config
     from .gateway import RESOURCE_TOOLS
 
+    schema = RESOURCE_TOOLS[0]["inputSchema"]
+    if "include_skills" in arguments:
+        # Validate old callers without advertising the obsolete option to new clients.
+        schema = dict(schema, properties={**schema["properties"], "include_skills": {"type": "boolean"}})
     try:
-        Draft202012Validator(RESOURCE_TOOLS[0]["inputSchema"]).validate(arguments)
+        Draft202012Validator(schema).validate(arguments)
     except ValidationError as exc:
         raise validation_error(exc, name="gateway_search_resources") from None
     if arguments.get("keyword", "").strip() == "*":
         arguments = {**arguments, "keyword": ""}
     kind_filter = arguments.get("kind", "all")
-    wants_skills = kind_filter == "skill" or (kind_filter == "all" and arguments.get("include_skills", False))
+    wants_skills = wants_skill_entries(arguments)
     publication = (gateway.skills_enabled(), gateway.guide_enabled())
-    if wants_skills and not any(publication):
-        if arguments.get("kind") == "skill":
-            raise GatewayError("skills_disabled", "Skill publication is disabled")
-        arguments = {**arguments, "include_skills": False}
-        wants_skills = False
+    if kind_filter == "skill" and not any(publication):
+        raise GatewayError("skills_disabled", "Skill publication is disabled")
     user, token, allowed = await gateway.principal(request)
     catalog, state = gateway.app.state.catalog, gateway.app.state
     rows = [row for row in await catalog.rows(ids=allowed, metadata_only=True) if row.mode != "disabled"]
@@ -116,7 +123,7 @@ async def resource_page(gateway, request, arguments):
     mcp = arguments.get("mcp", "").strip().casefold()
     selected = [row for row in rows if not mcp or mcp == "*" or
                 mcp in (row.id + " " + row.slug + " " + row.name).casefold()]
-    kinds = [(kind, label) for kind, label in KINDS if arguments.get("kind", "all") in ("all", label)
+    kinds = [(kind, label) for kind, label in KINDS if kind_filter in ("all", label)
              and (kind != "skills" or (wants_skills and publication[0]))]
     legacy_kinds = {kind for kind, _ in kinds}
     if "skills" in legacy_kinds:
@@ -138,11 +145,11 @@ async def resource_page(gateway, request, arguments):
     dynamic = [public_summary(by_id[server], "resource", value) for server, value in temporary]
     dynamic = await asyncio.to_thread(lambda: [item for item in dynamic if matches(item, arguments)])
     guides = guide_results(gateway, arguments)
-    dynamic = guides + dynamic
+    dynamic.extend(guides)
     # Remove overlapping source URIs before ranking, counting and paging. Native
     # resource-only clients can use the original URIs while publication is on.
     visibility = {"separate_skills": wants_skills and publication[0], "hide_skill_uris": not publication[0]}
-    version_parts = [expected, "resources-v4",
+    version_parts = [expected, "resources-v5",
                      config_version, temporary, publication, guides,
                      {key: value for key, value in arguments.items() if key != "cursor"}]
     generations = [summaries[row.id]["generation"] for row in selected

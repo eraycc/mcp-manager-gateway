@@ -46,6 +46,17 @@ async def test_bundled_guide_without_upstreams(db_app):
     })
     item, = found.structured_content["items"]
     assert item["mcp"]["id"] == "builtin:mmg" and item["uri"] == guide.uri
+    resource, = (await state.gateway.list_resources(ctx, None)).resources
+    assert str(resource.uri) == guide.uri and resource.name == "mmg" and resource.mime_type == "text/markdown"
+    for args in ({}, {"kind": "all"}, {"include_skills": True}, {"kind": "resource"}):
+        found = await invoke(db_app, ctx, "gateway_search_resources", {"keyword": "mmg", **args})
+        entry, = found.structured_content["items"]
+        assert entry["kind"] == ("resource" if args.get("kind") == "resource" else "skill")
+        assert entry["read_with"] == item["read_with"] and entry["uri"] == guide.uri
+    for args in ({"kind": "prompt"}, {"kind": "template"}, {"uri_prefix": "dbx://"}, {"include_skills": False}):
+        assert not (await invoke(db_app, ctx, "gateway_search_resources", args)).structured_content["items"]
+    invalid = await invoke(db_app, ctx, "gateway_search_resources", {"include_skills": "false"})
+    assert invalid.is_error and invalid.structured_content["error"]["code"] == "invalid_arguments"
     read = await invoke(db_app, ctx, "gateway_read_resource", item["read_with"]["arguments"])
     original = Path(__file__).resolve().parents[1] / "SKILL/mmg/SKILL.md"
     assert read.structured_content["contents"][0]["text"].encode() == original.read_bytes()
@@ -54,9 +65,14 @@ async def test_bundled_guide_without_upstreams(db_app):
     assert filtered.structured_content["items"] == []
     await db_app.web.patch("/api/v1/settings", json={"publishSkills": False, "exposeNativeResources": False})
     assert (await state.gateway.list_skills(ctx, None)).skills == [guide]
+    assert not (await state.gateway.list_resources(ctx, None)).resources
+    assert (await invoke(db_app, ctx, "gateway_search_resources", {})).structured_content["items"] == [item]
     assert (await invoke(db_app, ctx, "gateway_search_resources", {"kind": "skill"})).structured_content["items"] == [item]
     assert (await db_app.web.patch("/api/v1/settings", json={"publishMmgGuide": 1})).status_code == 422
-    await db_app.web.patch("/api/v1/settings", json={"publishMmgGuide": False})
+    await db_app.web.patch("/api/v1/settings", json={"publishMmgGuide": False, "exposeNativeResources": True})
+    assert not (await state.gateway.list_resources(ctx, None)).resources
+    for args in ({}, {"kind": "resource"}, {"include_skills": True}):
+        assert not (await invoke(db_app, ctx, "gateway_search_resources", args)).structured_content["items"]
     assert not (await state.gateway.list_skills(ctx, None)).skills
     assert (await invoke(db_app, ctx, "gateway_read_resource", {"uri": guide.uri})).is_error
     assert state.runtime.status() == []
@@ -72,6 +88,8 @@ async def test_disabled_and_deleted_services_drop_only_their_own_skills(db_app, 
     uris = {skills.resolve_uri(s.uri)[0]: s.uri for s in listed if s.uri != skills.GUIDE_URI}
     assert uris.keys() == {first, second}
     assert uris[first] != uris[second]
+    found = await invoke(db_app, ctx, "gateway_search_resources", {"keyword": "review", "match": "exact"})
+    assert sorted(i["uri"] for i in found.structured_content["items"]) == sorted(uris.values())
     result = await db_app.web.patch(f"/api/v1/mcps/{first}", json={"mode": "disabled"})
     assert result.status_code == 200
     assert (await db_app.web.delete(f"/api/v1/mcps/{second}")).status_code == 200
@@ -132,13 +150,14 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
     assert filtered["total"] == 1 and filtered["resource_counts"] == normal["resource_counts"]
     ctx, _ = await enabled_context(db_app)
     assert all(s.uri == skills.GUIDE_URI for s in (await state.gateway.list_skills(ctx, None)).skills)
-    assert len((await state.gateway.list_resources(ctx, None)).resources) == 6
+    listed = (await state.gateway.list_resources(ctx, None)).resources
+    assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 7
     skills_only = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, "kind": "skill"})
     assert {i["name"] for i in skills_only.structured_content["items"]} == {"diagram", "prototype"}
-    mixed = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, "include_skills": True})
+    mixed = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id})
     assert mixed.structured_content["total"] == 6
     assert sum(i["kind"] == "skill" for i in mixed.structured_content["items"]) == 2
-    for mode in ({"kind": "skill"}, {"include_skills": True}):
+    for mode in ({}, {"kind": "skill"}, {"include_skills": True}):
         hits = await invoke(db_app, ctx, "gateway_search_resources", {
             "mcp": row.id, "uri_prefix": "skill://figma/diagram/SKILL.md", **mode,
         })
@@ -166,7 +185,8 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
     blocked = await invoke(db_app, ctx, "gateway_read_resource", item["read_with"]["arguments"])
     assert blocked.is_error and blocked.structured_content["error"]["code"] == "skills_disabled"
     assert (await db_app.web.post(preview_url, json={"uri": resources[0]["uri"]})).json()["verified"] is False
-    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    listed = (await state.gateway.list_resources(ctx, None)).resources
+    assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 2
     assert state.runtime.status() == []
 
 
@@ -202,7 +222,8 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
     assert skills_page["items"][1]["resource_role"] == "attachment"
     assert "resource_only" not in skills_page["items"][0]
     assert skills_page["items"][0]["file_count"] == 3
-    assert len((await state.gateway.list_resources(ctx, None)).resources) == 3
+    listed = (await state.gateway.list_resources(ctx, None)).resources
+    assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 4
 
     async def search(**params):
         res = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, **params})
@@ -211,14 +232,16 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
 
     for params in ({}, {"kind": "resource"}):
         assert (await search(**params))["total"] == 3
+    for args in ({"kind": "resource"}, {"include_skills": False}):
+        assert {item["kind"] for item in (await search(**args))["items"]} == {"resource"}
     for match in ("exact", "keyword_only", "fuzzy"):
-        page = await search(include_skills=True, keyword="review", match=match)
+        page = await search(keyword="review", match=match)
         assert sorted(i["kind"] for i in page["items"]) == ["resource", "skill"]
         assert any(i["uri"].endswith("dbx://other/SKILL.md") for i in page["items"])
-    page = await search(include_skills=True, keyword="*", limit=1)
+    page = await search(keyword="*", limit=1)
     entries = list(page["items"])
     while page.get("next_cursor"):
-        page = await search(include_skills=True, keyword="*", limit=1, cursor=page["next_cursor"])
+        page = await search(keyword="*", limit=1, cursor=page["next_cursor"])
         entries.extend(page["items"])
     assert page["total"] == len(entries) == 3
     assert sorted(i["kind"] for i in entries) == ["resource", "resource", "skill"]
@@ -227,7 +250,8 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
     for args in ({}, {"kind": "resource"}, {"include_skills": True}):
         page = await search(**args)
         assert page["total"] == 1 and page["items"][0]["uri"].endswith("dbx://other/SKILL.md")
-    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    listed = (await state.gateway.list_resources(ctx, None)).resources
+    assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 2
     for source in (entry["uri"], "skill://review/refs/notes.txt", "SKILL://unlisted/SKILL.md"):
         old = f"mcp-manager://{row.id}/{source}"
         with pytest.raises(MCPError):
@@ -271,7 +295,7 @@ async def test_skill_policy_covers_custom_uri_and_resource_templates(db_app, leg
     query = {"mcp": row.id, "include_skills": True, "uri_prefix": "dbx://review/"}
     result = await invoke(db_app, ctx, "gateway_search_resources", query)
     assert [i["kind"] for i in result.structured_content["items"]] == ["skill"]
-    for mode in ({"kind": "skill"}, {"include_skills": True}):
+    for mode in ({}, {"kind": "skill"}, {"include_skills": True}):
         fallback = await invoke(db_app, ctx, "gateway_search_resources", {
             "mcp": row.id, "keyword": "diagram", "uri_prefix": "skill://figma/", **mode,
         })
@@ -281,7 +305,8 @@ async def test_skill_policy_covers_custom_uri_and_resource_templates(db_app, leg
     page = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id})
     assert sorted(i["name"] for i in page.structured_content["items"]) == ["keep", "ordinary"]
     assert len((await state.gateway.list_templates(ctx, None)).resource_templates) == 1
-    assert len((await state.gateway.list_resources(ctx, None)).resources) == 1
+    listed = (await state.gateway.list_resources(ctx, None)).resources
+    assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 2
     old = f"mcp-manager://{row.id}/" + entry["uri"]
     result = await invoke(db_app, ctx, "gateway_read_resource", {"uri": old})
     assert result.is_error and result.structured_content["error"]["code"] == "skills_disabled"
@@ -323,7 +348,9 @@ async def test_skills_directory_and_tools(db_app, monkeypatch):
     assert page["items"][0]["name"] == "review"
     assert "resources" not in page["items"][0]
     default = await invoke(db_app, ctx, "gateway_search_resources", {})
-    assert all(i["kind"] != "skill" for i in default.structured_content["items"])
+    assert {i["name"] for i in default.structured_content["items"] if i["kind"] == "skill"} == {"mmg", "review"}
+    old = await invoke(db_app, ctx, "gateway_search_resources", {"include_skills": False})
+    assert all(i["kind"] != "skill" for i in old.structured_content["items"])
     for args in [{"kind": "skill", "keyword": "*"}, {"kind": "skill", "keyword": "review", "match": "exact"},
                  {"include_skills": True}, {"kind": "skill", "keyword": "documents"}]:
         found = await invoke(db_app, ctx, "gateway_search_resources", args)
@@ -377,6 +404,11 @@ async def install_skill_service(app, web, monkeypatch, slug="library"):
 async def test_real_clients_http_and_bridge(running_gateway, monkeypatch):  # noqa: F811
     app, web, url, token, _ = running_gateway
     await install_skill_service(app, web, monkeypatch)
+    token_id = (await web.get("/api/v1/tokens")).json()["items"][0]["id"]
+    updated = await web.patch("/api/v1/tokens/" + token_id, json={
+        "discovery_mode": "discovery", "enable_resource_tools": True,
+    })
+    assert updated.status_code == 200
     async with AsyncExitStack() as stack:
         http = await stack.enter_async_context(httpx2.AsyncClient(
             headers={"Authorization": "Bearer " + token}, trust_env=False))
@@ -385,8 +417,16 @@ async def test_real_clients_http_and_bridge(running_gateway, monkeypatch):  # no
                            "-m", "mcp_manager.cli", "stdio", "--url", url], env={"MCP_MANAGER_TOKEN": token})):
             async with Client(source, extensions=[SkillsClientExtension()], cache=None) as client:
                 api = client.extension(SkillsClientExtension)
+                found = await client.call_tool("gateway_search_resources", {"keyword": "mmg"})
+                item, = found.structured_content["items"]
+                assert item["kind"] == "skill" and item["uri"] == skills.GUIDE_URI
+                old = await client.call_tool("gateway_search_resources", {"keyword": "mmg", "include_skills": False})
+                assert not old.is_error and old.structured_content["items"] == []
                 guide, listed = (await api.list_skills()).skills
                 assert guide.uri == "skill://mmg/SKILL.md"
+                resources = (await client.list_resources()).resources
+                assert [r.name for r in resources if str(r.uri) == guide.uri] == ["mmg"]
+                assert "gateway_search_tools" in (await client.read_resource(guide.uri)).contents[0].text
                 assert "gateway_search_tools" in (await api.read_file((await api.get_skill(guide.uri)).skill)).text
                 skill = (await api.get_skill(listed.uri)).skill
                 assert skill == listed
@@ -483,6 +523,46 @@ async def test_skill_read_is_fenced_when_publishing_changes(db_app, monkeypatch)
     result = await invoke(db_app, ctx, "gateway_read_resource", {"uri": uri})
     assert result.is_error and result.structured_content["error"]["code"] == "permission_revoked"
     assert "Read refs" not in str(result)
+
+
+async def test_guide_after_full_page_of_snapshots_and_revocation(db_app):
+    row, _ = await indexed_catalog(db_app, 0)
+    gateway = db_app.app.state.gateway
+    ctx, _ = await enabled_context(db_app)
+    user, token, _ = await gateway.principal(ctx.request)
+    sources = ["skill://review/refs/notes.txt"] + [f"fixture://docs/{i}" for i in range(49)]
+    await gateway.capture_embedded(ctx.request, user, token, row, {"content": [
+        {"type": "resource", "resource": {"uri": source, "text": "snapshot"}} for source in sources
+    ]})
+    first = await gateway.list_resources(ctx, None)
+    assert first.next_cursor and len(first.resources) == 50
+    old = str(first.resources[-1].uri)
+    second = await gateway.list_resources(ctx, SimpleNamespace(cursor=first.next_cursor))
+    assert not second.next_cursor and [str(r.uri) for r in second.resources] == [skills.GUIDE_URI]
+    await db_app.web.patch("/api/v1/settings", json={"publishSkills": False})
+    visible = await gateway.list_resources(ctx, None)
+    assert not visible.next_cursor and len(visible.resources) == 50
+    assert str(visible.resources[-1].uri) == skills.GUIDE_URI
+    result = await invoke(db_app, ctx, "gateway_search_resources", {"uri_prefix": "skill://review/"})
+    assert not result.is_error and not result.structured_content["items"]
+    with pytest.raises(MCPError):
+        await gateway.read_resource(ctx, SimpleNamespace(uri=old))
+    with pytest.raises(GatewayError, match="[Cc]ursor"):
+        await gateway.list_resources(ctx, SimpleNamespace(cursor=first.next_cursor))
+
+
+async def test_guide_revoked_during_native_listing(db_app, monkeypatch):
+    gateway = db_app.app.state.gateway
+    ctx, _ = await enabled_context(db_app)
+    original = gateway.revalidate_search_scope
+
+    async def revoke(request, expected):
+        await db_app.web.patch("/api/v1/settings", json={"publishMmgGuide": False})
+        await original(request, expected)
+
+    monkeypatch.setattr(gateway, "revalidate_search_scope", revoke)
+    with pytest.raises(GatewayError, match="publication changed"):
+        await gateway.list_resources(ctx, None)
 
 
 async def test_skill_list_pages_are_atomic_and_bound_to_directory(db_app):

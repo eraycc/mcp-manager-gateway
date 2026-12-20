@@ -132,8 +132,11 @@ async def test_star_browses_legacy_resources_without_semantic_retrieval(db_app, 
         ))
 
     expected = json.loads((await page("")).content[0].text)
-    assert expected["total"] == 1
+    assert expected["total"] == 2 and expected["items"][0]["uri"] == "skill://mmg/SKILL.md"
     for match in ("fuzzy", "exact", "keyword_only"):
         actual = json.loads((await page("*", match=match)).content[0].text)
-        assert actual["items"] == expected["items"] and actual["total"] == 1
-        assert actual["returned"] == 1 and not actual["next_cursor"]
+        assert actual["items"] == expected["items"] and actual["total"] == 2
+        assert actual["returned"] == 1 and actual["next_cursor"]
+        last = json.loads((await page("*", match=match, cursor=actual["next_cursor"])).content[0].text)
+        assert last["items"][0]["name"] == "fixture-resource"
+        assert last["returned"] == 1 and not last["next_cursor"]
