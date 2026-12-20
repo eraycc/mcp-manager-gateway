@@ -431,11 +431,11 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
         else:
             discovered = await runtime.discover(spec, lease.id)
             result = {
-            "tool_count": len(discovered.get("tools", [])),
-            "resource_count": len(discovered.get("resources", [])),
-            "prompt_count": len(discovered.get("prompts", [])),
-            "template_count": len(discovered.get("templates", [])),
-            "skill_count": len(discovered.get("skills", [])),
+                "tool_count": len(discovered.get("tools", [])),
+                "resource_count": len({i["uri"] for kind in ("resources", "skills") for i in discovered.get(kind, [])}),
+                "prompt_count": len(discovered.get("prompts", [])),
+                "template_count": len(discovered.get("templates", [])),
+                "skill_count": len(discovered.get("skills", [])),
                 "capability_errors": discovered.get("capability_errors", []),
             }
         await web_authorizer(request)()
@@ -492,10 +492,13 @@ async def snapshot_store(request, proposal_id):
 async def test_capabilities(proposal_id: str, request: Request, kind: str = "tools", q: str = "",
                             cursor: str | None = None, limit: int = 50, user=ADMIN):
     store, scope = await snapshot_store(request, proposal_id)
+    from .catalog_store import resource_counts
+
     page = await store.list_capabilities(scope, kind=kind, query=q, cursor=cursor, limit=limit)
+    counts = resource_counts(await store.get_summary(scope))
     await web_authorizer(request)()
     return {"items": page.items, "total": page.total, "next_cursor": page.next_cursor,
-            "generation": page.generation}
+            "generation": page.generation, "resource_counts": counts}
 
 
 @router.get("/{proposal_id}/test-capabilities/{kind}/{name:path}")

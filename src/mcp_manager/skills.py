@@ -38,6 +38,18 @@ def read_guide():
                             "skill": {"uri": GUIDE_URI, "verified": True, "resources": entry["resources"]}}
 
 
+def visible_legacy_catalog(data, *, published, separate_skills=False):
+    """Apply the same URI rules as the indexed query to pre-index catalogs."""
+    if published and not separate_skills:
+        return data
+    roots = {entry["uri"] for entry in data["skills"]}
+    resources = [item for item in data["resources"] if item["uri"] not in roots
+                 and (published or not item["uri"].lower().startswith("skill://"))]
+    templates = [item for item in data["templates"]
+                 if published or not item["uriTemplate"].lower().startswith("skill://")]
+    return dict(data, resources=resources, templates=templates)
+
+
 def summary(entry):
     fields = entry["frontmatter"]
     files = entry["resources"]

@@ -288,6 +288,27 @@ async def test_admin_personal_capabilities_show_own_authentication_and_user_tota
     await expect(failed).to_contain_text("已认证 3 / 4")
 
 
+async def test_capability_cards_do_not_render_null_placeholders(console_page):
+    page, url = console_page
+    await mock_records(page, "/mcps", [service(0)], [])
+
+    async def summaries(route):
+        kind = parse_qs(urlparse(route.request.url).query)["kind"][0]
+        await route.fulfill(json={
+            "items": [{"name": kind, "uri": "dbx://notes", "uriTemplate": "dbx://{id}"}],
+            "total": 1, "resource_counts": {"total": 1, "ordinary": 1, "skills": 0},
+        })
+
+    await page.route("**/api/v1/mcps/row-0/capabilities?*", summaries)
+    await page.goto(url + "/#/mcps")
+    await page.get_by_role("button", name="能力/测试", exact=True).click()
+    dialog = page.locator("dialog .capability-browser")
+    for label, kind in (("工具", "tools"), ("资源", "resources"), ("提示词", "prompts"), ("资源模板", "templates")):
+        await dialog.get_by_role("tab", name=label, exact=True).click()
+        await expect(dialog.locator(".capability-name")).to_have_text(kind)
+        await expect(dialog.locator(".capability-card")).not_to_contain_text("null")
+
+
 async def test_profile_scroll_width_follows_current_page_actions(console_page):
     page, url = console_page
     rows = [{**service(index), "sort_index": index + 1} for index in range(11)]

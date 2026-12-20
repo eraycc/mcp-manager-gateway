@@ -71,7 +71,7 @@ export async function embeddingSettings(signal){
   el('div',{class:'resource-compat-option'},native.node,
    el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后仅隐藏原生资源、提示词、模板与上游技能列表（含临时资源），已知 URI 仍可读取。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},skills.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，适用于所有上游服务。由 Agent 客户端决定如何展示和加载远程技能，不会安装到本地技能目录。关闭后，Agent 无法检索或读取上游技能 URI，管理端仍可查看目录和预览。普通资源不受影响。')),
+   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，适用于所有上游服务。由 Agent 客户端决定如何展示和加载远程技能，不会安装到本地技能目录。关闭后，Agent 也无法通过普通资源入口访问上游 skill:// 资源、模板及已登记的技能主文件。管理端仍可查看和预览，其他资源不受影响。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},guide.node,el('span',{class:'badge blue'},'Beta')),
    el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启。将网关自带的 mmg 使用指南作为技能提供给 Agent，独立于上游技能发布和原生资源列表开关。')),
   nativeHint,el('div',{class:'actions'},compatibilitySave),compatibilityStatus,compatibilityError);
