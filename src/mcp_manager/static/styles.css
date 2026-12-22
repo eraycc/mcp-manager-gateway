@@ -152,7 +152,8 @@ body.dark .skill-off{color:#fbbf24}
 .capability-annotations{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:100%;margin-left:auto}
 .capability-annotations .orange{background:#f59e0b1a;color:#b45309}
 body.dark .capability-annotations .orange{color:#fbbf24}
-.skill-source{position:relative;cursor:help}
+.skill-sources{position:relative;align-items:center}
+.skill-source{cursor:help}
 .skill-source:is(:hover,:focus)::after{content:attr(data-hint);position:absolute;z-index:3;right:0;top:calc(100% + 5px);width:max-content;max-width:min(15rem,60vw);padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);font-size:12px;font-weight:400;box-shadow:var(--shadow)}
 .capability-card p{margin:8px 0 14px;overflow-wrap:anywhere}
 .capability-definition{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}

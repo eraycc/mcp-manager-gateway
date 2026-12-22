@@ -70,7 +70,7 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 ### Skills over MCP（Beta）
 
-MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 [MMG 使用指南](SKILL/mmg/SKILL.md)。升级后请刷新发现缓存。客户端可用 `skills/list` 发现技能，启用资源工具后也可用 `gateway_search_resources` 检索 `{"kind":"skill"}`。详见[配置、客户端支持和排障](wiki/guides/skills-over-mcp.md)。
+MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 [MMG 使用指南](SKILL/mmg/SKILL.md)。升级后请刷新发现缓存。客户端可用 `skills/list` 发现技能，启用资源工具后也可用 `gateway_search_resources` 检索 `{"kind":"skill"}`。详见[来源标签、配置和客户端排障](wiki/guides/skills-over-mcp.md)。
 
 ### OAuth
 

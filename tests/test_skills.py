@@ -144,6 +144,7 @@ async def test_resource_only_skill_entries_are_grouped_without_fabricating_manif
         page = (await db_app.web.get(url, params={"kind": "skills", "limit": 1, "cursor": page["next_cursor"]})).json()
         files.extend(page["items"])
     assert len(files) == 5 and all(i["resource_only"] for i in files)
+    assert all(i["skill_sources"] == ["resource"] for i in files)
     assert {i["name"]: i["resource_role"] for i in files} == {
         "diagram": "entry", "prototype": "entry", "attachment": "attachment", "index": "index", "query": "attachment",
     }
@@ -223,6 +224,10 @@ async def test_shared_skill_files_are_unique_in_management_and_mixed_search(db_a
     assert skills_page["items"][1]["resource_role"] == "attachment"
     assert "resource_only" not in skills_page["items"][0]
     assert skills_page["items"][0]["file_count"] == 3
+    assert skills_page["items"][0]["skill_sources"] == ["extension", "resource"]
+    assert skills_page["items"][1]["skill_sources"] == ["resource"]
+    filtered = (await db_app.web.get(url, params={"kind": "skills", "q": "documents", "limit": 1})).json()
+    assert filtered["items"][0]["skill_sources"] == ["extension", "resource"]
     listed = (await state.gateway.list_resources(ctx, None)).resources
     assert sum(str(r.uri) == skills.GUIDE_URI for r in listed) == 1 and len(listed) == 4
 
@@ -568,6 +573,8 @@ async def test_skill_list_pages_are_atomic_and_bound_to_directory(db_app):
     ctx, _ = await enabled_context(db_app)
     first = await state.gateway.list_skills(ctx, None)
     assert first.next_cursor and first.cache_scope == "private"
+    page = await state.catalog.index.list_capabilities(scope, kind="skills", separate_skills=True)
+    assert all(item["skill_sources"] == ["extension"] for item in page.items)
     second = await state.gateway.list_skills(ctx, SimpleNamespace(cursor=first.next_cursor))
     assert not second.next_cursor
     assert len({item.uri for item in first.skills + second.skills}) == 53
@@ -627,7 +634,8 @@ async def test_resource_skill_refresh_and_native_controls(db_app, monkeypatch):
     diagram, = [s for s in entries if s.name == "diagram"]
     assert len(diagram.resources) == 2
     directory = (await db_app.web.get(f"/api/v1/mcps/{row.id}/capabilities?kind=skills")).json()
-    assert any(item["uri"] == main and item["resource_manifest"] for item in directory["items"])
+    converted, = [item for item in directory["items"] if item["uri"] == main]
+    assert converted["resource_manifest"] and converted["skill_sources"] == ["resource"]
     found = await invoke(db_app, ctx, "gateway_search_resources", {"mcp": row.id, "uri_prefix": main})
     only, = found.structured_content["items"]
     assert only["kind"] == "skill" and only["uri"] == diagram.uri
@@ -670,6 +678,8 @@ async def test_dynamic_skill_checks_metadata_without_claiming_integrity(db_app, 
     await state.catalog.index.publish(generation.id, expected_scope=scope)
     posted = (await state.gateway.list_skills(ctx, None)).skills
     assert len(posted) == 2 and posted[1].resources == "dynamic"
+    page = await state.catalog.index.list_capabilities(scope, kind="skills", separate_skills=True)
+    assert page.items[0]["skill_sources"] == ["extension", "resource"]
     uri = posted[1].uri
     body = "---\nname: sample\ndescription: Dynamic\n---\nfirst"
 

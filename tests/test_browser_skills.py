@@ -72,9 +72,15 @@ async def test_skill_preview_in_both_directories(running_gateway, monkeypatch, p
             if not published:
                 await expect(dialog).to_contain_text("技能发布已停用")
             await expect(dialog.locator(".capability-card")).to_have_count(3)
-            await expect(dialog.locator(".skill-source")).to_have_count(2)
+            await expect(dialog.locator(".skill-source")).to_have_count(4)
+            await expect(dialog.get_by_text("资源型", exact=True)).to_have_count(3)
             await expect(dialog.get_by_role("button", name="读取 SKILL.md")).to_have_count(1)
             native = dialog.locator(".capability-card").filter(has_text="Review documents")
+            await expect(native.locator(".skill-source")).to_have_text(["扩展型", "资源型"])
+            for label, method in (("扩展型", "skills/list"), ("资源型", "resources/list")):
+                badge = native.get_by_text(label, exact=True)
+                await badge.focus()
+                assert method in await badge.evaluate("n => getComputedStyle(n, '::after').content")
             await native.get_by_role("button", name="查看完整定义").click()
             await expect(dialog.locator(".capability-definition")).to_contain_text("notes.txt")
             await dialog.get_by_role("button", name="读取 SKILL.md").click()

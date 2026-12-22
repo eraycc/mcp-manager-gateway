@@ -340,9 +340,19 @@ async def iter_capabilities(connection, *, budget, authorize=None):
             metadata = entries[0] if entries else {}
             failed.update(item["capability"] for item in metadata.get("capability_errors") or [])
             if files and not failed.intersection({"skills", "resources"}) and hasattr(connection, "read_resource"):
-                async for entry in resource_manifests(files, native, connection.read_resource, budget, authorize):
+                # SDK requests carry independent IDs. Keep third-party plugins serial.
+                parallelism = 4 if isinstance(connection, SdkConnection) else 1
+                manifests = []
+                async for entry in resource_manifests(
+                    files, native, connection.read_resource, budget, authorize, parallelism=parallelism,
+                ):
                     await budget.consume([entry], 1)
-                    yield "skills", [entry]
+                    manifests.append(entry)
+                    if len(manifests) == budget.batch_size:
+                        yield "skills", manifests
+                        manifests = []
+                if manifests:
+                    yield "skills", manifests
         yield kind, entries
 
 

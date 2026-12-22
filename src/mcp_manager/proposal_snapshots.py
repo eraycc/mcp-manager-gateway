@@ -125,15 +125,15 @@ class ProposalSnapshotStore(CatalogStore):
         # Keep invisible partial rows for bounded retention/cleanup; never replay the test.
         return None
 
-    def _skill_match(self):
+    def _also_listed_as(self, kind):
         from sqlalchemy.orm import aliased
 
-        skill = aliased(ProposalTestEntry)
-        return select(skill.artifact_id).where(
-            skill.proposal_id == ProposalTestEntry.proposal_id, skill.actor_id == ProposalTestEntry.actor_id,
-            skill.run_id == ProposalTestEntry.run_id, skill.revision == ProposalTestEntry.revision,
-            skill.kind == "skills", skill.name_hash == ProposalTestEntry.name_hash,
-            skill.name == ProposalTestEntry.name,
+        other = aliased(ProposalTestEntry)
+        return select(other.artifact_id).where(
+            other.proposal_id == ProposalTestEntry.proposal_id, other.actor_id == ProposalTestEntry.actor_id,
+            other.run_id == ProposalTestEntry.run_id, other.revision == ProposalTestEntry.revision,
+            other.kind == kind, other.name_hash == ProposalTestEntry.name_hash,
+            other.name == ProposalTestEntry.name,
         ).correlate(ProposalTestEntry).exists()
 
     async def get_summary(self, scope):
@@ -147,7 +147,7 @@ class ProposalSnapshotStore(CatalogStore):
             ordinary = counts.get("resources", 0)
             skill_files = counts.get("skills", 0)
             if ordinary:
-                moved, additional, entries, condition = resource_group_counts(ProposalTestEntry.name, self._skill_match())
+                moved, additional, entries, condition = resource_group_counts(ProposalTestEntry.name, self._also_listed_as("skills"))
                 total, extra, roots = (await session.execute(select(moved, additional, entries).select_from(
                     ProposalTestEntry).where(*self._filters("resources"), condition))).one()
                 ordinary -= total
@@ -174,7 +174,7 @@ class ProposalSnapshotStore(CatalogStore):
             filters = self._filters(kind)
             if kind in {"resources", "skills"}:
                 filters = [*self._filters(), grouped_kind(
-                    ProposalTestEntry, ProposalTestEntry.name, self._skill_match(), kind, include_files=True,
+                    ProposalTestEntry, ProposalTestEntry.name, self._also_listed_as("skills"), kind, include_files=True,
                 )]
             if query:
                 # Exact names filter without reading any Schema artifacts.
@@ -183,6 +183,8 @@ class ProposalSnapshotStore(CatalogStore):
             total = await session.scalar(select(func.count()).select_from(ProposalTestEntry).where(*filters))
             statement = select(ProposalTestEntry.summary, ProposalTestEntry.sort_key, ProposalTestEntry.name_hash,
                                ProposalTestEntry.kind).where(*filters)
+            if kind == "skills":
+                statement = statement.add_columns(self._also_listed_as("resources").label("listed_resource"))
             if key:
                 statement = statement.where(or_(
                     ProposalTestEntry.sort_key > key[0],

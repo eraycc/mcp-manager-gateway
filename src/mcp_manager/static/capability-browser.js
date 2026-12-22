@@ -17,6 +17,18 @@ export function capabilityDetailUrl(resource,kind,item){
  return resource+'/'+encodeURIComponent(kind)+'/'+encodeURIComponent(name);
 }
 
+function skillSourceBadges(item,fileLabel){
+ const sources=item.skill_sources??(item.resource_only||item.resource_manifest?['resource']:['extension']);
+ const resourceHint=item.resource_manifest?'MMG 已根据这些文件生成清单。':
+  fileLabel?'这是技能'+fileLabel+'。':item.resource_only?'无原生技能清单。':'';
+ const badges=[
+  ['extension','扩展型','good','上游通过 skills/list 提供技能清单。'],
+  ['resource','资源型','blue','上游通过 resources/list 列出此文件。'+resourceHint]
+ ].filter(([key])=>sources.includes(key)).map(([,label,color,hint])=>
+  el('span',{class:'badge '+color+' skill-source',tabindex:0,'aria-description':hint,'data-hint':hint},label));
+ return el('div',{class:'capability-annotations skill-sources'},...badges);
+}
+
 function toolAnnotationHeading(item){
  const value=item.annotations;
  const annotations=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
@@ -145,7 +157,7 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    const entries=data.skill_entry_count,files=data.resource_counts?.skills;
    if(entries!=null&&files>entries)body.append(el('div',{class:'muted capability-cache-hint'},
     '技能入口 '+entries+' · 索引与附件 '+(files-entries)));
-   if(off)body.append(el('p',{class:'notice'},'上游技能发布已停用。仅影响 Skills 扩展，原生资源和已授权的资源工具仍可使用。'));
+   if(off)body.append(el('p',{class:'notice'},'上游技能发布已停用。标签表示上游来源。开启「对外暴露原生资源」时，资源型文件仍在 resources/list 中显示。'));
    const hint={unsupported:'服务未声明 Skills 扩展。',unknown:'尚无技能发现记录，请刷新能力目录。',error:'技能采集失败，请检查服务后刷新。'}[data.skill_status];
    if(hint)body.append(el('p',{class:'notice'},hint));
   }
@@ -158,11 +170,9 @@ export function capabilityBrowser({resource,signal,title='能力目录',initialK
    const annotations=kind==='tools'?toolAnnotationHeading(item):{};
    const resourceOnly=kind==='skills'&&item.resource_only;
    const fileLabel=resourceOnly&&({index:'索引',attachment:'附件'})[item.resource_role];
-   const sourceHint=item.resource_manifest?'通过 MCP 资源提供，刷新目录时由 MMG 生成清单':fileLabel?'技能'+fileLabel+'，通过 MCP 资源提供':'通过 MCP 资源提供，无原生技能清单';
    const heading=el('div',{class:'capability-heading'},
      el('div',{class:'capability-identity'},el('strong',{class:'capability-name'},nameOf(item)),annotations.subtitle),
-     (resourceOnly||item.resource_manifest)?el('span',{class:'badge blue skill-source',tabindex:0,'aria-description':sourceHint,
-       'data-hint':sourceHint},'资源型'):annotations.badges);
+     kind==='skills'?skillSourceBadges(item,fileLabel):annotations.badges);
    card.append(heading,el('p',{class:'muted'},item.description||item.mimeType||'暂无描述'));
    if(kind==='skills')card.append(el('div',{class:'muted capability-name'},(fileLabel?fileLabel+' · ':'')+item.uri+(resourceOnly?'':item.dynamic?' · 动态内容，无法校验':' · '+item.file_count+' 个文件')));
    card.append(el('div',{class:'actions'},detailButton,
