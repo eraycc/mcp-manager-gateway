@@ -72,13 +72,13 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 | `kind` | 返回内容 |
 | --- | --- |
 | `all` | 资源、技能、提示词和模板。排序和分页前，在同一服务的授权目录内按上游主文件 URI 去重，优先返回技能 |
-| `skill` | 已发布的原生技能、资源型技能入口和内置指南。资源型条目标记为 `resource_only: true` |
+| `skill` | 已发布的原生技能、资源型技能入口和内置指南。仅有原始资源的条目标记为 `resource_only: true` |
 | `resource` | 资源文件，包括可见的技能主文件、索引、附件和内置指南 |
 | `prompt`、`template` | 分别检索提示词、资源模板 |
 
 查找内置指南可用 `{"keyword":"mmg"}`。精确限定来源可用 `{"kind":"skill","mcp":"builtin:mmg","keyword":"mmg","match":"exact"}`。核对结果来源为 `builtin:mmg` 后，按 `read_with` 读取。关闭「发布 MMG 使用指南」后，列表和读取入口均不再提供该指南。
 
-关闭上游技能发布后，普通资源入口也会隐藏上游 `skill://` 资源、模板和已登记的技能主文件，并拒绝通过旧资源链接读取。旧客户端在过渡期仍可显式传入布尔参数 `include_skills`。仅在 `kind="all"` 下，`false` 保留旧版搜索范围，`true` 等同新默认值。新调用直接使用 `kind`。
+关闭上游技能发布只影响 Skills 扩展，不改变令牌资源工具和原生资源。旧客户端在过渡期仍可显式传入布尔参数 `include_skills`。仅在 `kind="all"` 下，`false` 保留旧版搜索范围，`true` 等同新默认值。新调用直接使用 `kind`。
 
 支持 `mcp`、`keyword`、`kind`（`resource` / `prompt` / `template` / `skill` / `all`）、`match`（`exact` / 默认 `fuzzy` / `keyword_only`）及下游原始 `uri_prefix`。`keyword` 为空或仅为 `*`（允许首尾空白）时浏览全部授权条目，跳过 embedding，仍保留类型、URI 前缀筛选与 `limit`/`cursor` 分页；这不启用其他通配符表达式。精确匹配区分名称大小写；关键词模式跳过 embedding；模糊模式使用有界候选和向量融合，成功状态为 `hybrid` / `ready`，失败时明确报告关键词降级原因。静态资源向量在后台构建；查询不启动下游服务。
 
@@ -92,7 +92,7 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 
 ## `gateway_read_resource`
 
-使用列表结果中的精确 URI 读取资源、技能文件或提示词。原生技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。资源型技能没有这份清单，可在同一服务内按 `uri_prefix` 查找可用附件。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
+使用列表结果中的精确 URI 读取资源、技能文件或提示词。原生技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。成功转换的资源型技能同样提供清单。动态技能返回 `resources="dynamic"` 和 `verified=false`。只有原始资源时，可在同一服务内按 `uri_prefix` 查找可用附件。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
 
 提示词项提供 `uri`、`read_with` 和原生 `prompts/get` 的 `get_with`。兼容 URI 形如 `mcp-manager://<server-id>/prompt://example/workflow`，应直接使用列表返回值，不自行猜测名称。读取时网关精确查找授权提示词并调用下游 `prompts/get`，不会将资源读取失败后盲目重试为提示词。真实声明的同 URI 资源优先按资源处理。
 

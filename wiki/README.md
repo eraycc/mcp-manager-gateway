@@ -14,6 +14,7 @@
 ### 管理员
 
 - [服务管理与测试](guides/manage-services.md)
+- [Skills over MCP（Beta）与客户端排障](guides/skills-over-mcp.md)
 - [OAuth 预注册、CIMD、DCR 与公网 HTTPS](guides/oauth.md)
 - [连接管理与租期断开](guides/manage-connections.md)
 - [审计日志查询、保留与清理](guides/audit-logs.md)

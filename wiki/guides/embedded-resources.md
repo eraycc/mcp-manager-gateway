@@ -49,13 +49,11 @@ MMG 提供默认关闭、适用于任何下游 MCP 的兜底兼容。客户端�
 
 | 开关 | 对应设置 | 关闭后的行为 |
 | --- | --- | --- |
-| 对外暴露原生资源 | `exposeNativeResources` | 隐藏原生资源、模板、提示词及上游技能列表。仍可按权限读取已知 URI |
-| 向 Agent 发布上游技能（Beta） | `publishSkills` | 上游技能从原生列表和工具检索中移除，拒绝读取上游的网关技能 URI。普通资源入口也会隐藏上游 `skill://` 资源、模板与已登记的技能主文件并拒绝读取。保留管理目录和预览 |
-| 发布 MMG 使用指南（Beta） | `publishMmgGuide` | 隐藏内置指南并拒绝读取其 URI，其他技能不受影响 |
+| 对外暴露原生资源 | `exposeNativeResources` | 隐藏上游资源、资源模板、提示词及临时快照列表。已知 URI 和提示词仍按权限读取 |
+| 向 Agent 发布上游技能（Beta） | `publishSkills` | 仅停止通过 Skills 扩展发布上游技能。原生资源与令牌资源工具不变 |
+| 发布 MMG 使用指南（Beta） | `publishMmgGuide` | 从两个目录和资源工具移除指南，拒绝读取其 URI |
 
-发布开启时，资源型技能沿用普通资源通道。关闭上游技能发布时，相关主文件、索引及 `skill://` 附件一并受限。指南发布后，`skills/list` 会列出 `mmg`。同时开启「对外暴露原生资源」时，`resources/list` 也会列出 `skill://mmg/SKILL.md`。关闭上游技能发布不影响指南。走工具路径仍需令牌启用资源工具。参见[技能发现与读取](../concepts/progressive-discovery.md)。
-
-关闭后，原生 `resources/list`、`prompts/list`、`resources/templates/list` 返回空列表且不再分页，临时资源也不出现在原生列表中。它只隐藏索引，不改变资源数据、权限、内嵌资源捕获或已生成的快照；重新开启后，仍有效的条目恢复可见。已知 URI 的 `resources/read` 和已知提示词名称的 `prompts/get` 仍按既有权限正常工作。
+隐藏原生列表不会影响技能发布、内嵌资源捕获或快照有效期。指南开启时，即使上游目录隐藏，`resources/list` 和 `skills/list` 也都会列出 `skill://mmg/SKILL.md`。详见 [Skills over MCP](skills-over-mcp.md)。
 
 访问令牌的“启用资源工具”独立决定是否提供 `gateway_search_resources` 与 `gateway_read_resource`。原生列表开关不启用、不禁用、不改变这两个工具；关闭原生列表后，需要按需发现资源的令牌可单独开启资源工具。两者均关闭时，仍可按权限读取已知 URI。已发布的内置指南仍可通过技能目录发现。
 

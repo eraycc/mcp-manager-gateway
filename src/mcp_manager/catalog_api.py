@@ -510,7 +510,7 @@ async def preview_skill(server_id: str, data: dict, request: Request, user=USER)
         text = result["contents"][0].get("text")
         if not isinstance(text, str):
             raise GatewayError("invalid_arguments", "Skill preview requires text")
-        return {"text": text[:65536], "truncated": len(text) > 65536, "verified": not resource_only}
+        return {"text": text[:65536], "truncated": len(text) > 65536, "verified": not resource_only and entry["resources"] != "dynamic"}
     finally:
         await cat.runtime.release(lease.id)
 

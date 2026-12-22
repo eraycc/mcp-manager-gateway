@@ -334,7 +334,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
             old_value = row.value if row else DEFAULTS.get(key)
             if old_value != value:
                 audit_changes[key] = {"old": old_value, "new": value}
-            if key in {"exposeNativeResources", "publishSkills", "publishMmgGuide"} and old_value != value:
+            if key in {"exposeNativeResources", "publishMmgGuide"} and old_value != value:
                 native_resources_changed = True
             if row:
                 row.value = value

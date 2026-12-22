@@ -57,7 +57,7 @@ export async function embeddingSettings(signal){
    const result=await api('/settings',{method:'PATCH',body:{'embedded_resource.inject':inject.input.checked,exposeNativeResources:native.input.checked,publishSkills:skills.input.checked,publishMmgGuide:guide.input.checked}});
    inject.input.checked=result['embedded_resource.inject'];native.input.checked=result.exposeNativeResources;skills.input.checked=result.publishSkills;guide.input.checked=result.publishMmgGuide;
    nativeHint.hidden=native.input.checked;compatibilityStatus.textContent='资源兼容设置已保存。';
-   if(!native.input.checked)toast('已隐藏原生资源列表。需要按需发现资源的令牌可开启「启用资源工具」；已知 URI 仍可读取。','warning');
+   if(!native.input.checked)toast('已隐藏上游原生资源列表。需要按需发现资源时，可在令牌中开启「启用资源工具」。','warning');
   }catch(e){compatibilityStatus.textContent='';compatibilityError.textContent=e.message;compatibilityError.hidden=false}
   finally{compatibilitySave.disabled=false;inject.input.disabled=false;native.input.disabled=false;skills.input.disabled=false;guide.input.disabled=false}
  },'primary');
@@ -69,11 +69,11 @@ export async function embeddingSettings(signal){
   el('div',{class:'resource-compat-option'},inject.node,
    el('p',{id:'embedded-resource-hint',class:'muted'},'默认关闭。客户端不支持 embedded resource 时可开启，生成会话临时快照。关闭注入会清空快照。')),
   el('div',{class:'resource-compat-option'},native.node,
-   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后仅隐藏原生资源、提示词、模板与上游技能列表（含临时资源），已知 URI 仍可读取。')),
+   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后只隐藏上游资源、模板、提示词及会话临时资源的原生列表。已授权的提示词仍可获取，已知 URI 仍可读取。技能目录与内置指南独立发布。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},skills.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启，允许 Agent 发现和读取上游原生技能与资源型技能。关闭后，技能目录、搜索和普通资源入口都会屏蔽上游 skill:// 文件、模板及已登记的技能主文件。管理端仍可查看和预览。')),
+   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启。skills/list 和 skills/get 提供原生技能与刷新时成功生成清单的资源型技能，同一入口优先使用原生清单。关闭后，仅停止通过 Skills 扩展发布上游技能。原生资源和令牌的资源工具不受影响。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},guide.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启，独立于上游技能发布。Agent 可通过技能目录或资源搜索发现指南。开启「对外暴露原生资源」后，指南也会出现在原生资源列表中。')),
+   el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启。内置指南独立加入 resources/list 和 skills/list，不受另外两个开关影响。关闭后从两个目录和资源工具中移除，指南 URI 也停止提供。')),
   nativeHint,el('div',{class:'actions'},compatibilitySave),compatibilityStatus,compatibilityError);
  return el('div',{class:'stack'},card,compatibility);
 }

@@ -306,7 +306,7 @@ class DiscoveryBudget:
             raise GatewayError("discovery_budget_exceeded", "Capability discovery exceeded its decoded byte budget")
 
 
-async def iter_capabilities(connection, *, budget):
+async def _capability_pages(connection, *, budget):
     iterator = getattr(connection, "iter_capabilities", None)
     if iterator:
         async for kind, entries in iterator(budget=budget):
@@ -324,11 +324,33 @@ async def iter_capabilities(connection, *, budget):
     yield "_metadata", [{key: result.get(key) for key in ("serverInfo", "protocolVersion", "capability_errors")}]
 
 
+async def iter_capabilities(connection, *, budget, authorize=None):
+    from .skills import resource_manifests
+
+    files, native, failed = set(), set(), set()
+    async for kind, entries in _capability_pages(connection, budget=budget):
+        if kind == "resources":
+            files.update(item["uri"] for item in entries if item.get("uri", "").startswith("skill://")
+                         and item.get("mimeType") != "inode/directory")
+        elif kind == "skills":
+            native.update(item["uri"] for item in entries)
+        elif kind == "_error":
+            failed.update(item["capability"] for item in entries)
+        elif kind == "_metadata":
+            metadata = entries[0] if entries else {}
+            failed.update(item["capability"] for item in metadata.get("capability_errors") or [])
+            if files and not failed.intersection({"skills", "resources"}) and hasattr(connection, "read_resource"):
+                async for entry in resource_manifests(files, native, connection.read_resource, budget, authorize):
+                    await budget.consume([entry], 1)
+                    yield "skills", [entry]
+        yield kind, entries
+
+
 async def ingest_capabilities(connection, store, scope, *, budget, authorize=None):
     generation = await store.begin_refresh(scope)
     metadata = {}
     try:
-        async for kind, entries in iter_capabilities(connection, budget=budget):
+        async for kind, entries in iter_capabilities(connection, budget=budget, authorize=authorize):
             if authorize:
                 await authorize()
             if kind == "_error":
