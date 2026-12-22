@@ -2,13 +2,16 @@
 import asyncio
 import base64
 import binascii
+import hashlib
+from bisect import bisect_left
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 from mcp.extensions.skills.catalog import SkillCatalog
 from mcp.extensions.skills.client import SkillVerificationError, verify_file
-from mcp.extensions.skills.types import Skill, skill_name_from_uri
+from mcp.extensions.skills.types import MAX_RESOURCES_PER_SKILL, MAX_TOTAL_SIZE, Skill, skill_name_from_uri
 
 from .runtime import GatewayError
 
@@ -59,26 +62,22 @@ def discovery_resource_counts(data):
     return {"resource_count": len(resources | native), "skill_count": len(entries)}
 
 
-def visible_legacy_catalog(data, *, published, separate_skills=False):
-    """Apply the same URI rules as the indexed query to pre-index catalogs."""
-    if published and not separate_skills:
+def visible_legacy_catalog(data, *, separate_skills=False):
+    """Apply the same URI grouping as the indexed query to pre-index catalogs."""
+    if not separate_skills:
         return data
     roots = {entry["uri"] for entry in data["skills"]}
-    resources = [item for item in data["resources"] if item["uri"] not in roots
-                 and (published or not item["uri"].lower().startswith("skill://"))]
-    templates = [item for item in data["templates"]
-                 if published or not item["uriTemplate"].lower().startswith("skill://")]
-    entries = []
-    if published and separate_skills:
-        entries = [dict(item, resource_only=True) for item in resources if is_skill_resource(item["uri"])]
-        resources = [item for item in resources if not is_skill_resource(item["uri"])]
-    return dict(data, resources=resources, templates=templates, resource_only_skills=entries)
+    resources = [item for item in data["resources"] if item["uri"] not in roots]
+    entries = [dict(item, resource_only=True) for item in resources if is_skill_resource(item["uri"])]
+    resources = [item for item in resources if not is_skill_resource(item["uri"])]
+    return dict(data, resources=resources, resource_only_skills=entries)
 
 
 def summary(entry):
     fields = entry["frontmatter"]
     files = entry["resources"]
-    return {"uri": entry["uri"], "name": fields["name"], "description": fields["description"][:1024],
+    return {**({"resource_manifest": True} if entry.get("_resource_manifest") else {}),
+            "uri": entry["uri"], "name": fields["name"], "description": fields["description"][:1024],
             "dynamic": files == "dynamic", "file_count": len(files) if isinstance(files, list) else None}
 
 
@@ -104,8 +103,10 @@ def resolve_uri(uri):
 
 
 def project(server_id, entry):
+    entry = dict(entry)
+    entry.pop("_resource_manifest", None)
     if entry["resources"] == "dynamic":
-        raise GatewayError("skill_unverified", "Dynamic skills have no verifiable manifest")
+        return dict(entry, uri=public_uri(server_id, entry["uri"]))
     source = entry["uri"].removesuffix("SKILL.md")
     main = public_uri(server_id, entry["uri"])
     root = main.removesuffix("SKILL.md")
@@ -120,30 +121,39 @@ def project(server_id, entry):
     return dict(entry, uri=main, resources=resources)
 
 
+def _file_bytes(file_uri, result):
+    item, = result["contents"]
+    if item["uri"] != file_uri or ("text" in item) == ("blob" in item):
+        raise ValueError("Unexpected skill resource")
+    raw = item["text"].encode() if "text" in item else base64.b64decode(item["blob"], validate=True)
+    if len(raw) > MAX_TOTAL_SIZE:
+        raise ValueError("Skill file too large")
+    return item, raw
+
+
 def _verified_content(entry, file_uri, result):
     try:
-        contents = result["contents"]
-        if len(contents) != 1 or contents[0]["uri"] != file_uri:
-            raise ValueError
-        item = contents[0]
-        if ("text" in item) == ("blob" in item):
-            raise ValueError
-        raw = item["text"].encode() if "text" in item else base64.b64decode(item["blob"], validate=True)
-        verify_file(Skill.model_validate(entry), file_uri, raw)
+        item, raw = _file_bytes(file_uri, result)
+        verify_file(Skill.model_validate(entry), file_uri, raw, allow_dynamic=True)
         return {k: item[k] for k in ("text", "blob", "mimeType") if k in item}
     except (ValueError, KeyError, TypeError, AttributeError, SkillVerificationError):
         raise GatewayError("skill_verification_failed", "Skill file changed or failed verification. Refresh the catalog.") from None
 
 
 async def read_file(catalog, row, user_id, lease_id, entry, path, authorize):
-    """Read only exact manifest members, fenced before dispatch and after verification."""
+    """Read manifest members or a dynamic entry point with authorization on both sides."""
     mapped = project(row.id, entry)
     uri = entry["uri"].removesuffix("SKILL.md") + path
-    file = next((item for item in entry["resources"] if item["uri"] == uri), None)
-    if not file:
-        raise GatewayError("invalid_arguments", "Unknown skill file")
-    if file["size"] > 16 * 1024 * 1024:
-        raise GatewayError("skill_too_large", "Skill file exceeds the 16 MiB limit")
+    if entry["resources"] == "dynamic":
+        # Without a manifest only the entry point is known to belong to this skill.
+        if path != "SKILL.md":
+            raise GatewayError("invalid_arguments", "Unknown dynamic skill file")
+    else:
+        file = next((item for item in entry["resources"] if item["uri"] == uri), None)
+        if not file:
+            raise GatewayError("invalid_arguments", "Unknown skill file")
+        if file["size"] > MAX_TOTAL_SIZE:
+            raise GatewayError("skill_too_large", "Skill file exceeds the 16 MiB limit")
     await authorize()
     result = await catalog.runtime.perform(
         await catalog.spec(row, user_id), lease_id, "read_resource", uri, authorize=authorize,
@@ -152,3 +162,74 @@ async def read_file(catalog, row, user_id, lease_id, entry, path, authorize):
     await authorize()
     item["uri"] = mapped["uri"].removesuffix("SKILL.md") + path
     return {"contents": [item], "cacheScope": "private", "ttlMs": 0}, mapped
+
+
+def _resource_groups(uris, native):
+    """Group listed files only, retaining exact case-sensitive paths and origin."""
+    ordered = sorted(uris)
+    for main in ordered:
+        if main in native or not main.endswith("/SKILL.md"):
+            continue
+        try:
+            skill_name_from_uri(main)
+        except ValueError:
+            continue
+        root = main.removesuffix("SKILL.md")
+        start = bisect_left(ordered, root)
+        end = start
+        while end < len(ordered) and ordered[end].startswith(root) and end - start <= MAX_RESOURCES_PER_SKILL:
+            end += 1
+        if end - start <= MAX_RESOURCES_PER_SKILL:
+            yield main, [main, *(uri for uri in ordered[start:end] if uri != main)]
+
+
+def _describe_file(uri, result, main):
+    _, raw = _file_bytes(uri, result)
+    fields = None
+    if uri == main:
+        name = skill_name_from_uri(main)
+        skill, = SkillCatalog({f"{name}/SKILL.md": raw}).skills.values()
+        fields = skill.frontmatter
+    return {"uri": uri, "size": len(raw), "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}, fields
+
+
+async def resource_manifests(uris, native, read, budget, authorize):
+    """Build complete snapshots during refresh. Never store bodies or guess missing files."""
+    from .runtime import oauth_http_401
+
+    for main, files in _resource_groups(uris, native):
+        manifest, total, paths = [], 0, set()
+        for uri in files:
+            if authorize:
+                await authorize()
+            try:
+                path = unquote(uri.removeprefix(main.removesuffix("SKILL.md")))
+                if (path in paths or any(part in ("", ".", "..") for part in path.split("/"))
+                        or "\\" in path or "?" in uri or "#" in uri):
+                    break
+                paths.add(path)
+                budget.before_page()
+                budget.pages += 1  # A failed file request consumes a round trip too.
+                result = await read(uri)
+                await budget.consume_bytes(result)
+                item, fields = await asyncio.to_thread(_describe_file, uri, result, main)
+                total += item["size"]
+                if total > MAX_TOTAL_SIZE:
+                    break
+                if uri == main:
+                    frontmatter = fields
+                manifest.append(item)
+            except Exception as exc:
+                if oauth_http_401(exc) or getattr(exc, "code", None) in {
+                    "insufficient_scope", "discovery_budget_exceeded", "auth_required",
+                    "credential_changed", "forbidden", "permission_revoked", "lease_expired",
+                }:
+                    raise
+                # Unreadable files or invalid frontmatter remain ordinary resources.
+                break
+        else:
+            try:
+                entry = Skill(uri=main, frontmatter=frontmatter, resources=manifest)
+            except ValueError:
+                continue
+            yield dict(entry.model_dump(mode="json", by_alias=True), _resource_manifest=True)

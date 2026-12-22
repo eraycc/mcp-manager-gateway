@@ -70,14 +70,7 @@ Ask the agent to find a tool on the server you added and try a read-only call. I
 
 ### Skills over MCP (Beta)
 
-MMG ships with its own [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md) at `skill://mmg/SKILL.md`. You can read it before adding a server. After refreshing discovery, open the capability catalog from the service list or your profile. Both lists and the catalog tabs show totals for tools, resources, prompts and resource templates. The resource total includes skills. Under **Resources**, the skill resource count includes all `skill://` items, including indexes and attachments. The catalog shows the number of skill entry points separately. MMG counts a shared entry URI once per service. Click a service name in either list to copy its full name. The confirmation lasts three seconds. Drag horizontally to scroll.
-
-- **Resource-only skills** use a `skill://…/SKILL.md` resource without a native skill manifest. Find them with `gateway_search_resources` using `{"kind":"skill"}` and follow `read_with`. They remain available through the resource protocol. Their contents have no manifest verification.
-- Clients that support the extension use `skills/list`, `skills/get` and `resources/read` over HTTP or the stdio bridge.
-- When both guide publication and native resource listing are on, clients can also find the guide in `resources/list` and read it through `resources/read`.
-- With resource tools enabled on a discovery token, use `gateway_search_resources` with `{"keyword":"mmg"}` and follow `read_with`. The default `kind="all"` includes skills and returns one entry per shared skill URI within a service. Use `kind="skill"` for skill entries or `kind="resource"` for files.
-
-[Resource compatibility settings](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/embedded-resources.md) have independent switches for the guide and upstream skills. Both default to on. Turning off upstream skills also blocks Agent access through ordinary resource links to upstream `skill://` entries and known skill entry files. The resource total stays unchanged. The skills section under **Resources** shows the disabled status. MMG verifies native skill files against their manifests on demand. The client decides how to display and load remote skills. Reading one never installs it or authorizes scripts. [Skills and caching](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/concepts/progressive-discovery.md)
+MMG publishes native skills, eligible resource-based skills and its built-in [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md). Refresh discovery after upgrading. Clients can use `skills/list` or search with `gateway_search_resources` and `{"kind":"skill"}` when resource tools are enabled. [Setup, client support and troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/skills-over-mcp.md)
 
 ### OAuth
 

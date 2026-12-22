@@ -472,33 +472,13 @@ class Gateway:
             self.embedded.clear()
         return enabled
 
-    async def _registered_skill(self, row, user_id, scope, uri):
-        catalog = self.app.state.catalog
-        if await catalog.index.has_scope(scope):
-            return await catalog.index.has_capability(scope, kind="skills", name=uri)
-        return any(entry["uri"] == uri for entry in catalog.cached_view(row, user_id)["skills"])
-
     async def temporary_summaries(self, request, user, token, rows):
         if not await self.embedded_injection_enabled():
             return []
         namespace = self.resource_session(request, user, token)
         user_id = user.id if user else None
         scopes = await self.app.state.catalog.index_scopes(rows, user_id)
-        snapshots = self.embedded.summaries(namespace, scopes)
-        if not snapshots or self.skills_enabled():
-            return snapshots
-        # Check the source, since the session URL conceals the original scheme.
-        by_id = {row.id: row for row in rows}
-        visible = []
-        for server_id, item in snapshots:
-            source = item["source_uri"]
-            if source.lower().startswith("skill://"):
-                continue
-            if source.endswith("/SKILL.md") and await self._registered_skill(
-                    by_id[server_id], user_id, scopes[server_id], source):
-                continue
-            visible.append((server_id, item))
-        return visible
+        return self.embedded.summaries(namespace, scopes)
 
     async def capture_embedded(self, request, user, token, row, result, *, scope=None, authorize=None):
         epoch = self.embedded.epoch
@@ -660,17 +640,14 @@ class Gateway:
         mcp_query = str(arguments.get("mcp", ""))
         keyword = str(arguments.get("keyword", "")).strip()
         from .resource_discovery import guide_results, matches, public_summary, wants_skill_entries
-        published = self.skills_enabled()
         separate_skills = wants_skill_entries(arguments)
 
         def cached(row):
             data = self.app.state.catalog.cached_view(row, user.id if user else None)
-            return skills.visible_legacy_catalog(
-                data, published=published, separate_skills=separate_skills,
-            )
+            return skills.visible_legacy_catalog(data, separate_skills=separate_skills)
 
         items = resource_index(rows, cached, mcp=mcp_query)
-        if published and separate_skills:
+        if separate_skills:
             for row in rows:
                 if not mcp_query or mcp_query == "*" or mcp_query.casefold() in (
                         row.id + " " + row.slug + " " + row.name).casefold():
@@ -737,7 +714,7 @@ class Gateway:
         guides = guide_results(self, arguments)
         items = snapshots + guides + items
         # Cursor is not itself part of the query binding.
-        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v4", published, guides])
+        version = fingerprint([expected_scope, temporary, {k: v for k, v in arguments.items() if k != "cursor"}, "legacy-resources-v5", guides])
         def envelope(page):
             return result_json(page | {"count": page["returned"], "search": search})
         page = await asyncio.to_thread(bounded_mcp_page, items, envelope=envelope,
@@ -889,7 +866,7 @@ class Gateway:
 
     async def list_skills(self, ctx, params):
         guide = self.guide_enabled()
-        if self.skills_enabled() and await self.native_resources_exposed():
+        if self.skills_enabled():
             result = await self.native_page(ctx, params, kind="skills")
             if self.skills_enabled() and guide == self.guide_enabled():
                 return result
@@ -905,7 +882,7 @@ class Gateway:
         if not read and path != "SKILL.md":
             raise GatewayError("invalid_arguments", "Expected a SKILL.md URI")
         candidate = next((r for r in rows if r.id == server_id and r.mode != "disabled"), None)
-        if not candidate or not self.skills_enabled():
+        if not candidate or (not read and not self.skills_enabled()):
             raise GatewayError("invalid_arguments", "Unknown skill")
         catalog = self.app.state.catalog
         user_id = user.id if user else None
@@ -917,7 +894,7 @@ class Gateway:
 
         async def authorize():
             await self.revalidate_search_scope(request, expected)
-            if not self.skills_enabled():
+            if not read and not self.skills_enabled():
                 raise GatewayError("permission_revoked", "Skill publication disabled")
 
         await authorize()
@@ -946,7 +923,7 @@ class Gateway:
         result, mapped = await skills.read_file(
             catalog, row, user_id, self.lease(request, user, token).id, entry, path, authorize,
         )
-        info = {"uri": mapped["uri"], "verified": True}
+        info = {"uri": mapped["uri"], "verified": mapped["resources"] != "dynamic"}
         if path == "SKILL.md":
             info["resources"] = mapped["resources"]
         return row, dict(result, skill=info)
@@ -1001,10 +978,6 @@ class Gateway:
                 raise GatewayError("credential_changed", "Temporary resource scope changed during read")
             if not await self.embedded_injection_enabled():
                 raise GatewayError("resource_not_found", "Temporary resource injection is disabled")
-            if not self.skills_enabled():
-                visible = await self.temporary_summaries(request, user, token, [row])
-                if not any(item["uri"] == uri for _, item in visible):
-                    raise GatewayError("resource_not_found", "Temporary resource unavailable")
             return row, value
         prompt_prefix = "prompt://" + row.slug + "/"
         if original.startswith(prompt_prefix):
@@ -1033,22 +1006,10 @@ class Gateway:
                 return row, dict(value, contents=[{"uri": uri, "mimeType": "application/json", "text": text}])
         if arguments:
             raise GatewayError("invalid_arguments", "arguments are supported only for prompt URIs")
+
         async def authorize_resource():
             await self.ensure(request, row)
-            if self.skills_enabled():
-                return
-            # A legacy resource URL must not bypass a disabled skill policy.
-            blocked = original.lower().startswith("skill://")
-            if not blocked:
-                user_id = user.id if user else None
-                scope = await catalog.index_scope(row, user_id)
-                blocked = await self._registered_skill(row, user_id, scope, original)
-            if blocked:
-                health.discard = True
-                raise GatewayError("skills_disabled", "Skill publication is disabled")
 
-        if not self.skills_enabled():
-            await authorize_resource()
         result = await self.app.state.runtime.perform(
             await catalog.spec(row, user.id if user else None),
             self.lease(request, user, token).id, "read_resource", original,
@@ -1085,8 +1046,14 @@ class Gateway:
             "prompts": (types.ListPromptsResult, "prompts", types.Prompt),
         }
         result_type, field, entry_type = factories[kind]
-        if kind != "tools" and not await self.native_resources_exposed():
-            return result_type.model_validate({field: [], "ttlMs": 0, "cacheScope": "private"})
+        resource_listing = kind in {"resources", "templates", "prompts"}
+
+        def hidden_page():
+            items = [skills.guide_resource()] if kind == "resources" and self.guide_enabled() else []
+            return result_type.model_validate({field: items, "ttlMs": 0, "cacheScope": "private"})
+
+        if resource_listing and not await self.native_resources_exposed():
+            return hidden_page()
         catalog = self.app.state.catalog
         rows = [row for row in await catalog.rows(ids=allowed, metadata_only=True) if row.mode != "disabled"]
         expected = await self.search_scope(ctx.request, user, token, rows)
@@ -1095,9 +1062,7 @@ class Gateway:
         temporary = await self.temporary_summaries(ctx.request, user, token, rows) if kind == "resources" else []
         guide = (skills.guide_catalog().skills[skills.GUIDE_URI]
                  if kind in {"skills", "resources"} and self.guide_enabled() else None)
-        hide_skill_uris = kind in {"resources", "templates"} and not self.skills_enabled()
-        version = fingerprint([expected, "native", kind, temporary, guide.resources[0].digest if guide else None,
-                               hide_skill_uris])
+        version = fingerprint([expected, "native", kind, temporary, guide.resources[0].digest if guide else None])
         cursor = getattr(params, "cursor", None)
         offset = decode_cursor(cursor, version, catalog.config.jwt_secret)
         # Session snapshots precede the built-in guide, then the upstream directory.
@@ -1110,18 +1075,12 @@ class Gateway:
                   and catalog.cached_view(row, user.id if user else None)[kind]]
         by_id = {row.id: row for row in rows}
         generations = [item["generation"] for item in indexed.values() if item.get("generation")]
-        options = {"static_only": True} if kind == "skills" else {}
-        if hide_skill_uris:
-            options["hide_skill_uris"] = True
         if legacy:
-            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001, **options)
+            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001)
             records = [(by_id[entry.server_id], entry) for entry in entries]
             for row in legacy:
                 cached = catalog.cached_view(row, user.id if user else None)
-                if hide_skill_uris:
-                    cached = skills.visible_legacy_catalog(cached, published=False)
-                records.extend((row, value) for value in cached[kind]
-                               if kind != "skills" or value["resources"] != "dynamic")
+                records.extend((row, value) for value in cached[kind])
             if len(records) > 1000 or total > 1000:
                 raise GatewayError("catalog_migration_required", "Legacy catalogs need explicit upgrade before large native listings")
             records.sort(key=lambda pair: (pair[0].slug, (
@@ -1131,7 +1090,7 @@ class Gateway:
             total, selected = len(records), records[static_offset:static_offset + static_limit]
         else:
             total, entries = await catalog.index.query_tool_entries(
-                generations, kind=kind, offset=static_offset, limit=static_limit, **options
+                generations, kind=kind, offset=static_offset, limit=static_limit
             )
             selected = [(by_id[entry.server_id], entry) for entry in entries]
         total += len(temporary) + int(guide is not None)
@@ -1170,12 +1129,10 @@ class Gateway:
         await self.revalidate_search_scope(ctx.request, expected)
         if kind == "resources" and await self.temporary_summaries(ctx.request, user, token, rows) != temporary:
             raise GatewayError("catalog_changed", "Temporary resource catalog changed during paging")
-        if kind != "tools" and not await self.native_resources_exposed():
-            return result_type.model_validate({field: [], "ttlMs": 0, "cacheScope": "private"})
+        if resource_listing and not await self.native_resources_exposed():
+            return hidden_page()
         if kind == "resources" and (guide is not None) != self.guide_enabled():
             raise GatewayError("permission_revoked", "Guide publication changed during listing")
-        if kind in {"resources", "templates"} and hide_skill_uris != (not self.skills_enabled()):
-            raise GatewayError("permission_revoked", "Skill publication changed during listing")
         return builder.finish()
 
     async def list_resources(self, ctx, params):

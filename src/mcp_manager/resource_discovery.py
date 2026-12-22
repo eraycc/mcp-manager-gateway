@@ -21,8 +21,7 @@ def public_summary(row, kind, value):
     if kind == "skill":
         from .skills import public_uri
         item["uri"] = public_uri(row.id, value["uri"])
-        if not item.get("dynamic"):
-            item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
+        item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
         return item
     field = "uri" if kind == "resource" else "uriTemplate"
     if item.get(field) and not item.get("temporary"):
@@ -106,17 +105,15 @@ async def resource_page(gateway, request, arguments):
         arguments = {**arguments, "keyword": ""}
     kind_filter = arguments.get("kind", "all")
     wants_skills = wants_skill_entries(arguments)
-    publication = (gateway.skills_enabled(), gateway.guide_enabled())
-    if kind_filter == "skill" and not any(publication):
-        raise GatewayError("skills_disabled", "Skill publication is disabled")
+    guide_enabled = gateway.guide_enabled()
     user, token, allowed = await gateway.principal(request)
     catalog, state = gateway.app.state.catalog, gateway.app.state
     rows = [row for row in await catalog.rows(ids=allowed, metadata_only=True) if row.mode != "disabled"]
     expected = await gateway.search_scope(request, user, token, rows)
     async def authorize():
         await gateway.revalidate_search_scope(request, expected)
-        if publication != (gateway.skills_enabled(), gateway.guide_enabled()):
-            raise GatewayError("permission_revoked", "Skill publication changed during search")
+        if guide_enabled != gateway.guide_enabled():
+            raise GatewayError("permission_revoked", "Guide publication changed during search")
 
     scopes = await catalog.index_scopes(rows, user.id if user else None)
     summaries = await catalog.index.get_summaries(scopes.values())
@@ -124,7 +121,7 @@ async def resource_page(gateway, request, arguments):
     selected = [row for row in rows if not mcp or mcp == "*" or
                 mcp in (row.id + " " + row.slug + " " + row.name).casefold()]
     kinds = [(kind, label) for kind, label in KINDS if kind_filter in ("all", label)
-             and (kind != "skills" or (wants_skills and publication[0]))]
+             and (kind != "skills" or wants_skills)]
     legacy_kinds = {kind for kind, _ in kinds}
     if "skills" in legacy_kinds:
         legacy_kinds.add("resources")
@@ -146,11 +143,10 @@ async def resource_page(gateway, request, arguments):
     dynamic = await asyncio.to_thread(lambda: [item for item in dynamic if matches(item, arguments)])
     guides = guide_results(gateway, arguments)
     dynamic.extend(guides)
-    # Remove overlapping source URIs before ranking, counting and paging. Native
-    # resource-only clients can use the original URIs while publication is on.
-    visibility = {"separate_skills": wants_skills and publication[0], "hide_skill_uris": not publication[0]}
-    version_parts = [expected, "resources-v5",
-                     config_version, temporary, publication, guides,
+    # Remove overlapping source URIs before ranking, counting and paging.
+    visibility = {"separate_skills": wants_skills}
+    version_parts = [expected, "resources-v6",
+                     config_version, temporary, guide_enabled, guides,
                      {key: value for key, value in arguments.items() if key != "cursor"}]
     generations = [summaries[row.id]["generation"] for row in selected
                    if summaries.get(row.id, {}).get("generation")]

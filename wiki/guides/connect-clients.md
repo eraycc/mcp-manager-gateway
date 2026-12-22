@@ -103,8 +103,8 @@ COOKIE_SECURE=true
 MMG 默认通过 Skills over MCP（Beta）提供[内置使用指南](../../SKILL/mmg/SKILL.md)。连接 HTTP 或 stdio 桥后即可发现，不需要将文件复制到客户端的技能目录。
 
 1. 支持扩展的客户端通过 `skills/list` 查找 `skill://mmg/SKILL.md`。以支持该功能的 Claude Code 终端为例，直接添加名为 `mmg` 的连接后，在 `/skills` 中查找 `mmg:mmg`。
-2. 支持资源的客户端在「对外暴露原生资源」开启时，可通过 `resources/list` 查找同一份指南，再用 `resources/read` 读取。
+2. 支持资源的客户端可通过 `resources/list` 查找同一份指南，再用 `resources/read` 读取。
 3. 仅支持工具的客户端可以使用启用资源工具的发现模式令牌，向 `gateway_search_resources` 传入 `{"keyword":"mmg"}`，确认来源为 `builtin:mmg` 后按 `read_with` 读取。是否加入客户端的技能列表或快捷命令由客户端决定。
 4. 指南缺失时，检查「系统设置 → 工具检索 → 资源兼容 → 发布 MMG 使用指南」，再检查客户端扩展支持和组织策略。修改设置后可重新连接以更新能力声明。
 
-上游技能与内置指南独立管理。若需离线使用，可从可信发行版本手动安装一份[本地指南](../../SKILL/README.md)。客户端自行管理本地副本，网关开关不会删除它。详见[技能发现与读取](../concepts/progressive-discovery.md#技能发现与读取)。
+上游技能与内置指南独立管理。若需离线使用，可从可信发行版本手动安装一份[本地指南](../../SKILL/README.md)。客户端自行管理本地副本，网关开关不会删除它。详见 [Skills over MCP 客户端支持与排障](skills-over-mcp.md)。

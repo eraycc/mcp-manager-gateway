@@ -36,7 +36,7 @@ async def test_native_list_and_token_tools_matrix(db_app, exposed, resource_tool
     for method, field in [(gateway.list_resources, "resources"), (gateway.list_templates, "resource_templates"),
                           (gateway.list_prompts, "prompts")]:
         page = await method(ctx, SimpleNamespace(cursor=None))
-        assert bool(getattr(page, field)) is exposed
+        assert bool([item for item in getattr(page, field) if str(getattr(item, "uri", "")) != "skill://mmg/SKILL.md"]) is exposed
         assert page.next_cursor is None
     tools = await gateway.list_tools(ctx, SimpleNamespace(cursor=None))
     names = {tool.name for tool in tools.tools}
@@ -60,7 +60,7 @@ async def test_hidden_lists_keep_search_snapshots_and_known_reads(db_app, monkey
     })
     uri = next(iter(gateway.embedded.items))
     page = await gateway.list_resources(ctx, SimpleNamespace(cursor="previous-page"))
-    assert page.resources == [] and page.next_cursor is None
+    assert [str(r.uri) for r in page.resources] == ["skill://mmg/SKILL.md"] and page.next_cursor is None
     if resource_tools:
         searched = await invoke(db_app, ctx, "gateway_search_resources", {"kind": "resource"})
         assert not searched.is_error
@@ -105,7 +105,7 @@ async def test_disable_during_paging_cannot_return_visible_resources(db_app, mon
 
     monkeypatch.setattr(gateway, "revalidate_search_scope", disable)
     page = await gateway.list_resources(ctx, types.PaginatedRequestParams())
-    assert page.resources == [] and page.next_cursor is None
+    assert [str(r.uri) for r in page.resources] == ["skill://mmg/SKILL.md"] and page.next_cursor is None
 
 
 async def test_only_saved_visibility_changes_notify_clients(db_app, monkeypatch):
@@ -116,6 +116,7 @@ async def test_only_saved_visibility_changes_notify_clients(db_app, monkeypatch)
         ({"exposeNativeResources": False}, 1),
         ({"exposeNativeResources": False}, 1),
         ({"title": "Independent setting"}, 1),
+        ({"publishSkills": False}, 1),
         ({"exposeNativeResources": True}, 2),
     ]:
         response = await db_app.web.patch("/api/v1/settings", json=payload)
