@@ -245,3 +245,64 @@ def test_trickled_message_memory_is_proportional_to_its_byte_budget():
         assert buffer.feed(b"\n") == ["x" * 100000]
     finally:
         tracemalloc.stop()
+
+
+async def test_skill_refresh_batches_reads_and_staging_without_reusing_content(monkeypatch):
+    connection = transports.SdkConnection(PagedClient([]))
+    roots = [f"skill://example/design-{i}/" for i in range(19)]
+    files = [root + "SKILL.md" for root in roots] + [roots[i % 19] + f"refs/{i}.md" for i in range(74)]
+    active = peak = 0
+    calls = []
+
+    async def pages(*, budget):
+        yield "resources", [{"uri": uri} for uri in files]
+        yield "_metadata", [{}]
+
+    async def read(uri):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        calls.append(uri)
+        await asyncio.sleep(0)
+        active -= 1
+        name = uri.split("/")[3]
+        text = f"---\nname: {name}\ndescription: Design\n---\n" if uri.endswith("SKILL.md") else "Notes"
+        return {"contents": [{"uri": uri, "text": text}]}
+
+    monkeypatch.setattr(connection, "iter_capabilities", pages)
+    monkeypatch.setattr(connection, "read_resource", read)
+    pages_budget = budget(batch_size=10)
+    batches = [items async for kind, items in transports.iter_capabilities(connection, budget=pages_budget)
+               if kind == "skills"]
+    assert 1 < peak <= 4 and active == 0
+    assert sorted(calls) == sorted(files)
+    assert [len(items) for items in batches] == [10, 9]
+    assert sum(len(skill["resources"]) for items in batches for skill in items) == len(files)
+    assert pages_budget.entries == 19
+    assert pages_budget.decoded_bytes > 0
+
+
+async def test_skill_parallel_failure_cancels_siblings_and_does_not_issue_more_requests():
+    from mcp_manager.skills import resource_manifests
+
+    active = 0
+    calls = []
+
+    async def read(uri):
+        nonlocal active
+        active += 1
+        calls.append(uri)
+        try:
+            await asyncio.sleep(0)
+            if uri.endswith("0/SKILL.md"):
+                raise GatewayError("auth_required", "expired")
+            await asyncio.sleep(30)
+        finally:
+            active -= 1
+
+    uris = {f"skill://source/demo-{i}/SKILL.md" for i in range(12)}
+    with pytest.raises(GatewayError, match="expired"):
+        async with asyncio.timeout(3):
+            async for _ in resource_manifests(uris, set(), read, budget(), None, parallelism=4):
+                pytest.fail("must not publish after authentication failure")
+    assert active == 0 and len(calls) == 4

@@ -70,7 +70,7 @@ Ask the agent to find a tool on the server you added and try a read-only call. I
 
 ### Skills over MCP (Beta)
 
-MMG publishes native skills, eligible resource-based skills and its built-in [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md). Refresh discovery after upgrading. Clients can use `skills/list` or search with `gateway_search_resources` and `{"kind":"skill"}` when resource tools are enabled. [Setup, client support and troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/skills-over-mcp.md)
+MMG publishes native skills, eligible resource-based skills and its built-in [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md). Refresh discovery after upgrading. Clients can use `skills/list` or search with `gateway_search_resources` and `{"kind":"skill"}` when resource tools are enabled. [Source labels, setup and client troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/skills-over-mcp.md)
 
 ### OAuth
 

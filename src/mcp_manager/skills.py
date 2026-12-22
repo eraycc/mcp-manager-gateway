@@ -5,6 +5,7 @@ import binascii
 import hashlib
 from bisect import bisect_left
 from functools import cache
+from itertools import batched
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote
@@ -193,43 +194,86 @@ def _describe_file(uri, result, main):
     return {"uri": uri, "size": len(raw), "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}, fields
 
 
-async def resource_manifests(uris, native, read, budget, authorize):
-    """Build complete snapshots during refresh. Never store bodies or guess missing files."""
+async def _read_group(batch, read, budget, authorize):
+    """Bound both live SDK requests and retained bodies to one small wave."""
     from .runtime import oauth_http_401
 
-    for main, files in _resource_groups(uris, native):
-        manifest, total, paths = [], 0, set()
-        for uri in files:
-            if authorize:
-                await authorize()
+    async def fetch(uri):
+        budget.before_page()
+        budget.pages += 1
+        try:
+            return await read(uri)
+        except Exception as exc:
+            if oauth_http_401(exc) or getattr(exc, "code", None) in {
+                "insufficient_scope", "discovery_budget_exceeded", "auth_required",
+                "credential_changed", "forbidden", "permission_revoked", "lease_expired",
+            }:
+                raise
+            return None
+
+    if authorize:
+        await authorize()
+    tasks = [asyncio.create_task(fetch(uri)) for _, uri in batch]
+    try:
+        results = await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    if authorize:
+        await authorize()
+    return results
+
+
+def _safe_paths(main, files):
+    root = main.removesuffix("SKILL.md")
+    paths = set()
+    for uri in files:
+        path = unquote(uri.removeprefix(root))
+        if (path in paths or any(part in ("", ".", "..") for part in path.split("/"))
+                or "\\" in path or "?" in uri or "#" in uri):
+            return False
+        paths.add(path)
+    return True
+
+
+async def resource_manifests(uris, native, read, budget, authorize, *, parallelism=1):
+    """Validate main files first, then read only the attachments of eligible skills."""
+    for group in batched(_resource_groups(uris, native), 32):
+        valid = {main: files for main, files in group if _safe_paths(main, files)}
+        manifests = {main: [] for main in valid}
+        sizes = dict.fromkeys(valid, 0)
+        fields = {}
+        mains = ((main, main) for main in valid)
+        attachments = ((main, uri) for main, files in valid.items() for uri in files[1:] if main in manifests)
+        for phase in (mains, attachments):
+            for batch in batched(phase, parallelism):
+                results = await _read_group(batch, read, budget, authorize)
+                for (main, uri), result in zip(batch, results, strict=True):
+                    if result is None:
+                        manifests.pop(main, None)
+                        continue
+                    # Charge bytes serially, including replies for a rejected sibling file.
+                    await budget.consume_bytes(result)
+                    if main not in manifests:
+                        continue
+                    try:
+                        item, metadata = await asyncio.to_thread(_describe_file, uri, result, main)
+                    except (ValueError, TypeError, KeyError, AttributeError):
+                        del manifests[main]
+                        continue
+                    sizes[main] += item["size"]
+                    if sizes[main] > MAX_TOTAL_SIZE:
+                        del manifests[main]
+                        continue
+                    if uri == main:
+                        fields[main] = metadata
+                    manifests[main].append(item)
+                del results, result
+        for main, files in manifests.items():
             try:
-                path = unquote(uri.removeprefix(main.removesuffix("SKILL.md")))
-                if (path in paths or any(part in ("", ".", "..") for part in path.split("/"))
-                        or "\\" in path or "?" in uri or "#" in uri):
-                    break
-                paths.add(path)
-                budget.before_page()
-                budget.pages += 1  # A failed file request consumes a round trip too.
-                result = await read(uri)
-                await budget.consume_bytes(result)
-                item, fields = await asyncio.to_thread(_describe_file, uri, result, main)
-                total += item["size"]
-                if total > MAX_TOTAL_SIZE:
-                    break
-                if uri == main:
-                    frontmatter = fields
-                manifest.append(item)
-            except Exception as exc:
-                if oauth_http_401(exc) or getattr(exc, "code", None) in {
-                    "insufficient_scope", "discovery_budget_exceeded", "auth_required",
-                    "credential_changed", "forbidden", "permission_revoked", "lease_expired",
-                }:
-                    raise
-                # Unreadable files or invalid frontmatter remain ordinary resources.
-                break
-        else:
-            try:
-                entry = Skill(uri=main, frontmatter=frontmatter, resources=manifest)
+                entry = Skill(uri=main, frontmatter=fields[main], resources=files)
             except ValueError:
                 continue
             yield dict(entry.model_dump(mode="json", by_alias=True), _resource_manifest=True)

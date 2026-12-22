@@ -23,6 +23,8 @@ async def test_native_resource_visibility_joint_save_and_warning(running_gateway
         skills = page.get_by_label("向 Agent 发布上游技能", exact=True)
         await expect(page.locator(".resource-compat-option").filter(has=skills)).to_contain_text("Beta")
         await expect(skills).to_be_checked()
+        await expect(page.locator("#native-resource-hint")).to_contain_text("资源型")
+        await expect(page.locator("#publish-skills-hint")).to_contain_text("resources/list")
         guide = page.get_by_label("发布 MMG 使用指南", exact=True)
         await expect(guide).to_be_checked()
         await guide.uncheck()

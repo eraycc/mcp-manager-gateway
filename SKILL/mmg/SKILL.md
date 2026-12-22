@@ -35,7 +35,7 @@ description: Use MCP Manager Gateway (MMG) to discover and call tools, read reso
 
 ### 读取技能
 
-- 协助用户核对目录时，从「MCP 服务」或「个人资料 → 可访问的服务」打开能力目录。列表和顶级标签中的资源总数已包含技能。到「资源 → 技能资源」查看技能数量和发布状态。管理端保留的目录数量不代表 Agent 可访问的数量。
+- 协助用户核对目录时，从「MCP 服务」或「个人资料 → 可访问的服务」打开能力目录。列表和顶级标签中的资源总数已包含技能。到「资源 → 技能资源」查看技能数量和发布状态。「扩展型」来自上游 `skills/list`，「资源型」来自上游 `resources/list`。同一主文件可同时具有两个标签，仍只计一次。管理端保留的目录数量不代表 Agent 可访问的数量。
 - 支持 Skills over MCP 时，先通过 `skills/list` 读取名称、描述和文件清单。已知主文件 URI 时可用 `skills/get` 查询单项。只在需要时用 `resources/read` 读取清单中的精确 URI。
 - `gateway_search_resources` 默认检索所有可见类别，包括技能。只浏览技能入口时传入 `{"kind":"skill","keyword":"*"}`。混合检索中，同一服务下与技能主文件 URI 相同的资源只返回技能条目。按结果中的 `read_with` 读取主文件。静态技能可用 `skill.resources` 里的 URI 读取必要附件。遇到 `resources="dynamic"` 时，正文没有稳定摘要，遵循宿主审批策略，不复用旧版授权。
 - 刷新后生成完整清单的资源型技能也会进入 `skills/list`。`resource_only: true` 表示只有原始资源，无清单校验。隐藏上游原生资源列表不影响已发布技能的发现和读取。管理端的「技能资源」包含所有 `skill://` 索引和附件，`kind="skill"` 只查找技能入口。需要索引或附件时，在同一服务内用 `kind="resource"` 和 `uri_prefix` 检索，只读返回的精确 URI。

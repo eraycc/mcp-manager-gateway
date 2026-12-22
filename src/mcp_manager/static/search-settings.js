@@ -69,9 +69,9 @@ export async function embeddingSettings(signal){
   el('div',{class:'resource-compat-option'},inject.node,
    el('p',{id:'embedded-resource-hint',class:'muted'},'默认关闭。客户端不支持 embedded resource 时可开启，生成会话临时快照。关闭注入会清空快照。')),
   el('div',{class:'resource-compat-option'},native.node,
-   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。关闭后只隐藏上游资源、模板、提示词及会话临时资源的原生列表。已授权的提示词仍可获取，已知 URI 仍可读取。技能目录与内置指南独立发布。')),
+   el('p',{id:'native-resource-hint',class:'muted'},'默认开启。resources/list 会列出上游资源，包括标有「资源型」的技能文件。关闭后仅隐藏上游资源、模板、提示词及会话临时资源的原生列表。已授权的提示词仍可获取，已知 URI 仍可读取。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},skills.node,el('span',{class:'badge blue'},'Beta')),
-   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启。skills/list 和 skills/get 提供原生技能与刷新时成功生成清单的资源型技能，同一入口优先使用原生清单。关闭后，仅停止通过 Skills 扩展发布上游技能。原生资源和令牌的资源工具不受影响。')),
+   el('p',{id:'publish-skills-hint',class:'muted'},'默认开启。skills/list 和 skills/get 提供扩展型技能及成功生成清单的资源型技能。双标签表示上游同时提供两种入口，合并后优先使用扩展清单。关闭仅影响 Skills 扩展，不影响 resources/list 和令牌的资源工具。')),
   el('div',{class:'resource-compat-option'},el('div',{class:'actions'},guide.node,el('span',{class:'badge blue'},'Beta')),
    el('p',{id:'publish-mmg-guide-hint',class:'muted'},'默认开启。内置指南独立加入 resources/list 和 skills/list，不受另外两个开关影响。关闭后从两个目录和资源工具中移除，指南 URI 也停止提供。')),
   nativeHint,el('div',{class:'actions'},compatibilitySave),compatibilityStatus,compatibilityError);

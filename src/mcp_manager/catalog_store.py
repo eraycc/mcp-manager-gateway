@@ -64,18 +64,25 @@ def mark_skill_files(rows):
     from .skills import is_skill_resource
 
     for row in rows:
+        # A gateway-generated manifest keeps the source of the upstream file.
+        sources = []
+        if row.kind == "skills" and not row.summary.get("resource_manifest"):
+            sources.append("extension")
+        if row.kind == "resources" or row.listed_resource or row.summary.get("resource_manifest"):
+            sources.append("resource")
+        row.summary["skill_sources"] = sources
         if row.kind == "resources":
             uri = row.summary["uri"]
             role = "index" if uri.lower() == "skill://index.json" else "attachment"
             row.summary.update(resource_only=True, resource_role="entry" if is_skill_resource(uri) else role)
 
 
-def _also_listed_as_skill():
+def _also_listed_as(kind):
     """Match only the exact entry point within one authorized catalog snapshot."""
-    skill = aliased(CatalogEntry)
-    return select(skill.id).where(
-        skill.generation_id == CatalogEntry.generation_id, skill.kind == "skills",
-        skill.name_hash == CatalogEntry.name_hash, skill.original_name == CatalogEntry.original_name,
+    other = aliased(CatalogEntry)
+    return select(other.id).where(
+        other.generation_id == CatalogEntry.generation_id, other.kind == kind,
+        other.name_hash == CatalogEntry.name_hash, other.original_name == CatalogEntry.original_name,
     ).correlate(CatalogEntry).exists()
 
 
@@ -682,12 +689,12 @@ class CatalogStore:
         generation_column = cast(CatalogEntry.generation_id, String) if exact_names is not None else CatalogEntry.generation_id
         kind_filter = CatalogEntry.kind == kind
         if separate_skills and kind in {"resources", "skills"}:
-            kind_filter = grouped_kind(CatalogEntry, CatalogEntry.original_name, _also_listed_as_skill(), kind)
+            kind_filter = grouped_kind(CatalogEntry, CatalogEntry.original_name, _also_listed_as("skills"), kind)
         filters = [generation_column.in_(select(ALLOWED.c.id)), kind_filter]
         if hide_skill_uris and kind in {"resources", "templates"}:
             filters.append(~func.lower(CatalogEntry.original_name).startswith("skill://"))
         if kind == "resources" and hide_skill_uris:
-            filters.append(~_also_listed_as_skill())
+            filters.append(~_also_listed_as("skills"))
         if kind == "skills" and static_only:
             filters.append(CatalogEntry.summary["dynamic"].as_boolean().is_(False))
         if uri_prefix:
@@ -846,7 +853,7 @@ class CatalogStore:
         for start in range(0, len(ids), 200):
             async with self.db.session() as session:
                 moved, additional, entries, condition = resource_group_counts(
-                    CatalogEntry.original_name, _also_listed_as_skill(),
+                    CatalogEntry.original_name, _also_listed_as("skills"),
                 )
                 counts = await session.execute(select(CatalogEntry.generation_id, moved, additional, entries).where(
                     CatalogEntry.generation_id.in_(ids[start:start + 200]),
@@ -904,7 +911,7 @@ class CatalogStore:
             kind_filter = CatalogEntry.kind == kind
             if separate_skills and kind in {"resources", "skills"}:
                 kind_filter = grouped_kind(
-                    CatalogEntry, CatalogEntry.original_name, _also_listed_as_skill(), kind, include_files=True,
+                    CatalogEntry, CatalogEntry.original_name, _also_listed_as("skills"), kind, include_files=True,
                 )
             filters = [CatalogEntry.generation_id == generation.id, kind_filter]
             if query:
@@ -912,6 +919,8 @@ class CatalogStore:
                 filters.append(CatalogEntry.search_text.like("%" + escaped + "%", escape="\\"))
             total = await session.scalar(select(func.count()).select_from(CatalogEntry).where(*filters))
             statement = select(CatalogEntry.summary, CatalogEntry.sort_key, CatalogEntry.name_hash, CatalogEntry.kind).where(*filters)
+            if kind == "skills":
+                statement = statement.add_columns(_also_listed_as("resources").label("listed_resource"))
             if key:
                 statement = statement.where(or_(
                     CatalogEntry.sort_key > key[0],
