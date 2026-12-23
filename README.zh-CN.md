@@ -10,9 +10,9 @@
 
 [English](README.md) · [Wiki](wiki/README.md)
 
-MCP Manager Gateway（MMG）是一个自托管的 MCP 网关，统一接入你已有的 MCP 服务。每套服务只配置一次，Codex、Claude、DSH 等各类 Agent 都只需连接同一个 `/mcp` 端点。Agent 从缓存目录按需查找工具，`lazy` 服务只在第一次真实调用时才启动。
-
 ![MMG 控制台首页](wiki/demo/mmg-dashboard.png)
+
+MCP Manager Gateway（MMG）是一个自托管的 MCP 网关，统一接入你已有的 MCP 服务。每套服务只配置一次，Codex、Claude、DSH 等各类 Agent 都只需连接同一个 `/mcp` 端点。Agent 从缓存目录按需查找工具，`lazy` 服务只在第一次真实调用时才启动。
 
 ![MMG 操作演示](wiki/demo/mmg-demo.gif)
 

@@ -10,9 +10,9 @@
 
 [简体中文](https://github.com/eraycc/mcp-manager-gateway/blob/master/README.zh-CN.md) · [Wiki](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/README.md)
 
-MCP Manager Gateway (MMG) is a self-hosted MCP gateway that provides unified access to your existing MCP services. Each service only needs to be configured once, and all kinds of agents — Codex, Claude, DSH, and others — only need to connect to the same `/mcp` endpoint. Agents look up tools on demand from a cached catalog, and `lazy` services only start on the first real call.
-
 ![MMG dashboard](https://raw.githubusercontent.com/eraycc/mcp-manager-gateway/master/wiki/demo/mmg-dashboard.png)
+
+MCP Manager Gateway (MMG) is a self-hosted MCP gateway that provides unified access to your existing MCP services. Each service only needs to be configured once, and all kinds of agents — Codex, Claude, DSH, and others — only need to connect to the same `/mcp` endpoint. Agents look up tools on demand from a cached catalog, and `lazy` services only start on the first real call.
 
 ![MMG demo](https://raw.githubusercontent.com/eraycc/mcp-manager-gateway/master/wiki/demo/mmg-demo.gif)
 
