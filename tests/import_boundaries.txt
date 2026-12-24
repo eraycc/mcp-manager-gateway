@@ -1,0 +1,67 @@
+audit.audit_api -> catalog.catalog identity.identity
+audit.audit_store -> storage.storage_admission storage.storage_async
+audit.log_epoch -> gateway.runtime
+audit.log_index_migrations -> storage.storage_admission
+audit.logs -> catalog.catalog gateway.runtime storage.call_rewrite storage.derived_index storage.storage_admission storage.storage_async storage.storage_gate storage.storage_policy storage.storage_runtime
+catalog.catalog -> audit.audit_events gateway.runtime gateway.schema_validation gateway.tool_headers gateway.transports identity.identity proposals.catalog_control proposals.control_results storage.artifact_store storage.derived_cache storage.storage_async upstream_oauth.credentials upstream_oauth.oauth upstream_oauth.oauth_config upstream_oauth.oauth_discovery
+catalog.catalog_api -> audit.audit_context gateway.runtime gateway.transports identity.identity network.http_budget upstream_oauth.credentials
+catalog.catalog_manifests -> storage.storage_async
+catalog.catalog_models -> storage.derived_models
+catalog.catalog_operations -> proposals.control_results
+catalog.catalog_retrieval -> search.tool_index storage.derived_queries
+catalog.catalog_sql_budget -> gateway.runtime
+catalog.catalog_store -> gateway.runtime proposals.catalog_control search.embedding_models search.embeddings search.tool_index storage.artifact_store storage.derived_models storage.derived_queries
+catalog.catalog_terms -> gateway.runtime storage.derived_models
+catalog.directory_snapshot -> gateway.runtime
+catalog.imports -> gateway.transports
+catalog.legacy_catalog_import -> storage.storage_async upstream_oauth.credentials
+catalog.manifest_inventory -> gateway.runtime
+catalog.skills -> gateway.runtime
+database -> catalog.catalog_models jobs.job_models proposals.catalog_control search.embedding_models storage.storage_migration storage.storage_runtime
+diagnostics -> gateway.runtime
+environment -> gateway.runtime
+gateway.discovery -> catalog.catalog catalog.directory_snapshot search.embedding_api search.tool_index storage.storage_async
+gateway.gateway -> catalog.catalog catalog.catalog_operations catalog.skills identity.identity proposals.proposals search.embedding_api search.tool_index
+gateway.leases_api -> identity.identity
+gateway.resource_discovery -> catalog.skills search.embedding_api search.tool_index
+gateway.transports -> catalog.skills network.outbound upstream_oauth.oauth_config upstream_oauth.oauth_discovery
+identity.identity -> audit.audit_context
+jobs.job_store -> audit.logs catalog.catalog_types gateway.runtime
+jobs.jobs -> gateway.runtime
+migrations.versions.0011_derived_storage -> proposals.catalog_control
+migrations.versions.0012_directory_clock -> proposals.catalog_control
+network.http_budget -> gateway.runtime
+network.outbound -> upstream_oauth.oauth_proxy
+network.outbound_api -> catalog.catalog identity.identity
+network.outbound_ca -> catalog.catalog
+operations.operations_api -> catalog.catalog identity.identity
+operations.updates -> network.outbound
+paging -> gateway.runtime
+proposals.control_results -> catalog.catalog catalog.catalog_operations gateway.runtime storage.storage_async upstream_oauth.credentials
+proposals.proposal_service -> catalog.catalog_models
+proposals.proposal_snapshots -> catalog.catalog_models catalog.catalog_store catalog.catalog_types catalog.skills gateway.runtime
+proposals.proposals -> audit.audit_context catalog.catalog catalog.catalog_store catalog.catalog_types catalog.skills gateway.prompt_resources gateway.runtime gateway.transports identity.identity network.http_budget upstream_oauth.oauth_config
+search.embedding_api -> catalog.catalog identity.identity storage.retention
+search.embedding_models -> storage.derived_models
+search.embeddings -> catalog.catalog_models catalog.catalog_sql_budget catalog.catalog_store catalog.catalog_types gateway.runtime network.outbound storage.derived_cache storage.derived_models storage.storage_async
+search.tool_index -> gateway.runtime
+storage.artifact_store -> catalog.catalog_types gateway.runtime
+storage.call_rewrite -> gateway.runtime
+storage.derived_cache -> catalog.catalog_types
+storage.derived_schema -> catalog.catalog_models catalog.catalog_sql_budget
+storage.home_migration -> catalog.legacy_catalog_import
+storage.object_inventory -> catalog.catalog_types gateway.runtime
+storage.owner_cleanup -> catalog.catalog_models proposals.catalog_control
+storage.retention -> catalog.catalog_manifests catalog.catalog_models catalog.catalog_types jobs.job_models search.embedding_models search.embeddings
+storage.storage_admission -> gateway.runtime
+storage.storage_api -> catalog.catalog identity.identity
+storage.storage_gate -> gateway.runtime
+storage.storage_governor -> catalog.manifest_inventory
+storage.storage_migration -> catalog.catalog_models catalog.catalog_store catalog.catalog_terms catalog.catalog_types catalog.legacy_catalog_import
+upstream_oauth.credentials -> gateway.runtime
+upstream_oauth.credentials_api -> catalog.catalog catalog.catalog_api gateway.runtime gateway.transports identity.identity storage.storage_async
+upstream_oauth.oauth -> gateway.runtime gateway.transports identity.identity storage.storage_async
+upstream_oauth.oauth_config -> gateway.runtime
+upstream_oauth.oauth_discovery -> gateway.runtime
+upstream_oauth.oauth_http -> gateway.runtime network.outbound
+upstream_oauth.oauth_metadata -> gateway.runtime identity.identity

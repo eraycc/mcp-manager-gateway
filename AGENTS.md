@@ -56,6 +56,14 @@ uv build
 - 公开文档：`wiki/`
 - 用户入口文档：英文 `README.md`、中文 `README.zh-CN.md`
 
+### 后端模块边界
+
+- 组合入口为 `app.py`、`cli.py`、`server.py`。顶层仅另留 `__init__.py`、`about.py`、`config.py`、`cors.py`、`database.py`、`db_types.py`、`diagnostics.py`、`environment.py`、`paging.py`。
+- 新代码按职责放入领域包。身份与令牌用 `identity/`，上游服务认证用 `upstream_oauth/`，传输、租约与运行时用 `gateway/`，能力目录与导入用 `catalog/`，检索与向量用 `search/`。
+- 存储与保留用 `storage/`，审计与日志用 `audit/`，出站代理用 `network/`，提议审批用 `proposals/`，后台任务用 `jobs/`，设置与运维用 `operations/`。预留 `mcp_oauth/` 供下游授权，`identity_providers/` 供第三方账号登录。
+- 领域不得依赖组合入口。核心与迁移只依赖核心。已有例外和跨领域依赖按模块对记录在 `tests/import_boundaries.txt`，只减不增。新增顶层文件或确需调整边界时须单独说明理由并审查。
+- 移动模块时同步检查相对导入、字符串引用、测试选集、包资源、迁移及文档路径。保持入口和插件组名稳定，不留旧路径转发。运行 `uv run pytest -q tests/test_import_boundaries.py`。
+
 ### 公开文档规则
 
 - 对外文档只写稳定功能和通用示例；
