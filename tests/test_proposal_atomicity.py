@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from mcp_manager.database import ApiToken, McpProposal, McpServer, User
-from mcp_manager.proposals import submit_proposals
+from mcp_manager.proposals.proposals import submit_proposals
 from mcp_manager.runtime import GatewayError
 
 
@@ -75,7 +75,7 @@ async def test_refresh_observes_committed_approval(db_app, monkeypatch):
 async def test_queued_submission_rechecks_token_in_its_write_transaction(db_app, monkeypatch):
     from fastapi import HTTPException
 
-    import mcp_manager.proposals as proposals_module
+    import mcp_manager.proposals.proposals as proposals_module
 
     created = await db_app.web.post("/api/v1/tokens", json={"name": "queued", "enable_mcp_proposal": True})
     async with db_app.db.session() as session:

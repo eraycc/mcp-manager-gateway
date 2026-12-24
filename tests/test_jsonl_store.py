@@ -76,7 +76,7 @@ async def test_reconciliation_never_reads_or_removes_legacy_jobs(tmp_path, monke
     from mcp_manager.config import Settings
     from mcp_manager.database import Database
     from mcp_manager.home_migration import reconcile_data
-    from mcp_manager.job_models import JobRecord
+    from mcp_manager.jobs.job_models import JobRecord
 
     directory = tmp_path / "jobs"
     directory.mkdir()

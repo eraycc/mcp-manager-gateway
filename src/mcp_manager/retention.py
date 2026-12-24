@@ -23,7 +23,7 @@ from .catalog_types import ArtifactRef
 from .database import McpProposal
 from .search.embedding_models import EmbeddingVector
 from .search.embeddings import prune_stale_vectors
-from .job_models import JobResult
+from .jobs.job_models import JobResult
 from .storage_async import run_blocking
 
 

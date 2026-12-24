@@ -26,7 +26,7 @@ from .database import ApiToken, User
 from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
 from .identity.identity import authenticate_token, expired
 from .paging import McpPageBuilder, decode_cursor
-from .proposals import list_proposals, resource_index, submit_proposals
+from .proposals.proposals import list_proposals, resource_index, submit_proposals
 from .resource_notifications import ResourceNotifications, ResourceServer
 from .runtime import GatewayError
 from .schema_validation import ToolInputValidationError

@@ -29,7 +29,7 @@ class Operation:
         ):
             return
         self.row, self.user_id = row, user_id
-        from .control_results import bind_operation
+        from .proposals.control_results import bind_operation
         self.scope, self.ticket = await bind_operation(self.catalog, row, user_id)
 
 

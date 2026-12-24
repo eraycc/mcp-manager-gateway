@@ -11,14 +11,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, or_, select
 
-from .audit.audit_context import audited
-from .catalog import masked, restore, validate_slug, web_authorizer
-from .database import ApiToken, McpProposal, McpServer, User, now
-from .diagnostics import safe_gateway_error
-from .identity.identity import admin_user, expired
-from .upstream_oauth.oauth_config import normalize_registration, registration_policy
-from .runtime import GatewayError, ServerSpec
-from .transports import validate_service_config
+from ..audit.audit_context import audited
+from ..catalog import masked, restore, validate_slug, web_authorizer
+from ..database import ApiToken, McpProposal, McpServer, User, now
+from ..diagnostics import safe_gateway_error
+from ..identity.identity import admin_user, expired
+from ..upstream_oauth.oauth_config import normalize_registration, registration_policy
+from ..runtime import GatewayError, ServerSpec
+from ..transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1/mcp-proposals")
 ADMIN = Depends(admin_user)
@@ -157,8 +157,8 @@ def resource_index(rows, cached, *, mcp="", keyword=""):
                         "arguments": {"uri": item["uri"]},
                     }
                 elif kind == "prompt":
-                    from .catalog import alias
-                    from .prompt_resources import prompt_read_hint
+                    from ..catalog import alias
+                    from ..prompt_resources import prompt_read_hint
 
                     item["gateway_name"] = alias(row.slug, item["name"])
                     item.update(prompt_read_hint(row, item))
@@ -272,7 +272,7 @@ async def listing(request: Request, q: str = "", status: str = "", page: int = 1
         "page": page, "page_size": page_size, "total_pages": math.ceil(total / page_size),
         "indexing_needed": bool(missing),
     }
-    from .network.http_budget import ensure_json_budget
+    from ..network.http_budget import ensure_json_budget
 
     await ensure_json_budget(result)
     await web_authorizer(request)()
@@ -416,7 +416,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             payload["transport"], payload["config"], "lazy", isolation,
         )
         if summary:
-            from .catalog_types import CatalogScope
+            from ..catalog_types import CatalogScope
             from .proposal_snapshots import ProposalSnapshotStore
 
             scope = CatalogScope(proposal_id, actor.id, tested_revision, run_id)
@@ -429,7 +429,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             )
             discovered = None
         else:
-            from .skills import discovery_resource_counts
+            from ..skills import discovery_resource_counts
 
             discovered = await runtime.discover(spec, lease.id)
             result = {
@@ -447,7 +447,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             return {"ok": False, "status": "superseded", "run_id": run_id, "tested_revision": tested_revision}
         response = {"ok": True, **result, **({"capabilities": discovered} if not summary else {}),
                     "run_id": run_id, "tested_revision": tested_revision}
-        from .network.http_budget import ensure_json_budget
+        from ..network.http_budget import ensure_json_budget
 
         await ensure_json_budget(response, max_bytes=16384 if summary else 1048576)
         await web_authorizer(request)()
@@ -471,7 +471,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
 
 
 async def snapshot_store(request, proposal_id):
-    from .catalog_types import CatalogScope
+    from ..catalog_types import CatalogScope
     from .proposal_snapshots import ProposalSnapshotStore
 
     actor = await web_authorizer(request)()
@@ -493,7 +493,7 @@ async def snapshot_store(request, proposal_id):
 async def test_capabilities(proposal_id: str, request: Request, kind: str = "tools", q: str = "",
                             cursor: str | None = None, limit: int = 50, user=ADMIN):
     store, scope = await snapshot_store(request, proposal_id)
-    from .catalog_store import catalog_counts
+    from ..catalog_store import catalog_counts
 
     page = await store.list_capabilities(scope, kind=kind, query=q, cursor=cursor, limit=limit)
     counts = catalog_counts(await store.get_summary(scope))

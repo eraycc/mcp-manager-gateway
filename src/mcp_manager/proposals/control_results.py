@@ -6,12 +6,12 @@ from fastapi import HTTPException
 from jsonschema import ValidationError
 from sqlalchemy.orm import load_only
 
-from .catalog_operations import current_operation
-from .upstream_oauth.credentials import catalog_owner
-from .database import McpServer, now
-from .diagnostics import safe_gateway_error
-from .runtime import GatewayError
-from .storage_async import run_blocking
+from ..catalog_operations import current_operation
+from ..upstream_oauth.credentials import catalog_owner
+from ..database import McpServer, now
+from ..diagnostics import safe_gateway_error
+from ..runtime import GatewayError
+from ..storage_async import run_blocking
 
 
 def clean_health(value):
@@ -180,7 +180,7 @@ async def record_result(catalog, row, user_id=None, *, error=None, kind="call",
         value.update(cache_status="ready", cache_at=generation.published_at.isoformat(),
                      **{key[:-1] + "_count": (generation.counts or {}).get(key, 0)
                         for key in ("tools", "resources", "prompts", "templates", "skills")})
-    from .catalog import FAILURE_DEFAULTS
+    from ..catalog import FAILURE_DEFAULTS
     value.update(FAILURE_DEFAULTS, cache_error=None, cache_error_code=None, cache_stale=False)
     value.update({key: item for key, item in health.items() if key not in {"invalidated", "failure_sequence"}})
     if invalidated:

@@ -1,7 +1,7 @@
 """Deleted identities release cache roots; disabled live identities keep their directory."""
 from sqlalchemy import select
 
-from mcp_manager.catalog_control import CatalogControl
+from mcp_manager.proposals.catalog_control import CatalogControl
 from mcp_manager.catalog_models import CatalogHead, CatalogManifest
 from mcp_manager.database import McpServer, User, now
 from mcp_manager.owner_cleanup import prune_orphan_scopes

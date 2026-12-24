@@ -1,5 +1,5 @@
 """Logical completions are idempotent and old outcomes cannot undo new success."""
-from mcp_manager.catalog_control import CatalogControl
+from mcp_manager.proposals.catalog_control import CatalogControl
 from mcp_manager.catalog_store import scope_key
 from mcp_manager.runtime import GatewayError
 

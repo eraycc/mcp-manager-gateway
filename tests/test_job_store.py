@@ -5,8 +5,8 @@ from sqlalchemy import func, select
 
 
 async def test_progress_is_bounded_results_append_once_and_restart_never_replays(db_app):
-    from mcp_manager.job_models import JobResult
-    from mcp_manager.job_store import JobStore
+    from mcp_manager.jobs.job_models import JobResult
+    from mcp_manager.jobs.job_store import JobStore
     store = JobStore(db_app.db, db_app.app.state.catalog.artifacts)
     job = await store.create_job("fixture", 50, user_id=db_app.actor["id"])
     await store.set_status(job["id"], "running")
@@ -27,7 +27,7 @@ async def test_progress_is_bounded_results_append_once_and_restart_never_replays
 
 
 async def test_job_http_contract_keeps_status_small_and_pages_results(db_app):
-    from mcp_manager.job_store import JobStore
+    from mcp_manager.jobs.job_store import JobStore
 
     store = JobStore(db_app.db, db_app.app.state.catalog.artifacts)
     job = await store.create_job("fixture", 2, user_id=db_app.actor["id"])

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from test_gateway import running_gateway  # noqa: F401
 
 from mcp_manager.database import ApiToken, User
-from mcp_manager.proposals import submit_proposals
+from mcp_manager.proposals.proposals import submit_proposals
 
 
 @pytest.mark.asyncio

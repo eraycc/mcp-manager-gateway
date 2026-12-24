@@ -1,7 +1,7 @@
 """Cancellation and completion semantics for the fixed worker pool."""
 import asyncio
 
-from mcp_manager.jobs import Jobs
+from mcp_manager.jobs.jobs import Jobs
 
 
 async def test_cancelled_item_awaits_sibling_cleanup_and_records_each_outcome(db_app):

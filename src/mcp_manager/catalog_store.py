@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, load_only
 
 from .artifact_store import ArtifactStore
-from .catalog_control import CatalogControl
+from .proposals.catalog_control import CatalogControl
 from .catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
 from .catalog_types import ArtifactRef, CatalogPage, CatalogScope, GenerationRef, ToolRef
 from .database import McpServer, now, uid

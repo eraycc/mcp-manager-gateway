@@ -2,8 +2,8 @@
 import asyncio
 
 from mcp_manager.artifact_store import ArtifactStore
-from mcp_manager.job_store import JobStore
-from mcp_manager.jobs import Jobs
+from mcp_manager.jobs.job_store import JobStore
+from mcp_manager.jobs.jobs import Jobs
 
 
 async def test_batch_cancellation_waits_for_every_active_cleanup(dual_db, db_settings, monkeypatch):

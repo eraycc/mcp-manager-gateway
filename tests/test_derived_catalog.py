@@ -6,7 +6,7 @@ from mcp_manager.catalog_models import ArtifactObject, CatalogEntry
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.job_store import JobStore
+from mcp_manager.jobs.job_store import JobStore
 
 CACHE_TABLES = {
     "artifact_objects", "catalog_generations", "catalog_heads",

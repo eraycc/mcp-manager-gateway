@@ -22,15 +22,16 @@ from . import leases_api
 from .upstream_oauth import oauth_metadata
 from .operations import operations_api
 from .network import outbound_api
-from . import proposals, storage_api
+from .proposals import proposals
+from . import storage_api
 from .audit.audit_context import AuditContextMiddleware
 from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .upstream_oauth.credentials import CredentialStore
 from .database import ApiToken, Database, McpServer, User, get_setting, now
 from .search.embeddings import EmbeddingIndex
-from .job_store import JobStore
-from .jobs import Jobs
+from .jobs.job_store import JobStore
+from .jobs.jobs import Jobs
 from .audit.logs import LogStore
 from .upstream_oauth.oauth import OAuth
 from .upstream_oauth.oauth import public_router as oauth_public_router

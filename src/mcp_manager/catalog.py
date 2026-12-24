@@ -326,7 +326,7 @@ class Catalog:
         self._cache_failures.pop(key, None)
 
     async def begin_operation(self, scope):
-        from .control_results import begin_operation
+        from .proposals.control_results import begin_operation
         return await begin_operation(self, scope)
 
     def _remember_health(self, scope, health):
@@ -337,7 +337,7 @@ class Catalog:
             self._health_views.popitem(last=False)
 
     async def record_operation_result(self, row, user_id=None, **kwargs):
-        from .control_results import record_result
+        from .proposals.control_results import record_result
         return await record_result(self, row, user_id, **kwargs)
 
     def invalidate_authorization_cache(self, row, error, user_id=None):
@@ -847,7 +847,7 @@ class Catalog:
     async def directory_version(self):
         from sqlalchemy import text
 
-        from .catalog_control import CatalogDirectoryClock
+        from .proposals.catalog_control import CatalogDirectoryClock
 
         async def primary():
             async with self.db.session() as session:
@@ -866,7 +866,7 @@ class Catalog:
         """Batch primary authority and credentials; no oversized SQLite IN lists."""
         from sqlalchemy.orm import load_only
 
-        from .catalog_control import CatalogControl
+        from .proposals.catalog_control import CatalogControl
 
         result = {}
         for offset in range(0, len(rows), 250):
@@ -900,7 +900,7 @@ class Catalog:
     async def index_scope(self, row, user_id=None):
         from sqlalchemy.orm import load_only
 
-        from .catalog_control import CatalogControl
+        from .proposals.catalog_control import CatalogControl
         async with self.db.session() as session:
             current = await session.get(McpServer, row.id, populate_existing=True, options=[load_only(
                 McpServer.id, McpServer.revision, McpServer.isolation)])

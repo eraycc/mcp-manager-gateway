@@ -113,7 +113,7 @@ async def seed(db, artifacts):
     derived = getattr(db, "derived", None)
     index = derived or db
     if derived:
-        from mcp_manager.catalog_control import CatalogControl
+        from mcp_manager.proposals.catalog_control import CatalogControl
         from mcp_manager.derived_models import CatalogServer
         for start in range(0, len(servers), 250):
             async with derived.locked() as session:

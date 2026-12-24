@@ -10,7 +10,7 @@ depends_on = None
 
 def upgrade():
     connection = op.get_bind()
-    from mcp_manager.catalog_control import CatalogDirectoryClock
+    from mcp_manager.proposals.catalog_control import CatalogDirectoryClock
 
     CatalogDirectoryClock.__table__.create(connection, checkfirst=True)
     if connection.scalar(sa.select(CatalogDirectoryClock.id).where(CatalogDirectoryClock.id == 1)) is None:

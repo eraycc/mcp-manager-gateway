@@ -9,7 +9,7 @@ from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, McpProposal, McpServer, User
 from mcp_manager.gateway import discovery_tools
-from mcp_manager.proposals import list_proposals, normalize_proposals, resource_index, submit_proposals
+from mcp_manager.proposals.proposals import list_proposals, normalize_proposals, resource_index, submit_proposals
 
 
 def token(**values):

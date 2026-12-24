@@ -5,7 +5,7 @@ from catalog_fixture import oversized_tool_definitions
 from sqlalchemy import select
 
 from mcp_manager.database import ApiToken, McpServer, User
-from mcp_manager.proposals import submit_proposals
+from mcp_manager.proposals.proposals import submit_proposals
 
 
 async def indexed_catalog(harness, count=251):

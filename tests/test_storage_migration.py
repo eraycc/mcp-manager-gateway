@@ -15,8 +15,8 @@ from mcp_manager.catalog_store import CatalogStore, scope_key
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.config import PACKAGE_ROOT, Settings
 from mcp_manager.database import Database, McpServer, SystemSetting
-from mcp_manager.job_models import JobRecord, JobResult
-from mcp_manager.job_store import JobStore
+from mcp_manager.jobs.job_models import JobRecord, JobResult
+from mcp_manager.jobs.job_store import JobStore
 
 CACHE_TABLES = {"artifact_objects", "catalog_heads", "catalog_generations",
                 "catalog_entries", "catalog_terms", "embedding_vectors"}
@@ -199,7 +199,7 @@ async def test_legacy_failure_control_survives_migration_and_blank_journal_lines
     database = Database(db_settings)
     try:
         await database.initialize()
-        from mcp_manager.catalog_control import CatalogControl
+        from mcp_manager.proposals.catalog_control import CatalogControl
         async with database.session() as session:
             control = await session.get(CatalogControl, scope_key(scope))
             assert control.health["startup_failure_count"] == 2

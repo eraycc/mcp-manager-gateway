@@ -9,7 +9,7 @@ from mcp_manager.catalog_models import CatalogEntry
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer, now
-from mcp_manager.job_store import JobStore
+from mcp_manager.jobs.job_store import JobStore
 
 
 async def test_historical_manifests_have_two_item_limit_without_historical_postings(dual_db, db_settings):

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, McpProposal, User
-from mcp_manager.proposals import submit_proposals
+from mcp_manager.proposals.proposals import submit_proposals
 from mcp_manager.runtime import GatewayError
 
 

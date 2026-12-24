@@ -9,7 +9,7 @@ from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, McpServer, User
 from mcp_manager.audit.logs import redact
-from mcp_manager.proposals import list_proposals, submit_proposals
+from mcp_manager.proposals.proposals import list_proposals, submit_proposals
 
 
 @pytest.fixture

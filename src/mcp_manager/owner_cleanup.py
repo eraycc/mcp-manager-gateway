@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import delete, exists, select, text, update
 
-from .catalog_control import CatalogControl
+from .proposals.catalog_control import CatalogControl
 from .catalog_models import CatalogGeneration, CatalogHead, CatalogManifest
 from .database import McpServer, User
 from .derived_models import CatalogServer
