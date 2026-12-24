@@ -52,7 +52,7 @@ uv build
 - 后端代码：`src/mcp_manager/`
 - 前端：`src/mcp_manager/static/`
 - 数据库迁移：`src/mcp_manager/migrations/`
-- 测试：`tests/`
+- 测试：`tests/backend/<领域>/`、`tests/browser/`、`tests/deployment/`、`tests/live/`。共享夹具与选测策略保留在 `tests/`。移动文件后同步清单路径、夹具导入与 `pytest_plugins`。
 - 公开文档：`wiki/`
 - 用户入口文档：英文 `README.md`、中文 `README.zh-CN.md`
 

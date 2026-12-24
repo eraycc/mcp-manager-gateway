@@ -99,3 +99,24 @@ def test_negative_marker_expressions_never_opt_in_to_stress_tests():
     assert not marker_requested(config("not (performance and catalog)"), "performance")
     assert marker_requested(config("performance and not browser"), "performance")
     assert marker_requested(config("not (not performance)"), "performance")
+
+
+def test_manifest_points_to_current_files():
+    from suite_manifest import (
+        BROWSER_FILES,
+        DOMAINS,
+        LIVE_FILES,
+        PERFORMANCE_FILES,
+        SMOKE_NODES,
+        TEST_IMPORTS,
+        UNIT_FILES,
+    )
+
+    registered = set(DOMAINS) | BROWSER_FILES | LIVE_FILES | PERFORMANCE_FILES | UNIT_FILES
+    registered.update(node.partition("::")[0] for node in SMOKE_NODES)
+    registered.update(TEST_IMPORTS)
+    for imports in TEST_IMPORTS.values():
+        registered.update(imports)
+    root = Path(__file__).parent
+    missing = sorted(key for key in registered if not (root / key).is_file())
+    assert not missing
