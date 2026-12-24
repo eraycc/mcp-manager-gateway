@@ -6,8 +6,8 @@ import pytest
 from test_catalog_store import catalog_store
 from test_proposal_atomicity import propose
 
-from mcp_manager.catalog_store import MAX_METADATA_BYTES, metadata_summary
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_store import MAX_METADATA_BYTES, metadata_summary
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.db_types import strict_json_dumps
 
 

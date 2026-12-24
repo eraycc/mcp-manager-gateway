@@ -514,7 +514,7 @@ async def test_legacy_discovery_pages_index_without_launching_or_loading_unrelat
 
 
 def test_typo_probe_uses_a_fixed_hash_budget():
-    from mcp_manager.catalog_retrieval import MAX_FUZZY_HASHES, term_hash, typo_hashes
+    from mcp_manager.catalog.catalog_retrieval import MAX_FUZZY_HASHES, term_hash, typo_hashes
 
     assert term_hash("recipient") in typo_hashes(["recipent"])
     assert term_hash("recipient") in typo_hashes(["recipietn"])

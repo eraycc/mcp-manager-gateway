@@ -107,8 +107,8 @@ async def test_rest_probe_concurrency_and_fixed_healthcheck():
 
 async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
     from mcp_manager.storage.artifact_store import ArtifactStore
-    from mcp_manager.catalog_store import CatalogStore
-    from mcp_manager.catalog_types import CatalogScope
+    from mcp_manager.catalog.catalog_store import CatalogStore
+    from mcp_manager.catalog.catalog_types import CatalogScope
     from mcp_manager.database import McpServer
 
     assert hasattr(transports, "ingest_capabilities"), "Discovery needs staged ingestion before publish"
@@ -136,8 +136,8 @@ async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
 
 async def test_mid_capability_failure_discards_its_partial_entries(dual_db, db_settings):
     from mcp_manager.storage.artifact_store import ArtifactStore
-    from mcp_manager.catalog_store import CatalogStore
-    from mcp_manager.catalog_types import CatalogScope
+    from mcp_manager.catalog.catalog_store import CatalogStore
+    from mcp_manager.catalog.catalog_types import CatalogScope
     from mcp_manager.database import McpServer
 
     assert hasattr(transports, "ingest_capabilities")
@@ -283,7 +283,7 @@ async def test_skill_refresh_batches_reads_and_staging_without_reusing_content(m
 
 
 async def test_skill_parallel_failure_cancels_siblings_and_does_not_issue_more_requests():
-    from mcp_manager.skills import resource_manifests
+    from mcp_manager.catalog.skills import resource_manifests
 
     active = 0
     calls = []

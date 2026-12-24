@@ -8,7 +8,7 @@ from mcp import types
 from starlette.requests import Request
 from test_catalog_paged_api import indexed_catalog
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.database import ApiToken
 
 
@@ -72,7 +72,7 @@ async def test_exact_call_reuses_one_schema_validator(db_app, monkeypatch):
     row, tools = await indexed_catalog(db_app, 1)
     context, _identity = await gateway_context(db_app)
     downstream(monkeypatch, db_app, tools)
-    import mcp_manager.catalog as catalog_module
+    import mcp_manager.catalog.catalog as catalog_module
 
     original, constructed = catalog_module.Draft202012Validator, 0
     def validator(*args, **kwargs):
@@ -306,7 +306,7 @@ async def test_validator_cache_accounts_for_owned_schema_containers():
     import sys
     from collections import OrderedDict
 
-    from mcp_manager.catalog import Catalog
+    from mcp_manager.catalog.catalog import Catalog
 
     catalog = object.__new__(Catalog)
     catalog._validators, catalog._validator_bytes = OrderedDict(), 0
@@ -323,7 +323,7 @@ async def test_schema_validation_never_fetches_network_references(monkeypatch):
     from collections import OrderedDict
     from io import BytesIO
 
-    from mcp_manager.catalog import Catalog
+    from mcp_manager.catalog.catalog import Catalog
     from mcp_manager.runtime import GatewayError
 
     catalog = object.__new__(Catalog)

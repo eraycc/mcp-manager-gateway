@@ -29,7 +29,7 @@ async def test_navigation_protocol_and_import_wizard(running_gateway, monkeypatc
     async def sources(_channel):
         return {"sources": [{"path": "/temporary/client.json", "content": json.dumps({"mcpServers": {
             "from-scan": {"command": "unused", "mode": "disabled"}}})}], "errors": []}
-    monkeypatch.setattr("mcp_manager.catalog_api.scan_sources", sources)
+    monkeypatch.setattr("mcp_manager.catalog.catalog_api.scan_sources", sources)
     shots = Path(__file__).parents[1] / "artifacts/qa"
     shots.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as pw:

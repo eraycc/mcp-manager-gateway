@@ -12,7 +12,7 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, or_, select
 
 from ..audit.audit_context import audited
-from ..catalog import masked, restore, validate_slug, web_authorizer
+from ..catalog.catalog import masked, restore, validate_slug, web_authorizer
 from ..database import ApiToken, McpProposal, McpServer, User, now
 from ..diagnostics import safe_gateway_error
 from ..identity.identity import admin_user, expired
@@ -157,7 +157,7 @@ def resource_index(rows, cached, *, mcp="", keyword=""):
                         "arguments": {"uri": item["uri"]},
                     }
                 elif kind == "prompt":
-                    from ..catalog import alias
+                    from ..catalog.catalog import alias
                     from ..prompt_resources import prompt_read_hint
 
                     item["gateway_name"] = alias(row.slug, item["name"])
@@ -416,7 +416,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             payload["transport"], payload["config"], "lazy", isolation,
         )
         if summary:
-            from ..catalog_types import CatalogScope
+            from ..catalog.catalog_types import CatalogScope
             from .proposal_snapshots import ProposalSnapshotStore
 
             scope = CatalogScope(proposal_id, actor.id, tested_revision, run_id)
@@ -429,7 +429,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             )
             discovered = None
         else:
-            from ..skills import discovery_resource_counts
+            from ..catalog.skills import discovery_resource_counts
 
             discovered = await runtime.discover(spec, lease.id)
             result = {
@@ -471,7 +471,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
 
 
 async def snapshot_store(request, proposal_id):
-    from ..catalog_types import CatalogScope
+    from ..catalog.catalog_types import CatalogScope
     from .proposal_snapshots import ProposalSnapshotStore
 
     actor = await web_authorizer(request)()
@@ -493,7 +493,7 @@ async def snapshot_store(request, proposal_id):
 async def test_capabilities(proposal_id: str, request: Request, kind: str = "tools", q: str = "",
                             cursor: str | None = None, limit: int = 50, user=ADMIN):
     store, scope = await snapshot_store(request, proposal_id)
-    from ..catalog_store import catalog_counts
+    from ..catalog.catalog_store import catalog_counts
 
     page = await store.list_capabilities(scope, kind=kind, query=q, cursor=cursor, limit=limit)
     counts = catalog_counts(await store.get_summary(scope))

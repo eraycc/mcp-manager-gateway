@@ -3,9 +3,9 @@ import pytest
 
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.proposals.catalog_control import CatalogControl
-from mcp_manager.catalog_models import CatalogHead
-from mcp_manager.catalog_store import CatalogStore, scope_key
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_models import CatalogHead
+from mcp_manager.catalog.catalog_store import CatalogStore, scope_key
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
 
 

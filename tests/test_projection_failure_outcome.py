@@ -3,7 +3,7 @@ import pytest
 from test_catalog_paged_api import indexed_catalog
 from test_exact_route_scalability import downstream, gateway_context, invoke
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.runtime import GatewayError
 
 

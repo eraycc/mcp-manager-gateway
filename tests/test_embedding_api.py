@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI, Request
 from sqlalchemy import select
 
-from mcp_manager.catalog import Catalog
+from mcp_manager.catalog.catalog import Catalog
 from mcp_manager.config import Settings
 from mcp_manager.database import Database, SystemSetting, User
 from mcp_manager.search.embedding_api import load_embedding_config, router

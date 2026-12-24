@@ -19,9 +19,9 @@ from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
-from . import skills
+from .catalog import skills
 from .about import NAME, VERSION
-from .catalog import alias, catalog_owner
+from .catalog.catalog import alias, catalog_owner
 from .database import ApiToken, User
 from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
 from .identity.identity import authenticate_token, expired
@@ -734,7 +734,7 @@ class Gateway:
         )
 
     async def execute_exact(self, request, user, token, name, arguments, *, discovery=False):
-        from .catalog_operations import operation
+        from .catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._execute_exact(request, user, token, name, arguments,
@@ -942,7 +942,7 @@ class Gateway:
             if arguments:
                 raise GatewayError("invalid_arguments", "Skill files do not take prompt arguments")
             return await self._skill(request, user, token, rows, uri, read=True)
-        from .catalog_operations import operation
+        from .catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._resource_value(request, user, token, rows, uri, arguments, health=health)
@@ -1165,7 +1165,7 @@ class Gateway:
         return await self.native_page(ctx, params, kind="prompts")
 
     async def get_prompt(self, ctx, params):
-        from .catalog_operations import operation
+        from .catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._get_prompt(ctx, params, health=health)

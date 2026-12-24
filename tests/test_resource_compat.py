@@ -8,7 +8,7 @@ from starlette.requests import Request
 from test_catalog_paged_api import indexed_catalog
 from test_exact_route_scalability import gateway_context, invoke
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.database import ApiToken
 
 
@@ -198,7 +198,7 @@ async def test_resource_cold_search_starts_one_background_build_and_recovers(db_
 def test_embedded_cache_binary_expiry_and_capacity():
     from mcp import types
 
-    from mcp_manager.catalog_types import CatalogScope
+    from mcp_manager.catalog.catalog_types import CatalogScope
     from mcp_manager.embedded_resources import EmbeddedResources
 
     cache = EmbeddedResources()

@@ -5,16 +5,16 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .audit.audit_context import audited
+from ..audit.audit_context import audited
 from .catalog import restore, web_authorizer
-from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES
-from .database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
-from .diagnostics import diagnostic_secrets, sanitize_diagnostic_error
-from .identity.identity import admin_user, current_user, effective_mcp_ids
+from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES
+from ..database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
+from ..diagnostics import diagnostic_secrets, sanitize_diagnostic_error
+from ..identity.identity import admin_user, current_user, effective_mcp_ids
 from .imports import deduplicate, normalize_import, scan_sources
-from .runtime import GatewayError, ServerSpec
+from ..runtime import GatewayError, ServerSpec
 from .service_order import move_service, service_positions, visible_services
-from .transports import validate_service_config
+from ..transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
 ADMIN = Depends(admin_user)
@@ -131,7 +131,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         if row.id in credentials:
             item["personal_credentials"] = credentials[row.id]
         items.append(item)
-    from .network.http_budget import ensure_json_budget
+    from ..network.http_budget import ensure_json_budget
 
     result = {"items": items, "total": total, "page": page, "page_size": page_size, "order_total": order_total,
               "total_pages": (total + page_size - 1) // page_size}
@@ -317,7 +317,7 @@ async def diagnose(data: dict, request: Request, user=ADMIN):
         )
         try:
             value = await runtime.discover(spec, lease.id)
-            from .network.http_budget import ensure_json_budget
+            from ..network.http_budget import ensure_json_budget
 
             if data.get("summary"):
                 from .skills import discovery_resource_counts
@@ -533,7 +533,7 @@ async def capability_definition(server_id: str, kind: str, name: str, request: R
 async def cached_tools(server_id: str, request: Request, user=USER):
     actor, row = await indexed_permission(request, server_id, configuration=True)
     cat = request.app.state.catalog
-    from .network.http_budget import ensure_json_budget
+    from ..network.http_budget import ensure_json_budget
 
     # Reject the old full-list response before its historical double deepcopy.
     key = cat.cache_key(row, actor.id)
@@ -562,7 +562,7 @@ async def refresh(server_id: str, request: Request, user=ADMIN):
         result = cat.cached(await cat.get(server_id), user.id)
     else:
         result = await cat.refresh_index(server_id, user.id, authorize=web_authorizer(request))
-    from .network.http_budget import ensure_json_budget
+    from ..network.http_budget import ensure_json_budget
 
     await ensure_json_budget(result, max_bytes=1048576)
     await web_authorizer(request)()

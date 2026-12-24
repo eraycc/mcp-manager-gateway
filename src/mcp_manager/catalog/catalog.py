@@ -17,22 +17,22 @@ from jsonschema import Draft202012Validator, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from .storage.artifact_store import ArtifactStore
+from ..storage.artifact_store import ArtifactStore
 from .catalog_operations import current_operation, tracked
 from .catalog_store import CatalogStore, scope_key
 from .catalog_types import CatalogScope
-from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
-from .database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
-from .db_types import strict_json_dumps
-from .storage.derived_cache import DerivedCache
-from .diagnostics import SECRET_KEYS, safe_gateway_error
-from .identity.identity import public as public_model
-from .identity.identity import revalidate_user
-from .runtime import GatewayError, ServerSpec
-from .schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
+from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
+from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
+from ..db_types import strict_json_dumps
+from ..storage.derived_cache import DerivedCache
+from ..diagnostics import SECRET_KEYS, safe_gateway_error
+from ..identity.identity import public as public_model
+from ..identity.identity import revalidate_user
+from ..runtime import GatewayError, ServerSpec
+from ..schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position
-from .storage.storage_async import run_blocking
-from .transports import validate_service_config
+from ..storage.storage_async import run_blocking
+from ..transports import validate_service_config
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 FAILURE_DEFAULTS = {
@@ -326,7 +326,7 @@ class Catalog:
         self._cache_failures.pop(key, None)
 
     async def begin_operation(self, scope):
-        from .proposals.control_results import begin_operation
+        from ..proposals.control_results import begin_operation
         return await begin_operation(self, scope)
 
     def _remember_health(self, scope, health):
@@ -337,7 +337,7 @@ class Catalog:
             self._health_views.popitem(last=False)
 
     async def record_operation_result(self, row, user_id=None, **kwargs):
-        from .proposals.control_results import record_result
+        from ..proposals.control_results import record_result
         return await record_result(self, row, user_id, **kwargs)
 
     def invalidate_authorization_cache(self, row, error, user_id=None):
@@ -488,7 +488,7 @@ class Catalog:
         config = self.unseal(row.config) if self.credentials is None else await self.credentials.materialize(row, user_id)
         auth = config.get("auth", {})
         if auth.get("type") == "oauth" and self.oauth is not None:
-            from .upstream_oauth.oauth import token_from_auth
+            from ..upstream_oauth.oauth import token_from_auth
 
             value, epoch = await self.oauth.credentials(row, user_id, with_epoch=True)
             async with self.db.locked() as session:
@@ -501,15 +501,15 @@ class Catalog:
                         or payload.get("oauth_state", {}).get("status") == "needs_reauth"
                         or token_from_auth(config.get("auth", {})) != value):
                     raise GatewayError("credential_changed", "OAuth authorization changed; retry after reauthorization")
-                from .environment import connection_config
+                from ..environment import connection_config
 
                 # Freeze expanded destinations before a queued call can observe changed environment variables.
                 config = connection_config(config)
                 config_payload = await self.credentials.load(row.id, self.oauth.config_owner(row, user_id), session=session)
                 registration = config_payload.get("oauth_registration", {})
                 if registration:
-                    from .upstream_oauth.oauth_config import callback_uri, registration_fingerprint
-                    from .upstream_oauth.oauth_discovery import canonical_resource
+                    from ..upstream_oauth.oauth_config import callback_uri, registration_fingerprint
+                    from ..upstream_oauth.oauth_discovery import canonical_resource
 
                     resource = config.get("url", "")
                     if resource and row.transport in {"streamable-http", "sse"}:
@@ -646,7 +646,7 @@ class Catalog:
             if mode not in {"eager", "lazy", "disabled"}:
                 raise ValueError("Invalid mode")
             validate_service_config(transport, isolation, config)
-            from .upstream_oauth.oauth_config import comparable_settings
+            from ..upstream_oauth.oauth_config import comparable_settings
 
             before_auth, after_auth = previous.get("auth", {}), config.get("auth", {})
             oauth_changed = (before_auth.get("type") == "oauth" or after_auth.get("type") == "oauth") and (
@@ -718,7 +718,7 @@ class Catalog:
                     anonymous = await s.get(SystemSetting, "anonymous_mcp_ids")
                     if anonymous:
                         anonymous.value = [item for item in anonymous.value if item != server_id]
-                from .audit.audit_events import AUDIT_CONTEXT
+                from ..audit.audit_events import AUDIT_CONTEXT
 
                 await self.logs.audit("mcp.delete", (AUDIT_CONTEXT.get() or {}).get("user_id"),
                     {"mcp_id": server_id}, target_type="mcp", target_id=server_id, target_name=row.name)
@@ -847,7 +847,7 @@ class Catalog:
     async def directory_version(self):
         from sqlalchemy import text
 
-        from .proposals.catalog_control import CatalogDirectoryClock
+        from ..proposals.catalog_control import CatalogDirectoryClock
 
         async def primary():
             async with self.db.session() as session:
@@ -866,7 +866,7 @@ class Catalog:
         """Batch primary authority and credentials; no oversized SQLite IN lists."""
         from sqlalchemy.orm import load_only
 
-        from .proposals.catalog_control import CatalogControl
+        from ..proposals.catalog_control import CatalogControl
 
         result = {}
         for offset in range(0, len(rows), 250):
@@ -900,7 +900,7 @@ class Catalog:
     async def index_scope(self, row, user_id=None):
         from sqlalchemy.orm import load_only
 
-        from .proposals.catalog_control import CatalogControl
+        from ..proposals.catalog_control import CatalogControl
         async with self.db.session() as session:
             current = await session.get(McpServer, row.id, populate_existing=True, options=[load_only(
                 McpServer.id, McpServer.revision, McpServer.isolation)])
@@ -1115,7 +1115,7 @@ class Catalog:
             if authorize:
                 await authorize()
             spec, _scope = await self.prepare_scope(row, user.id if user else None, authorize=authorize)
-            from .tool_headers import tool_context, validate_header_schema
+            from ..tool_headers import tool_context, validate_header_schema
 
             context = {"name": name, "tool": tool}
             async def before_dispatch():

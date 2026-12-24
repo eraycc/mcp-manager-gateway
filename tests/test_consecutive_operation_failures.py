@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import pytest
 from test_exact_route_scalability import gateway_context, invoke
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.runtime import GatewayError
 
 

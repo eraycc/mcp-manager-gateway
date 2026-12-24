@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 from test_exact_route_scalability import gateway_context, invoke
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.database import ApiToken, McpServer
-from mcp_manager.imports import normalize_import
+from mcp_manager.catalog.imports import normalize_import
 
 
 async def rest_service(harness, monkeypatch):

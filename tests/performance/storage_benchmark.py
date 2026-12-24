@@ -37,17 +37,17 @@ from sqlalchemy import insert
 from starlette.requests import Request
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog import Catalog, alias
-from mcp_manager.catalog_models import (
+from mcp_manager.catalog.catalog import Catalog, alias
+from mcp_manager.catalog.catalog_models import (
     ArtifactObject,
     CatalogEntry,
     CatalogGeneration,
     CatalogHead,
     CatalogTerm,
 )
-from mcp_manager.catalog_retrieval import index_document
-from mcp_manager.catalog_store import digest, scope_key, searchable_text
-from mcp_manager.catalog_types import ArtifactRef, CatalogScope
+from mcp_manager.catalog.catalog_retrieval import index_document
+from mcp_manager.catalog.catalog_store import digest, scope_key, searchable_text
+from mcp_manager.catalog.catalog_types import ArtifactRef, CatalogScope
 from mcp_manager.config import Settings
 from mcp_manager.upstream_oauth.credentials import CredentialStore
 from mcp_manager.database import Database, McpServer, now
@@ -169,7 +169,7 @@ async def seed(db, artifacts):
         for offset in range(0, len(terms), 5000):
             async with index.locked() as session:
                 if derived:
-                    from mcp_manager.catalog_terms import insert_term_rows
+                    from mcp_manager.catalog.catalog_terms import insert_term_rows
                     await insert_term_rows(session, terms[offset:offset + 5000])
                 else:
                     await session.execute(insert(CatalogTerm), terms[offset:offset + 5000])

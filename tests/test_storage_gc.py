@@ -5,15 +5,15 @@ from types import SimpleNamespace
 from sqlalchemy import func, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog_models import CatalogEntry
-from mcp_manager.catalog_store import CatalogStore
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_models import CatalogEntry
+from mcp_manager.catalog.catalog_store import CatalogStore
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer, now
 from mcp_manager.jobs.job_store import JobStore
 
 
 async def test_historical_manifests_have_two_item_limit_without_historical_postings(dual_db, db_settings):
-    from mcp_manager import catalog_models
+    from mcp_manager.catalog import catalog_models
     assert hasattr(catalog_models, "CatalogManifest"), "Need bounded manifest history"
     from mcp_manager.storage.retention import _prune_capability_rows
     async with dual_db.locked() as session:

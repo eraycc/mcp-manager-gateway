@@ -14,7 +14,7 @@ from jsonschema import ValidationError
 from sqlalchemy import select
 
 from .audit import audit_api
-from . import catalog_api
+from .catalog import catalog_api
 from .upstream_oauth import credentials_api
 from .search import embedding_api
 from .identity import identity
@@ -25,7 +25,7 @@ from .network import outbound_api
 from .proposals import proposals
 from .storage import storage_api
 from .audit.audit_context import AuditContextMiddleware
-from .catalog import Catalog
+from .catalog.catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .upstream_oauth.credentials import CredentialStore
 from .database import ApiToken, Database, McpServer, User, get_setting, now

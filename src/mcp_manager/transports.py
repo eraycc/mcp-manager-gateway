@@ -325,7 +325,7 @@ async def _capability_pages(connection, *, budget):
 
 
 async def iter_capabilities(connection, *, budget, authorize=None):
-    from .skills import resource_manifests
+    from .catalog.skills import resource_manifests
 
     files, native, failed = set(), set(), set()
     async for kind, entries in _capability_pages(connection, budget=budget):

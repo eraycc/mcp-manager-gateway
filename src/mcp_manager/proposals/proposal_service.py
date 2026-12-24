@@ -5,7 +5,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 
-from ..catalog_models import ProposalTestEntry
+from ..catalog.catalog_models import ProposalTestEntry
 from ..database import McpProposal, McpServer, now
 
 

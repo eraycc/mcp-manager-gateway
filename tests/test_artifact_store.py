@@ -47,7 +47,7 @@ async def test_interrupted_replace_leaves_no_published_reference(tmp_path, monke
 
 async def test_invalid_reference_cannot_escape_object_root(tmp_path):
     store = artifact_store(tmp_path)
-    from mcp_manager.catalog_types import ArtifactRef
+    from mcp_manager.catalog.catalog_types import ArtifactRef
     with pytest.raises(ValueError):
         await store.read_json(ArtifactRef("../private", 1, "bad"), max_bytes=1024)
 

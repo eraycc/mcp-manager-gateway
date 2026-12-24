@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import outbound, outbound_ca
-from ..catalog import web_authorizer
+from ..catalog.catalog import web_authorizer
 from ..database import SystemSetting, invalidate_setting_cache
 from ..identity.identity import admin_user
 

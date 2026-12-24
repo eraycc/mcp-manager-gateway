@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..catalog import web_authorizer
+from ..catalog.catalog import web_authorizer
 from ..database import SystemSetting
 from ..identity.identity import admin_user
 

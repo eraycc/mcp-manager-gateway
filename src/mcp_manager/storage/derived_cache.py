@@ -10,7 +10,7 @@ from collections.abc import MutableMapping
 
 from .artifact_store import ArtifactStore
 from .cache_index_schema import migrate_cache_schema
-from ..catalog_types import ArtifactRef
+from ..catalog.catalog_types import ArtifactRef
 from .derived_index import prepare_index_path
 from .jsonl_store import windows_retry
 

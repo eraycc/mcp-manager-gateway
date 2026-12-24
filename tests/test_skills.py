@@ -19,7 +19,7 @@ from test_exact_route_scalability import invoke
 from test_gateway import running_gateway  # noqa: F401
 from test_resource_compat import enabled_context
 
-from mcp_manager import skills
+from mcp_manager.catalog import skills
 from mcp_manager.runtime import GatewayError
 from mcp_manager.transports import SdkConnection
 

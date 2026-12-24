@@ -11,8 +11,8 @@ from sqlalchemy.dialects.sqlite import insert
 
 from .catalog_models import ArtifactObject, CatalogManifest, CatalogObjectRef
 from .catalog_types import ArtifactRef
-from .database import now
-from .runtime import GatewayError
+from ..database import now
+from ..runtime import GatewayError
 
 MARKER = ',"entries":['
 

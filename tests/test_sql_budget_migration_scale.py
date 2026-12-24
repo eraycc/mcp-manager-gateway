@@ -1,7 +1,7 @@
 """Meter upgrades aggregate postings once, with a deterministic VM-work budget."""
 import sqlite3
 
-from mcp_manager.catalog_sql_budget import migrate_sql_budget
+from mcp_manager.catalog.catalog_sql_budget import migrate_sql_budget
 
 
 def test_meter_seed_does_not_scan_all_postings_for_every_generation():

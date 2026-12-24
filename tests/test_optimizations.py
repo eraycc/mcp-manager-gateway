@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 import mcp_manager.app as app_module
-from mcp_manager.catalog import SECRET_KEYS
+from mcp_manager.catalog.catalog import SECRET_KEYS
 from mcp_manager.config import Settings
 from mcp_manager.cors import GatewayCORSMiddleware
 from mcp_manager.database import Database, SystemSetting, get_setting, set_setting

@@ -7,8 +7,8 @@ from collections import Counter
 from sqlalchemy import BigInteger, Integer, String, desc, select, text
 
 from .catalog_models import CatalogEntry
-from .storage.derived_queries import ALLOWED, HASHES, query_generations, query_hashes
-from .search.tool_index import schema_text, tokens
+from ..storage.derived_queries import ALLOWED, HASHES, query_generations, query_hashes
+from ..search.tool_index import schema_text, tokens
 
 MAX_CANDIDATES = 200
 MAX_QUERY_TERMS = 16

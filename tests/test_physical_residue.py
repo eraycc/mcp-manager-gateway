@@ -7,7 +7,7 @@ from sqlalchemy import insert, select
 from test_catalog_paged_api import indexed_catalog
 from test_embedding_scale import CONFIG
 
-from mcp_manager.catalog_models import CatalogEntry, CatalogHead
+from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogHead
 from mcp_manager.database import McpServer
 from mcp_manager.search.embedding_models import EmbeddingVector
 from mcp_manager.search.embeddings import _settings, prune_stale_vectors

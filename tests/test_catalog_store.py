@@ -4,14 +4,14 @@ import importlib.util
 import pytest
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
 from mcp_manager.runtime import GatewayError
 
 
 async def catalog_store(dual_db, db_settings):
-    assert importlib.util.find_spec("mcp_manager.catalog_store"), "Full directories need indexed generation storage"
-    from mcp_manager.catalog_store import CatalogStore
+    assert importlib.util.find_spec("mcp_manager.catalog.catalog_store"), "Full directories need indexed generation storage"
+    from mcp_manager.catalog.catalog_store import CatalogStore
     async with dual_db.locked() as session:
         row = McpServer(name="Large service", slug="large", transport="stdio", config={}, isolation="user")
         session.add(row)

@@ -7,7 +7,7 @@ import pytest
 from test_exact_route_scalability import gateway_context, invoke
 from test_oauth_reauth import oauth_row, save_token
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 
 
 async def expired_catalog(harness, monkeypatch, isolation="user"):

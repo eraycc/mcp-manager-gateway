@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ..catalog import SECRET_KEYS
+from ..catalog.catalog import SECRET_KEYS
 from ..storage.derived_index import prepare_index_path
 from .log_index_migrations import migrate_call_index
 from .log_sources import LogSources

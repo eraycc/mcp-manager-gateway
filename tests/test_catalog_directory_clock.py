@@ -2,8 +2,8 @@
 from sqlalchemy import select
 
 from mcp_manager.proposals.catalog_control import CatalogControl, CatalogDirectoryClock
-from mcp_manager.catalog_store import scope_key
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_store import scope_key
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer, SystemSetting
 
 

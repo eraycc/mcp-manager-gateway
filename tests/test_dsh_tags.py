@@ -1,4 +1,4 @@
-from mcp_manager.imports import normalize_import
+from mcp_manager.catalog.imports import normalize_import
 
 
 def test_cordis_javascript_on_unrelated_plugin_does_not_block_mcp_import():

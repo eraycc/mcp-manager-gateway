@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 from sqlalchemy import and_, delete, func, insert, select, update
 
-from .database import McpGlobalOrder, McpServer, McpUserOrder
+from ..database import McpGlobalOrder, McpServer, McpUserOrder
 
 
 def visible_services(actor, *, enabled_only=False):

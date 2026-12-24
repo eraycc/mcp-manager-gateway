@@ -316,14 +316,14 @@ def compact_tool(tool, *, include_output_schema=False):
 class Discovery:
     def __init__(self, gateway):
         self.gateway = gateway
-        from .directory_snapshot import DirectorySnapshots
+        from .catalog.directory_snapshot import DirectorySnapshots
         self.snapshots = DirectorySnapshots()
 
 
     async def summary_snapshot(self, request):
         from collections import defaultdict
 
-        from .catalog import FAILURE_DEFAULTS
+        from .catalog.catalog import FAILURE_DEFAULTS
 
         user, token, allowed = await self.gateway.principal(request)
         catalog = self.gateway.app.state.catalog
@@ -419,7 +419,7 @@ class Discovery:
         ]) for item in services]
         mcp_query = query_text(arguments.get("query" if name == "gateway_search_mcps" else "mcp", ""))
         async def lexical_scores(documents, query):
-            from .directory_snapshot import retained_bytes
+            from .catalog.directory_snapshot import retained_bytes
             from .storage.storage_async import run_blocking
             from .search.tool_index import lexical
             key = fingerprint([expected, embedding_scope, normalize(query)])
@@ -616,7 +616,7 @@ class Discovery:
     async def compatibility_tool_search(self, selected, scopes, indexed, arguments, version,
                                         embedding_scope, config, authorize):
         """Bounded pre-cutover adapter; never build contracts except for the returned page."""
-        from .catalog import alias
+        from .catalog.catalog import alias
 
         catalog, state = self.gateway.app.state.catalog, self.gateway.app.state
         records = {}

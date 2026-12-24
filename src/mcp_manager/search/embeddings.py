@@ -12,9 +12,9 @@ from fastapi import HTTPException
 from sqlalchemy import and_, delete, exists, insert, or_, select, tuple_
 from sqlalchemy.orm import aliased
 
-from ..catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
-from ..catalog_store import generation_scope, scope_key
-from ..catalog_types import ArtifactRef, CatalogScope
+from ..catalog.catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
+from ..catalog.catalog_store import generation_scope, scope_key
+from ..catalog.catalog_types import ArtifactRef, CatalogScope
 from ..database import McpServer
 from ..storage.derived_cache import DerivedCache
 from ..storage.derived_models import CatalogServer
@@ -440,7 +440,7 @@ class EmbeddingIndex:
                             if isinstance(row.summary.get(key), str)
                         ))[:MAX_TEXT_CHARS] for row in batch
                     ]
-                    from ..catalog_sql_budget import check_sql_budget
+                    from ..catalog.catalog_sql_budget import check_sql_budget
                     async with self.db.session() as budget_session:
                         await check_sql_budget(budget_session, len(batch) * (512 + len(scope.owner.encode())) + 192)
                     vectors = await self._embed(
@@ -908,7 +908,7 @@ async def reuse_generation_vectors(session, previous, generation):
 
         values = await asyncio.to_thread(prepare)
         if values:
-            from ..catalog_sql_budget import check_sql_budget
+            from ..catalog.catalog_sql_budget import check_sql_budget
             await check_sql_budget(session, sum(512 + len(value['owner'].encode()) for value in values))
             await session.execute(insert(EmbeddingVector), values)
         offset += len(rows)

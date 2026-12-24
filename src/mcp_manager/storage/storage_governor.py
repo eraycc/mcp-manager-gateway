@@ -5,7 +5,7 @@ import time
 from filelock import FileLock, Timeout
 
 from ..database import now
-from ..manifest_inventory import recover_cache_inventory
+from ..catalog.manifest_inventory import recover_cache_inventory
 from .retention import drain_retired_postings, run_storage_retention
 from .storage_async import run_blocking
 

@@ -1,5 +1,5 @@
 """Service lexical work is single-flight and charged to the directory RAM budget."""
-from mcp_manager.directory_snapshot import DirectorySnapshots
+from mcp_manager.catalog.directory_snapshot import DirectorySnapshots
 
 
 def test_auxiliary_scores_share_directory_byte_limit_and_version_eviction():

@@ -151,7 +151,7 @@ class ObjectInventory:
             connection.commit()
 
     def scan_next(self, namespace, *, limit=250):
-        from ..catalog_types import ArtifactRef
+        from ..catalog.catalog_types import ArtifactRef
         cursors = getattr(self, "_scan_cursors", None)
         if cursors is None:
             self._scan_cursors = cursors = {}

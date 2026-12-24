@@ -3,9 +3,9 @@ import pytest
 from sqlalchemy import func, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog_models import CatalogTerm
-from mcp_manager.catalog_store import CatalogStore
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_models import CatalogTerm
+from mcp_manager.catalog.catalog_store import CatalogStore
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
 from mcp_manager.storage.derived_models import index_key
 
@@ -62,7 +62,7 @@ async def test_keyword_search_reuses_index_and_chinese_semantics(dual_db, db_set
         )
     assert persisted_terms > 0
 
-    import mcp_manager.catalog_retrieval as retrieval
+    import mcp_manager.catalog.catalog_retrieval as retrieval
 
     monkeypatch.setattr(
         retrieval,

@@ -16,7 +16,7 @@ async def test_term_probe_uses_a_covering_lookup_without_statistics(dual_db):
 async def test_rank_lookup_does_not_probe_each_allowed_generation_for_every_hit(dual_db):
     from sqlalchemy import event
 
-    from mcp_manager.catalog_retrieval import search_candidates
+    from mcp_manager.catalog.catalog_retrieval import search_candidates
 
     plans = []
     engine = dual_db.derived.engine.sync_engine

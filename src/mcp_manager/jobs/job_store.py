@@ -5,7 +5,7 @@ from datetime import timedelta
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import delete, func, select
 
-from ..catalog_types import ArtifactRef
+from ..catalog.catalog_types import ArtifactRef
 from ..database import now
 from ..db_types import strict_json_dumps
 from ..diagnostics import safe_diagnostic_error

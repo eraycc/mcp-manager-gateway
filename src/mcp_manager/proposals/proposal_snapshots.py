@@ -5,8 +5,8 @@ from datetime import timedelta
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from ..catalog_models import ProposalTestEntry
-from ..catalog_store import (
+from ..catalog.catalog_models import ProposalTestEntry
+from ..catalog.catalog_store import (
     CatalogStore,
     bounded_summary_rows,
     digest,
@@ -16,7 +16,7 @@ from ..catalog_store import (
     resource_group_counts,
     tool_annotation_summary,
 )
-from ..catalog_types import ArtifactRef, CatalogPage, GenerationRef
+from ..catalog.catalog_types import ArtifactRef, CatalogPage, GenerationRef
 from ..database import McpProposal, now
 from ..db_types import strict_json_dumps
 from ..runtime import GatewayError
@@ -81,7 +81,7 @@ class ProposalSnapshotStore(CatalogStore):
                 if annotations:
                     summary["annotations"] = annotations
             if kind == "skills":
-                from ..skills import summary as skill_summary
+                from ..catalog.skills import summary as skill_summary
                 summary.update(skill_summary(entry))
             if kind in {"resources", "templates"}:
                 summary["uri" if kind == "resources" else "uriTemplate"] = name

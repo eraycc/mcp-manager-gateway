@@ -14,7 +14,7 @@ from mcp.extensions.skills.catalog import SkillCatalog
 from mcp.extensions.skills.client import SkillVerificationError, verify_file
 from mcp.extensions.skills.types import MAX_RESOURCES_PER_SKILL, MAX_TOTAL_SIZE, Skill, skill_name_from_uri
 
-from .runtime import GatewayError
+from ..runtime import GatewayError
 
 GUIDE_URI = "skill://mmg/SKILL.md"
 GUIDE_PROVIDER = SimpleNamespace(id="builtin:mmg", slug="mmg", name="MCP Manager Gateway")
@@ -23,7 +23,7 @@ GUIDE_PROVIDER = SimpleNamespace(id="builtin:mmg", slug="mmg", name="MCP Manager
 @cache
 def guide_catalog():
     """Load exactly the shipped guide. Never scan user or agent skill directories."""
-    package = Path(__file__).resolve().parent
+    package = Path(__file__).resolve().parents[1]
     path = package / "builtin/mmg/SKILL.md"
     if not path.is_file() and package.parent.name == "src":
         path = package.parents[1] / "SKILL/mmg/SKILL.md"
@@ -196,7 +196,7 @@ def _describe_file(uri, result, main):
 
 async def _read_group(batch, read, budget, authorize):
     """Bound both live SDK requests and retained bodies to one small wave."""
-    from .runtime import oauth_http_401
+    from ..runtime import oauth_http_401
 
     async def fetch(uri):
         budget.before_page()

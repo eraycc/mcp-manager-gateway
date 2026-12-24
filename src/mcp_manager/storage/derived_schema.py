@@ -14,7 +14,7 @@ def migrate_derived_schema(connection):
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(1)"))
         version = 1
     if version == 1:
-        from ..catalog_models import CatalogManifest, CatalogObjectRef
+        from ..catalog.catalog_models import CatalogManifest, CatalogObjectRef
         CatalogManifest.__table__.create(connection, checkfirst=True)
         CatalogObjectRef.__table__.create(connection, checkfirst=True)
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(2)"))
@@ -38,7 +38,7 @@ def migrate_derived_schema(connection):
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(5)"))
         version = 5
     if version == 5:
-        from ..catalog_models import CatalogEntry
+        from ..catalog.catalog_models import CatalogEntry
         for index in CatalogEntry.__table__.indexes:
             if index.name == "ix_catalog_entries_name_hash":
                 index.create(connection, checkfirst=True)
@@ -52,7 +52,7 @@ def migrate_derived_schema(connection):
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(7)"))
         version = 7
     if version == 7:
-        from ..catalog_sql_budget import migrate_sql_budget
+        from ..catalog.catalog_sql_budget import migrate_sql_budget
         migrate_sql_budget(connection)
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(8)"))
         version = 8
@@ -64,14 +64,14 @@ def migrate_derived_schema(connection):
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(9)"))
         version = 9
     if version == 9:
-        from ..catalog_models import CatalogHead
+        from ..catalog.catalog_models import CatalogHead
         for index in CatalogHead.__table__.indexes:
             if index.name in {"ix_catalog_heads_generation_id", "ix_catalog_heads_pending_id", "ix_catalog_heads_refresh_id"}:
                 index.create(connection, checkfirst=True)
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(10)"))
         version = 10
     if version == 10:
-        from ..catalog_models import CatalogTerm
+        from ..catalog.catalog_models import CatalogTerm
         connection.exec_driver_sql("DROP INDEX IF EXISTS ix_catalog_term_lookup")
         for index in CatalogTerm.__table__.indexes:
             if index.name == "ix_catalog_term_lookup":
@@ -79,7 +79,7 @@ def migrate_derived_schema(connection):
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(11)"))
         version = 11
     if version == 11:
-        from ..catalog_models import CatalogEntry, CatalogGeneration
+        from ..catalog.catalog_models import CatalogEntry, CatalogGeneration
         from .derived_models import CatalogServer
         for model, name in ((CatalogEntry, "ix_catalog_entry_rank"),
                             (CatalogGeneration, "ix_catalog_generation_rank"),

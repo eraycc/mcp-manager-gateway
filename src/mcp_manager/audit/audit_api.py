@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from .audit_events import ACTIONS, AUDIT_CONTEXT, clean
 from .audit_store import COLUMNS, FILTERS
-from ..catalog import web_authorizer
+from ..catalog.catalog import web_authorizer
 from ..database import McpServer, get_setting
 from ..identity.identity import admin_user
 

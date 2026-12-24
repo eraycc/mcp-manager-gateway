@@ -163,8 +163,8 @@ async def _backup(db, receipt, tables):
 
 
 async def _copy_legacy_tables(db, tables, receipt):
-    from ..catalog_models import CatalogEntry, CatalogGeneration
-    from ..catalog_terms import insert_term_rows
+    from ..catalog.catalog_models import CatalogEntry, CatalogGeneration
+    from ..catalog.catalog_terms import insert_term_rows
     from .derived_models import CatalogServer, DerivedBase
 
     server_table = tables["mcp_servers"]
@@ -241,7 +241,7 @@ async def _copy_object(db, identity, size, namespace):
 
 
 async def _copy_objects(db, tables):
-    from ..catalog_types import ArtifactRef
+    from ..catalog.catalog_types import ArtifactRef
     from .object_inventory import ObjectInventory
     inventory = await asyncio.to_thread(ObjectInventory, db.settings.data_dir)
     for name in ("job_results", "proposal_test_entries", "catalog_entries", "embedding_vectors"):
@@ -260,7 +260,7 @@ async def _copy_objects(db, tables):
 
 
 def _target_query(name):
-    from ..catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
+    from ..catalog.catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
     from .derived_models import DerivedBase
 
     if name != "catalog_terms":
@@ -302,9 +302,9 @@ async def _controls(db, receipt):
     """Spool bounded control-only evidence; never put all scopes in the main receipt."""
     from sqlalchemy import text
 
-    from ..catalog_models import CatalogGeneration, CatalogHead
-    from ..catalog_store import scope_key
-    from ..catalog_types import CatalogScope
+    from ..catalog.catalog_models import CatalogGeneration, CatalogHead
+    from ..catalog.catalog_store import scope_key
+    from ..catalog.catalog_types import CatalogScope
     from ..database import McpServer, SystemSetting, User
 
     async with db.derived.locked() as session:
@@ -487,7 +487,7 @@ async def initialize_storage(db, *, allow_migration=None, runtime_guard=None):
         await _save(db, receipt)
         await _upgrade(db, "head", storage_migration_verified=True, storage_controls=controls,
                        storage_data_dir=db.settings.data_dir)
-        from ..legacy_catalog_import import import_legacy_catalog
+        from ..catalog.legacy_catalog_import import import_legacy_catalog
         receipt["legacy_cache"] = await import_legacy_catalog(
             db, Path("backups") / "storage" / receipt["run_id"] / "legacy-cache")
         receipt.pop("controls", None)

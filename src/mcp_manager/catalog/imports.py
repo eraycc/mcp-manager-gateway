@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from .transports import validate_config
+from ..transports import validate_config
 
 CHANNELS = {"generic", "codex", "claude", "dsh"}
 MAX_SOURCE_BYTES = 4 * 1024 * 1024

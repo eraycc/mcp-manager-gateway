@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from mcp_manager.environment import connection_config
-from mcp_manager.imports import fingerprint, normalize_import
+from mcp_manager.catalog.imports import fingerprint, normalize_import
 from mcp_manager.runtime import GatewayError
 from mcp_manager.transports import RestConnection, auth_headers
 

@@ -20,7 +20,7 @@ def public_summary(row, kind, value):
         # Resource entries have no upstream file manifest. Keep the ordinary read route.
         return dict(public_summary(row, "resource", value), kind="skill", resource_only=True)
     if kind == "skill":
-        from .skills import public_uri
+        from .catalog.skills import public_uri
         item["uri"] = public_uri(row.id, value["uri"])
         item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
         return item
@@ -45,7 +45,7 @@ def matches(item, arguments):
         provider = item.get("mcp", {}).get("id")
         uri = uri.removeprefix("mcp-manager://" + str(provider) + "/")
     if prefix and item["kind"] == "skill" and not item.get("resource_only") and item.get("mcp", {}).get("id") != "builtin:mmg":
-        from .skills import resolve_uri
+        from .catalog.skills import resolve_uri
         _, uri, _ = resolve_uri(uri)
     if prefix and (item["kind"] == "prompt" or not uri.startswith(prefix)):
         return False
@@ -75,7 +75,7 @@ def wants_skill_entries(arguments):
 
 
 def guide_results(gateway, arguments):
-    from .skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
+    from .catalog.skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
 
     as_resource = arguments.get("kind") == "resource"
     if not gateway.guide_enabled() or not (as_resource or wants_skill_entries(arguments)):

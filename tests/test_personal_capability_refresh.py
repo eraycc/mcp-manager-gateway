@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from starlette.requests import Request
 from test_personal_credentials_api import credential_console
 
-from mcp_manager.catalog_models import CatalogEntry, CatalogGeneration, CatalogHead
+from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogGeneration, CatalogHead
 from mcp_manager.database import McpServer, User
 from mcp_manager.runtime import GatewayError
 

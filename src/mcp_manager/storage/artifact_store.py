@@ -12,7 +12,7 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from ..catalog_types import ArtifactRef
+from ..catalog.catalog_types import ArtifactRef
 from ..runtime import GatewayError
 from .storage_async import join_task, run_blocking
 

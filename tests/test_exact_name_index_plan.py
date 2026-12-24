@@ -13,7 +13,7 @@ async def test_original_name_hash_has_a_dedicated_lookup_index(dual_db):
 async def test_globally_missing_exact_name_does_not_stage_all_allowed_scopes(db_app, monkeypatch):
     from test_catalog_paged_api import indexed_catalog
 
-    import mcp_manager.catalog_store as module
+    import mcp_manager.catalog.catalog_store as module
 
     row, _ = await indexed_catalog(db_app, 2)
     index = db_app.app.state.catalog.index
@@ -57,7 +57,7 @@ async def test_exact_result_page_starts_from_name_hits_before_allowed_generation
 async def test_unique_exact_hit_stages_only_its_authorized_generation(db_app, monkeypatch):
     from test_catalog_paged_api import indexed_catalog
 
-    import mcp_manager.catalog_store as module
+    import mcp_manager.catalog.catalog_store as module
 
     row, tools = await indexed_catalog(db_app, 2)
     index = db_app.app.state.catalog.index
@@ -85,7 +85,7 @@ async def test_large_exact_hit_set_keeps_all_generations_beyond_probe_limit(db_a
     from sqlalchemy import insert, select
     from test_catalog_paged_api import indexed_catalog
 
-    from mcp_manager.catalog_models import CatalogEntry, CatalogGeneration
+    from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogGeneration
 
     _row, tools = await indexed_catalog(db_app, 1)
     index = db_app.app.state.catalog.index

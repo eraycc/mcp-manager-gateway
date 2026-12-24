@@ -11,8 +11,8 @@ from alembic.config import Config
 from sqlalchemy import MetaData, Table, inspect, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog_store import CatalogStore, scope_key
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_store import CatalogStore, scope_key
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.config import PACKAGE_ROOT, Settings
 from mcp_manager.database import Database, McpServer, SystemSetting
 from mcp_manager.jobs.job_models import JobRecord, JobResult
@@ -179,7 +179,7 @@ async def test_copy_failure_keeps_source_and_resume_does_not_duplicate(db_settin
     try:
         await database.initialize()
         assert CACHE_TABLES.isdisjoint(await table_names(database))
-        from mcp_manager.catalog_models import CatalogEntry, CatalogTerm
+        from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogTerm
         async with database.derived.session() as session:
             assert len(list((await session.scalars(select(CatalogEntry))).all())) == 1
             assert len(list((await session.scalars(select(CatalogTerm))).all())) == 1

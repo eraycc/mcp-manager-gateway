@@ -8,8 +8,8 @@ from test_storage_migration import legacy_store
 
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.proposals.catalog_control import CatalogControl
-from mcp_manager.catalog_store import CatalogStore
-from mcp_manager.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_store import CatalogStore
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import Database, McpServer, SystemSetting
 
 

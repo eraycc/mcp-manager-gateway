@@ -7,7 +7,7 @@ from starlette.requests import Request
 from test_exact_route_scalability import gateway_context, invoke
 from test_resource_compat import enabled_context, resource_catalog
 
-from mcp_manager.catalog import alias
+from mcp_manager.catalog.catalog import alias
 from mcp_manager.database import ApiToken
 
 

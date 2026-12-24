@@ -33,7 +33,7 @@ def test_cache_artifact_failure_closes_connection_and_gate(tmp_path, monkeypatch
 async def test_catalog_index_failure_closes_both_artifact_owners(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("catalog index initialization failed")
-    monkeypatch.setattr("mcp_manager.catalog.CatalogStore", fail)
+    monkeypatch.setattr("mcp_manager.catalog.catalog.CatalogStore", fail)
     app = create_app(Settings(data_dir=tmp_path, secret_key="constructor-cleanup"))
     with pytest.raises(RuntimeError, match="initialization"):
         async with app.router.lifespan_context(app):
