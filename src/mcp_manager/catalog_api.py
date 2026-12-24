@@ -131,7 +131,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         if row.id in credentials:
             item["personal_credentials"] = credentials[row.id]
         items.append(item)
-    from .http_budget import ensure_json_budget
+    from .network.http_budget import ensure_json_budget
 
     result = {"items": items, "total": total, "page": page, "page_size": page_size, "order_total": order_total,
               "total_pages": (total + page_size - 1) // page_size}
@@ -317,7 +317,7 @@ async def diagnose(data: dict, request: Request, user=ADMIN):
         )
         try:
             value = await runtime.discover(spec, lease.id)
-            from .http_budget import ensure_json_budget
+            from .network.http_budget import ensure_json_budget
 
             if data.get("summary"):
                 from .skills import discovery_resource_counts
@@ -533,7 +533,7 @@ async def capability_definition(server_id: str, kind: str, name: str, request: R
 async def cached_tools(server_id: str, request: Request, user=USER):
     actor, row = await indexed_permission(request, server_id, configuration=True)
     cat = request.app.state.catalog
-    from .http_budget import ensure_json_budget
+    from .network.http_budget import ensure_json_budget
 
     # Reject the old full-list response before its historical double deepcopy.
     key = cat.cache_key(row, actor.id)
@@ -562,7 +562,7 @@ async def refresh(server_id: str, request: Request, user=ADMIN):
         result = cat.cached(await cat.get(server_id), user.id)
     else:
         result = await cat.refresh_index(server_id, user.id, authorize=web_authorizer(request))
-    from .http_budget import ensure_json_budget
+    from .network.http_budget import ensure_json_budget
 
     await ensure_json_budget(result, max_bytes=1048576)
     await web_authorizer(request)()

@@ -6,7 +6,7 @@ import httpx
 import httpx2
 import pytest
 
-from mcp_manager import outbound, system_proxy
+from mcp_manager.network import outbound, system_proxy
 from mcp_manager.database import SystemSetting
 
 

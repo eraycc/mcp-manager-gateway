@@ -28,7 +28,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
 from .environment import connection_config, environment_value, stdio_environment
-from .outbound import get_outbound_client
+from .network.outbound import get_outbound_client
 from .runtime import GatewayError, ServerSpec
 
 BUILTIN_TRANSPORTS = {"stdio", "streamable-http", "sse", "rest"}

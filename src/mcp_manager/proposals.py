@@ -272,7 +272,7 @@ async def listing(request: Request, q: str = "", status: str = "", page: int = 1
         "page": page, "page_size": page_size, "total_pages": math.ceil(total / page_size),
         "indexing_needed": bool(missing),
     }
-    from .http_budget import ensure_json_budget
+    from .network.http_budget import ensure_json_budget
 
     await ensure_json_budget(result)
     await web_authorizer(request)()
@@ -447,7 +447,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             return {"ok": False, "status": "superseded", "run_id": run_id, "tested_revision": tested_revision}
         response = {"ok": True, **result, **({"capabilities": discovered} if not summary else {}),
                     "run_id": run_id, "tested_revision": tested_revision}
-        from .http_budget import ensure_json_budget
+        from .network.http_budget import ensure_json_budget
 
         await ensure_json_budget(response, max_bytes=16384 if summary else 1048576)
         await web_authorizer(request)()

@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from mcp_manager import outbound
+from mcp_manager.network import outbound
 from mcp_manager.database import User
 
 ENDPOINT = "/api/v1/settings/outbound-proxy"
@@ -80,7 +80,7 @@ async def test_ca_upload_validates_replaces_retains_and_removes(db_app):
 
 
 async def test_ca_upload_rechecks_admin_and_never_publishes_after_revocation(db_app, monkeypatch):
-    from mcp_manager import outbound_ca
+    from mcp_manager.network import outbound_ca
 
     original = outbound_ca.persist_ca
     async def revoke_after_validation(*args):

@@ -19,7 +19,7 @@ from .database import McpServer
 from .derived_cache import DerivedCache
 from .derived_models import CatalogServer
 from .embedding_models import EmbeddingVector
-from .outbound import get_outbound_client
+from .network.outbound import get_outbound_client
 from .runtime import GatewayError
 from .storage_async import run_blocking
 

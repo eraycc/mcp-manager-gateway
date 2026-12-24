@@ -9,8 +9,8 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from . import outbound
-from .catalog import web_authorizer
-from .database import SystemSetting, invalidate_setting_cache
+from ..catalog import web_authorizer
+from ..database import SystemSetting, invalidate_setting_cache
 
 MAX_CA_BYTES = 1024 * 1024
 CA_FILENAME = "proxy-ca.pem"

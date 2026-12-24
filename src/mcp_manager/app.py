@@ -13,19 +13,9 @@ from filelock import FileLock, Timeout
 from jsonschema import ValidationError
 from sqlalchemy import select
 
-from . import (
-    audit_api,
-    catalog_api,
-    credentials_api,
-    embedding_api,
-    identity,
-    leases_api,
-    oauth_metadata,
-    operations_api,
-    outbound_api,
-    proposals,
-    storage_api,
-)
+from . import audit_api, catalog_api, credentials_api, embedding_api, identity, leases_api, oauth_metadata, operations_api
+from .network import outbound_api
+from . import proposals, storage_api
 from .audit_context import AuditContextMiddleware
 from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
@@ -361,7 +351,7 @@ def create_app(config=None):
             state.identity_rates = identity.IdentityRateLimiter(
                 max_entries=config.identity_rate_limit_entries,
             )
-            from .outbound import _current_loader, load_config
+            from .network.outbound import _current_loader, load_config
 
             outbound_token = _current_loader.set(lambda: load_config(state))
             base.callback(_current_loader.reset, outbound_token)
@@ -526,7 +516,7 @@ def create_app(config=None):
     from .cors import GatewayCORSMiddleware
     app.add_middleware(GatewayCORSMiddleware, root_app=app)
     app.add_middleware(AuditContextMiddleware)
-    from .outbound import OutboundContextMiddleware
+    from .network.outbound import OutboundContextMiddleware
     app.add_middleware(OutboundContextMiddleware, root_app=app)
     frontend = PACKAGE_ROOT / "static"
     if frontend.exists():

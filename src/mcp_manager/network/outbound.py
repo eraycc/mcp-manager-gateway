@@ -14,7 +14,7 @@ from urllib.request import getproxies_environment
 import anyio
 import httpx
 
-from .database import get_setting
+from ..database import get_setting
 from .outbound_rules import canonical_host, matches
 from .outbound_rules import parse_rule as _entry
 from .system_proxy import system_proxy
@@ -190,7 +190,7 @@ def build_client(config, url, module=httpx, *, sni_hostname=None, routing=None, 
             context = verify
         options["proxy"] = module.Proxy(proxy, ssl_context=context)
     if sni_hostname and proxy and urlsplit(proxy).scheme in {"http", "https"}:
-        from .oauth_proxy import PinnedProxyTransport
+        from ..oauth_proxy import PinnedProxyTransport
 
         transport_options = {key: options.pop(key) for key in
                              ("proxy", "verify", "cert", "trust_env", "http1", "http2", "limits") if key in options}

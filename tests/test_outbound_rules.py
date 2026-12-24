@@ -3,7 +3,7 @@ import socket
 
 import pytest
 
-from mcp_manager import outbound
+from mcp_manager.network import outbound
 
 
 @pytest.mark.parametrize("entry,url,hit", [

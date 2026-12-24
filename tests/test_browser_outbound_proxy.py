@@ -8,7 +8,7 @@ pytest_plugins = ("test_browser_profile_settings",)
 
 
 async def test_proxy_settings_disabled_validation_and_persistence(running_gateway, monkeypatch):
-    from mcp_manager import outbound
+    from mcp_manager.network import outbound
 
     _app, web, url, _, _ = running_gateway
     calls = []
