@@ -165,7 +165,7 @@ async def _backup(db, receipt, tables):
 async def _copy_legacy_tables(db, tables, receipt):
     from .catalog_models import CatalogEntry, CatalogGeneration
     from .catalog_terms import insert_term_rows
-    from .derived_models import CatalogServer, DerivedBase
+    from .storage.derived_models import CatalogServer, DerivedBase
 
     server_table = tables["mcp_servers"]
     async for rows in _batches(db.engine, server_table):
@@ -261,7 +261,7 @@ async def _copy_objects(db, tables):
 
 def _target_query(name):
     from .catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
-    from .derived_models import DerivedBase
+    from .storage.derived_models import DerivedBase
 
     if name != "catalog_terms":
         return DerivedBase.metadata.tables[name]
@@ -406,8 +406,8 @@ async def _controls(db, receipt):
 
 
 async def initialize_storage(db, *, allow_migration=None, runtime_guard=None):
-    from .derived_index import DerivedIndex
-    from .derived_models import DerivedBase
+    from .storage.derived_index import DerivedIndex
+    from .storage.derived_models import DerivedBase
 
     settings = db.settings
     lock = FileLock(str(settings.data_dir / "storage-upgrade.lock"), timeout=0, thread_local=False)

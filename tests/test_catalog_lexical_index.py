@@ -7,7 +7,7 @@ from mcp_manager.catalog_models import CatalogTerm
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.derived_models import index_key
+from mcp_manager.storage.derived_models import index_key
 
 
 async def make_store(dual_db, db_settings):

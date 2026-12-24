@@ -24,7 +24,7 @@ from .catalog_types import CatalogScope
 from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
 from .database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from .db_types import strict_json_dumps
-from .derived_cache import DerivedCache
+from .storage.derived_cache import DerivedCache
 from .diagnostics import SECRET_KEYS, safe_gateway_error
 from .identity.identity import public as public_model
 from .identity.identity import revalidate_user

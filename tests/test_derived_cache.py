@@ -3,8 +3,8 @@ import importlib.util
 
 
 def cache_type():
-    assert importlib.util.find_spec("mcp_manager.derived_cache"), "Need indexed CAS cache"
-    from mcp_manager.derived_cache import DerivedCache
+    assert importlib.util.find_spec("mcp_manager.storage.derived_cache"), "Need indexed CAS cache"
+    from mcp_manager.storage.derived_cache import DerivedCache
     return DerivedCache
 
 
@@ -59,7 +59,7 @@ def test_identical_permanent_cache_update_reuses_verified_body_without_staging(t
 
 
 def test_repeated_metadata_reads_reuse_bounded_connection_and_observe_peer(tmp_path, monkeypatch):
-    import mcp_manager.derived_cache as module
+    import mcp_manager.storage.derived_cache as module
 
     first = cache_type()(tmp_path, "catalog")
     second = cache_type()(tmp_path, "catalog")

@@ -3,7 +3,7 @@ import pytest
 from filelock import FileLock
 
 from mcp_manager.artifact_store import ArtifactStore
-from mcp_manager.derived_cache import DerivedCache
+from mcp_manager.storage.derived_cache import DerivedCache
 
 
 @pytest.mark.parametrize("warm", [False, True])

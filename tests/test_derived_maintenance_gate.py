@@ -18,7 +18,7 @@ def test_active_repository_defers_maintenance_and_closed_owner_is_reaped(tmp_pat
 
 
 async def test_derived_session_and_cache_share_maintenance_boundary(dual_db, db_settings):
-    from mcp_manager.derived_cache import DerivedCache
+    from mcp_manager.storage.derived_cache import DerivedCache
     cache = DerivedCache(db_settings.data_dir, "catalog")
     try:
         async with dual_db.derived.locked():

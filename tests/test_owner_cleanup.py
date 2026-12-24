@@ -58,7 +58,7 @@ async def test_disabled_live_user_and_disabled_server_do_not_lose_current_cache(
 
 
 async def test_deleted_service_parent_is_removed_after_bounded_generation_gc(db_app):
-    from mcp_manager.derived_models import CatalogServer
+    from mcp_manager.storage.derived_models import CatalogServer
     from mcp_manager.retention import run_storage_retention
 
     _owner, row = await personal_scope(db_app)

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import now
 from ..db_types import UTCDateTime
-from ..derived_models import DerivedBase
+from ..storage.derived_models import DerivedBase
 
 
 class EmbeddingVector(DerivedBase):

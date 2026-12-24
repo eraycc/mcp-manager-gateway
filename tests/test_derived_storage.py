@@ -48,7 +48,7 @@ async def test_legacy_and_new_same_day_sources_survive_rebuild_and_delete(tmp_pa
 
 
 def test_legacy_index_renames_only_after_all_connections_close(tmp_path):
-    from mcp_manager.derived_index import prepare_index_path
+    from mcp_manager.storage.derived_index import prepare_index_path
 
     folder = tmp_path / "indexes"
     folder.mkdir()
@@ -73,7 +73,7 @@ def test_legacy_index_renames_only_after_all_connections_close(tmp_path):
 
 
 def test_conflicting_index_paths_are_never_overwritten(tmp_path):
-    from mcp_manager.derived_index import prepare_index_path
+    from mcp_manager.storage.derived_index import prepare_index_path
 
     folder = tmp_path / "indexes"
     folder.mkdir()

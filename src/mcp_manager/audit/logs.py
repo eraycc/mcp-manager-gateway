@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..catalog import SECRET_KEYS
-from ..derived_index import prepare_index_path
+from ..storage.derived_index import prepare_index_path
 from .log_index_migrations import migrate_call_index
 from .log_sources import LogSources
 from ..runtime import GatewayError

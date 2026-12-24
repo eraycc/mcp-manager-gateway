@@ -17,8 +17,8 @@ from .catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, Cat
 from .catalog_types import ArtifactRef, CatalogPage, CatalogScope, GenerationRef, ToolRef
 from .database import McpServer, now, uid
 from .db_types import strict_json_dumps
-from .derived_models import CatalogServer
-from .derived_queries import ALLOWED, query_generations
+from .storage.derived_models import CatalogServer
+from .storage.derived_queries import ALLOWED, query_generations
 from .runtime import GatewayError
 
 

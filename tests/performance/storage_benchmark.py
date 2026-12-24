@@ -114,7 +114,7 @@ async def seed(db, artifacts):
     index = derived or db
     if derived:
         from mcp_manager.proposals.catalog_control import CatalogControl
-        from mcp_manager.derived_models import CatalogServer
+        from mcp_manager.storage.derived_models import CatalogServer
         for start in range(0, len(servers), 250):
             async with derived.locked() as session:
                 await session.execute(insert(CatalogServer), [{

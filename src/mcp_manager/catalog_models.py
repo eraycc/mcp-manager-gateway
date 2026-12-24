@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .database import Base, now, uid
 from .db_types import UTCDateTime
-from .derived_models import DerivedBase, default_index_key
+from .storage.derived_models import DerivedBase, default_index_key
 
 
 class ArtifactObject(DerivedBase):

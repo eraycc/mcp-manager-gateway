@@ -48,8 +48,8 @@ class DerivedIndex:
         from sqlalchemy import event
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from .database import Base
-        from .db_types import strict_json_dumps
+        from ..database import Base
+        from ..db_types import strict_json_dumps
 
         self.path = prepare_index_path(database.settings.data_dir)
         self.engine = create_async_engine(
@@ -67,7 +67,7 @@ class DerivedIndex:
 
         main_bindings = {table: database.engine for table in Base.metadata.tables.values()}
         self._sessions = async_sessionmaker(self.engine, binds=main_bindings, expire_on_commit=False)
-        from .storage_gate import StorageGate
+        from ..storage_gate import StorageGate
         self.gate = StorageGate(database.settings.data_dir)
 
     @contextlib.asynccontextmanager

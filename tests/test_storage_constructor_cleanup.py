@@ -4,7 +4,7 @@ import pytest
 from mcp_manager.app import create_app
 from mcp_manager.artifact_store import ArtifactStore
 from mcp_manager.config import Settings
-from mcp_manager.derived_cache import DerivedCache
+from mcp_manager.storage.derived_cache import DerivedCache
 
 
 def assert_no_leases(root):
@@ -24,7 +24,7 @@ def test_artifact_inventory_failure_releases_admission_gate(tmp_path, monkeypatc
 def test_cache_artifact_failure_closes_connection_and_gate(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("artifact initialization failed")
-    monkeypatch.setattr("mcp_manager.derived_cache.ArtifactStore", fail)
+    monkeypatch.setattr("mcp_manager.storage.derived_cache.ArtifactStore", fail)
     with pytest.raises(RuntimeError, match="initialization"):
         DerivedCache(tmp_path, "catalog")
     assert_no_leases(tmp_path)

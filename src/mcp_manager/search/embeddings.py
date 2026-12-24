@@ -16,8 +16,8 @@ from ..catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, Ca
 from ..catalog_store import generation_scope, scope_key
 from ..catalog_types import ArtifactRef, CatalogScope
 from ..database import McpServer
-from ..derived_cache import DerivedCache
-from ..derived_models import CatalogServer
+from ..storage.derived_cache import DerivedCache
+from ..storage.derived_models import CatalogServer
 from .embedding_models import EmbeddingVector
 from ..network.outbound import get_outbound_client
 from ..runtime import GatewayError

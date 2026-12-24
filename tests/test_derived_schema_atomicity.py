@@ -8,8 +8,8 @@ from mcp_manager.database import Database
 
 
 async def test_derived_schema_ddl_is_rolled_back_before_retry(tmp_path, monkeypatch):
-    from mcp_manager import derived_schema
-    from mcp_manager.derived_index import DerivedIndex
+    from mcp_manager.storage import derived_schema
+    from mcp_manager.storage.derived_index import DerivedIndex
     db = Database(Settings(data_dir=tmp_path, secret_key="ddl-fault-test"))
     db.derived = DerivedIndex(db)
     original = derived_schema.migrate_derived_schema

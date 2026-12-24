@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
 from .catalog_models import CatalogTerm, CatalogWord
-from .derived_models import index_key
+from .storage.derived_models import index_key
 from .runtime import GatewayError
 
 
