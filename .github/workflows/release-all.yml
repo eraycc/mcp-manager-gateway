@@ -126,6 +126,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -133,12 +135,36 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Generate release notes
+        shell: bash
+        run: |
+          VERSION="v${{ needs.check-version.outputs.local_version }}"
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          echo "## Change Content" > notes.md
+          echo "" >> notes.md
+          if [ -n "$PREV_TAG" ]; then
+            git log "${PREV_TAG}..HEAD" --no-merges --format="- %s" >> notes.md
+          else
+            git log --no-merges --format="- %s" >> notes.md
+          fi
+          echo "" >> notes.md
+          echo "## Full Changelog" >> notes.md
+          if [ -n "$PREV_TAG" ]; then
+            echo "https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${VERSION}" >> notes.md
+          else
+            echo "https://github.com/${{ github.repository }}/releases/tag/${VERSION}" >> notes.md
+          fi
+
+          echo "=== notes.md ==="
+          cat notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.check-version.outputs.local_version }}
           name: v${{ needs.check-version.outputs.local_version }}
-          generate_release_notes: true
+          file: notes.md
           files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
