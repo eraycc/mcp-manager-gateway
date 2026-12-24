@@ -52,7 +52,7 @@ from mcp_manager.config import Settings
 from mcp_manager.credentials import CredentialStore
 from mcp_manager.database import Database, McpServer, now
 from mcp_manager.db_types import strict_json_dumps
-from mcp_manager.embeddings import EmbeddingIndex
+from mcp_manager.search.embeddings import EmbeddingIndex
 from mcp_manager.gateway import Gateway
 from mcp_manager.runtime import Runtime
 

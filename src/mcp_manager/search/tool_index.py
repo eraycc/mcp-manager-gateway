@@ -119,8 +119,8 @@ def fingerprint(value):
 
 def paginate(items, *, cursor, limit, version, key):
     """Compatibility paginator for the former items-only discovery budget."""
-    from .paging import decode_cursor, encode_cursor
-    from .runtime import GatewayError
+    from ..paging import decode_cursor, encode_cursor
+    from ..runtime import GatewayError
 
     offset = decode_cursor(cursor, version, key)
     if cursor and offset >= len(items):

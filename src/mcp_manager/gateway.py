@@ -682,7 +682,7 @@ class Gateway:
                                   "cache_ref": [provider.id, provider.revision],
                                   "cache_capability": [provider.id, catalog_owner(provider.isolation, user.id if user else None),
                                                        kind, hashlib.sha256(exact.encode()).hexdigest()]})
-            from .embedding_api import load_embedding_config
+            from .search.embedding_api import load_embedding_config
             config = await load_embedding_config(self.app.state)
             scope = hashlib.sha256(
                 json.dumps([user.id if user else "anonymous", token.id if token else "", "resources"]).encode()
@@ -710,7 +710,7 @@ class Gateway:
                      if matches(item := public_summary(providers[server], "resource", value), arguments)]
         await authorize_search()
         from .paging import bounded_mcp_page
-        from .tool_index import fingerprint
+        from .search.tool_index import fingerprint
         guides = guide_results(self, arguments)
         items = snapshots + guides + items
         # Cursor is not itself part of the query binding.
@@ -1035,7 +1035,7 @@ class Gateway:
         return await get_setting(self.app.state.db, "exposeNativeResources", True) is True
 
     async def native_page(self, ctx, params, *, kind):
-        from .tool_index import fingerprint
+        from .search.tool_index import fingerprint
 
         user, token, allowed = await self.principal(ctx.request)
         factories = {

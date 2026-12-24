@@ -4,8 +4,8 @@ import math
 import httpx
 import pytest
 
-from mcp_manager.embeddings import EmbeddingIndex
-from mcp_manager.tool_index import document, rank
+from mcp_manager.search.embeddings import EmbeddingIndex
+from mcp_manager.search.tool_index import document, rank
 
 
 def config(**overrides):

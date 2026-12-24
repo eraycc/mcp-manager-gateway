@@ -8,7 +8,7 @@ from catalog_fixture import catalog_tools, publish_tools
 from test_embeddings import config
 from test_progressive_discovery import discovery_env, payload  # noqa: F401
 
-from mcp_manager.embeddings import EmbeddingIndex
+from mcp_manager.search.embeddings import EmbeddingIndex
 from mcp_manager.runtime import GatewayError
 
 

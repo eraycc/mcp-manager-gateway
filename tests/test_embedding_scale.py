@@ -8,7 +8,7 @@ from mcp_manager.artifact_store import ArtifactStore
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.embedding_models import EmbeddingVector
+from mcp_manager.search.embedding_models import EmbeddingVector
 
 
 CONFIG = {
@@ -57,7 +57,7 @@ async def prepared_catalog(dual_db, db_settings):
 
 @pytest.mark.asyncio
 async def test_large_directory_does_not_build_vectors_in_query(dual_db, db_settings, monkeypatch):
-    from mcp_manager.embeddings import EmbeddingIndex
+    from mcp_manager.search.embeddings import EmbeddingIndex
 
     artifacts, _store, scope, generation, candidates = await prepared_catalog(dual_db, db_settings)
     embeddings = EmbeddingIndex(db_settings.data_dir, db=dual_db, artifacts=artifacts)
@@ -105,7 +105,7 @@ async def test_large_directory_does_not_build_vectors_in_query(dual_db, db_setti
 
 @pytest.mark.asyncio
 async def test_semantic_timeout_and_revocation_fall_back_safely(dual_db, db_settings, monkeypatch):
-    from mcp_manager.embeddings import EmbeddingIndex
+    from mcp_manager.search.embeddings import EmbeddingIndex
     from mcp_manager.runtime import GatewayError
 
     artifacts, _store, scope, generation, candidates = await prepared_catalog(dual_db, db_settings)
@@ -149,7 +149,7 @@ async def test_semantic_timeout_and_revocation_fall_back_safely(dual_db, db_sett
 
 @pytest.mark.asyncio
 async def test_pending_builder_resumes_partially_built_generation(dual_db, db_settings, monkeypatch):
-    from mcp_manager.embeddings import EmbeddingIndex
+    from mcp_manager.search.embeddings import EmbeddingIndex
 
     artifacts, _store, scope, generation, _candidates = await prepared_catalog(dual_db, db_settings)
     embeddings = EmbeddingIndex(db_settings.data_dir, db=dual_db, artifacts=artifacts)

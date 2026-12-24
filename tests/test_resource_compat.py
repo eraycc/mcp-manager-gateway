@@ -118,7 +118,7 @@ async def test_resource_vectors_include_descriptions_without_uris(db_app, monkey
         "min_similarity": 0.5,
     })
     assert configured.status_code == 200
-    from mcp_manager.embedding_api import load_embedding_config
+    from mcp_manager.search.embedding_api import load_embedding_config
     config = await load_embedding_config(state)
     inputs = []
     async def embed(endpoint, model, key, timeout, texts, **kwargs):

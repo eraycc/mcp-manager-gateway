@@ -227,4 +227,6 @@ async def set_setting(db: Database, key: str, value: Any) -> None:
 
 
 # Register auxiliary models after Base and the identity models exist (shared Alembic metadata).
-from . import catalog_control, catalog_models, embedding_models, job_models  # noqa: F401
+from . import catalog_control, catalog_models  # noqa: F401
+from .search import embedding_models  # noqa: F401
+from . import job_models  # noqa: F401

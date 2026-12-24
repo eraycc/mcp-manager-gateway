@@ -14,7 +14,9 @@ from jsonschema import ValidationError
 from sqlalchemy import select
 
 from .audit import audit_api
-from . import catalog_api, credentials_api, embedding_api, identity, leases_api, oauth_metadata, operations_api
+from . import catalog_api, credentials_api
+from .search import embedding_api
+from . import identity, leases_api, oauth_metadata, operations_api
 from .network import outbound_api
 from . import proposals, storage_api
 from .audit.audit_context import AuditContextMiddleware
@@ -22,7 +24,7 @@ from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .credentials import CredentialStore
 from .database import ApiToken, Database, McpServer, User, get_setting, now
-from .embeddings import EmbeddingIndex
+from .search.embeddings import EmbeddingIndex
 from .job_store import JobStore
 from .jobs import Jobs
 from .audit.logs import LogStore
@@ -250,7 +252,7 @@ async def _scheduled_refresh(app):
 
 
 async def _build_embeddings(app):
-    from .embedding_api import load_embedding_config
+    from .search.embedding_api import load_embedding_config
 
     app.state.embeddings.schedule_pending_build(await load_embedding_config(app.state))
 

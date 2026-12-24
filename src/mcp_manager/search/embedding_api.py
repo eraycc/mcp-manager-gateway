@@ -4,9 +4,9 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .catalog import web_authorizer
-from .database import SystemSetting
-from .identity import admin_user
+from ..catalog import web_authorizer
+from ..database import SystemSetting
+from ..identity import admin_user
 
 router = APIRouter(prefix="/api/v1/settings/embedding")
 ADMIN = Depends(admin_user)
@@ -114,7 +114,7 @@ async def update_embedding_settings(data: dict, request: Request, user=ADMIN):
             row.value = sealed
     if ((previous.get("base_url"), previous.get("model")) != (candidate["base_url"], candidate["model"])
             or (candidate["enabled"] and not previous.get("enabled"))):
-        from .retention import cache_changed
+        from ..retention import cache_changed
 
         await cache_changed(request.app.state)
     return _public(candidate)

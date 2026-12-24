@@ -1,7 +1,7 @@
 """Large tool schemas remain whole and every bounded page can be traversed."""
 import pytest
 
-from mcp_manager import tool_index
+from mcp_manager.search import tool_index
 from mcp_manager.runtime import GatewayError
 
 

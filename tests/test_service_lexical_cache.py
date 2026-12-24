@@ -22,7 +22,7 @@ async def test_real_discovery_reuses_scores_and_recomputes_after_directory_chang
     from test_catalog_paged_api import indexed_catalog
     from test_exact_route_scalability import gateway_context, invoke
 
-    from mcp_manager import tool_index
+    from mcp_manager.search import tool_index
     from mcp_manager.database import McpServer
 
     row, _tools = await indexed_catalog(db_app, 3)

@@ -20,7 +20,7 @@ def test_layers_keep_small_capacity_regressions_and_static_budgets_daily():
 
 def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path, monkeypatch):
     assert affected_selection(["src/mcp_manager/identity.py"]) is None
-    assert affected_selection(["src/mcp_manager/embedding_models.py"]) is None
+    assert affected_selection(["src/mcp_manager/search/embedding_models.py"]) is None
     assert affected_selection(["src/mcp_manager/oauth_config.py"]) is None
     assert affected_selection(["src/mcp_manager/new_module.py"]) is None
     assert affected_selection(["tests/conftest.py"]) is None

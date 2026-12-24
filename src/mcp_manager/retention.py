@@ -21,8 +21,8 @@ from .catalog_models import (
 )
 from .catalog_types import ArtifactRef
 from .database import McpProposal
-from .embedding_models import EmbeddingVector
-from .embeddings import prune_stale_vectors
+from .search.embedding_models import EmbeddingVector
+from .search.embeddings import prune_stale_vectors
 from .job_models import JobResult
 from .storage_async import run_blocking
 

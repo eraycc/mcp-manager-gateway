@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from .discovery import result_json, validation_error
 from .paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from .runtime import GatewayError
-from .tool_index import fingerprint, tokens
+from .search.tool_index import fingerprint, tokens
 
 KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"), ("skills", "skill"))
 MAX_CANDIDATES = 200
@@ -91,7 +91,7 @@ def guide_results(gateway, arguments):
 
 
 async def resource_page(gateway, request, arguments):
-    from .embedding_api import load_embedding_config
+    from .search.embedding_api import load_embedding_config
     from .gateway import RESOURCE_TOOLS
 
     schema = RESOURCE_TOOLS[0]["inputSchema"]

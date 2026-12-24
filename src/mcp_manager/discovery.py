@@ -10,7 +10,7 @@ from referencing.exceptions import Unresolvable
 from .paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
 from .runtime import GatewayError
 from .schema_validation import LOCAL_SCHEMA_REGISTRY
-from .tool_index import document, fingerprint, normalize, query_text, rank, schema_text
+from .search.tool_index import document, fingerprint, normalize, query_text, rank, schema_text
 
 PAGING = {
     "limit": {"type": "integer", "minimum": 1, "maximum": 100,
@@ -401,7 +401,7 @@ class Discovery:
         return user, token, rows, services, scopes, indexed, expected
 
     async def search(self, name, arguments, request):
-        from .embedding_api import load_embedding_config
+        from .search.embedding_api import load_embedding_config
 
         arguments = validate_meta(name, arguments)
         user, token, rows, services, scopes, indexed, expected = await self.summary_snapshot(request)
@@ -421,7 +421,7 @@ class Discovery:
         async def lexical_scores(documents, query):
             from .directory_snapshot import retained_bytes
             from .storage_async import run_blocking
-            from .tool_index import lexical
+            from .search.tool_index import lexical
             key = fingerprint([expected, embedding_scope, normalize(query)])
             version = expected[-1]
             scores = self.snapshots.get_scores(key, version)

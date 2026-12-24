@@ -8,7 +8,7 @@ from test_embedding_scale import CONFIG
 
 from mcp_manager.catalog_models import CatalogEntry
 from mcp_manager.database import McpServer, now
-from mcp_manager.embedding_models import EmbeddingVector
+from mcp_manager.search.embedding_models import EmbeddingVector
 from mcp_manager.retention import run_storage_retention
 
 
@@ -161,7 +161,7 @@ async def test_legacy_resource_cache_follows_exact_definition_changes(db_app, in
     import hashlib
     import json
 
-    from mcp_manager.embeddings import resource_vector_hash
+    from mcp_manager.search.embeddings import resource_vector_hash
 
     row, scope, tools, _requests = indexed_vectors
     state = db_app.app.state

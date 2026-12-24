@@ -190,7 +190,7 @@ def tool_annotation_summary(annotations):
 
 
 def searchable_text(entry):
-    from .tool_index import normalize, schema_text
+    from .search.tool_index import normalize, schema_text
 
     text = " ".join(str(entry.get(key, "")) for key in ("name", "title", "description"))
     text += " " + schema_text(entry.get("inputSchema", {}))
@@ -322,7 +322,7 @@ class CatalogStore:
                 generation.status = "ready"
                 generation.published_at = generation.published_at or now()
                 head.generation_id, head.status, head.pending_id = identity, "ready", None
-                from .embedding_models import EmbeddingVector
+                from .search.embedding_models import EmbeddingVector
                 await session.execute(delete(EmbeddingVector).where(
                     EmbeddingVector.scope_key == generation.scope_key,
                     EmbeddingVector.generation_id != identity))
@@ -433,7 +433,7 @@ class CatalogStore:
                 from .skills import summary as skill_summary
                 summary.update(skill_summary(entry))
             if kind != "tools":
-                from .embeddings import resource_vector_hash
+                from .search.embeddings import resource_vector_hash
 
                 summary["semantic_hash"] = resource_vector_hash(summary if kind == "skills" else entry)
             if kind in {"resources", "templates"}:
@@ -582,7 +582,7 @@ class CatalogStore:
             generation.counts, generation.digest = counts, accumulator.hexdigest()
             generation.details = dict(generation.details or {}, tools_preview=sorted(preview),
                                       generated_description=generated)
-            from .embeddings import reuse_generation_vectors
+            from .search.embeddings import reuse_generation_vectors
 
             await reuse_generation_vectors(session, head.generation_id, generation)
             generation.status = "pending_control"

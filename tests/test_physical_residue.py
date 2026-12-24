@@ -9,8 +9,8 @@ from test_embedding_scale import CONFIG
 
 from mcp_manager.catalog_models import CatalogEntry, CatalogHead
 from mcp_manager.database import McpServer
-from mcp_manager.embedding_models import EmbeddingVector
-from mcp_manager.embeddings import _settings, prune_stale_vectors
+from mcp_manager.search.embedding_models import EmbeddingVector
+from mcp_manager.search.embeddings import _settings, prune_stale_vectors
 from mcp_manager.retention import collect_objects, run_startup_cache_cleanup
 
 
