@@ -22,6 +22,28 @@ uv run mmg --version
 
 公开文档只写稳定功能和通用示例，不加入开发现场、个人路径、真实凭据或内部过程记录。
 
+### 后端结构
+
+`src/mcp_manager/` 的 `app.py`、`cli.py` 和 `server.py` 负责组装应用与启动服务。配置、数据库、数据类型、诊断、分页、跨域、版本和环境检查留在顶层。新增功能按职责进入下列目录。
+
+| 子包 | 职责 |
+| --- | --- |
+| `identity/` | 用户、会话和访问令牌 |
+| `upstream_oauth/` | MMG 作为客户端连接上游 MCP 时的授权与凭据 |
+| `gateway/` | MCP 入口、运行时、租约、传输与资源发现 |
+| `catalog/` | 能力目录、清单、导入与内置技能 |
+| `network/` | 出站网络、代理与证书 |
+| `search/` | 向量检索与工具索引 |
+| `storage/` | 持久化、派生数据、备份与保留策略 |
+| `audit/` | 审计与日志 |
+| `proposals/` | 提议、审批和操作回执 |
+| `jobs/` | 后台任务 |
+| `operations/` | 系统设置、更新与翻译 |
+
+从定义模块直接导入符号。传输实现位于 `gateway/transports.py`，插件注册组名仍为 `mcp_manager.transports`。
+
+`tests/test_import_boundaries.py` 使用 Python 语法树检查包间导入。组合入口可以引用所有模块。领域包可以引用核心模块，禁止反向引用入口。跨领域引用和核心、迁移中的历史例外按模块对登记在 `tests/import_boundaries.txt`。例如目录和存储、目录和网关已有双向引用。删除依赖时同步移除记录，避免新增环。
+
 ## 常用验证
 
 ~~~console
