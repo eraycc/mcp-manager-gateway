@@ -56,7 +56,7 @@ async def test_root_pin_disk_validation_keeps_event_loop_responsive(dual_db, mon
 
 
 async def test_root_pin_verifies_every_body_before_committing_any_root(dual_db):
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
 
     store = ArtifactStore(dual_db.settings.data_dir)
     first = await store.put_json({"value": "missing-first"}, max_bytes=4096)

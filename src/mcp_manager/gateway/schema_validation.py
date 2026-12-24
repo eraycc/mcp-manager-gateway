@@ -2,7 +2,7 @@
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from .runtime import GatewayError
+from ..core.errors import GatewayError
 
 LOCAL_SCHEMA_REGISTRY = Registry()
 

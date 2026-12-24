@@ -1,7 +1,7 @@
 """Downstream responses are read incrementally under hard byte budgets."""
 import pytest
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.gateway.transports import read_response_with_budget
 
 

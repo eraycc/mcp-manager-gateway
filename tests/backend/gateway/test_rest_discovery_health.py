@@ -2,7 +2,7 @@
 import httpx
 import pytest
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.gateway.transports import RestConnection
 
 

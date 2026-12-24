@@ -9,7 +9,7 @@ import httpx
 
 from ..diagnostics import diagnostic_secrets
 from .oauth_config import local_host, oauth_url
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT = 8

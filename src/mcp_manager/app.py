@@ -36,7 +36,8 @@ from .audit.logs import LogStore
 from .upstream_oauth.oauth import OAuth
 from .upstream_oauth.oauth import public_router as oauth_public_router
 from .upstream_oauth.oauth import router as oauth_router
-from .gateway.runtime import GatewayError, Lease, Runtime, RuntimeCapacity
+from .core.errors import GatewayError
+from .gateway.runtime import Lease, Runtime, RuntimeCapacity
 from .storage.storage_maintenance import StorageMaintenance
 from .gateway.transports import connect, load_transport_plugins
 

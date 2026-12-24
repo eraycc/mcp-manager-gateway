@@ -12,9 +12,9 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from ..catalog.catalog_types import ArtifactRef
-from ..gateway.runtime import GatewayError
-from .storage_async import join_task, run_blocking
+from ..core.artifacts import ArtifactRef
+from ..core.errors import GatewayError
+from ..core.blocking import join_task, run_blocking
 
 CHUNK_BYTES = 65536
 

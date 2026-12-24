@@ -11,7 +11,7 @@ from backend.upstream_oauth.test_personal_credentials_api import credential_cons
 
 from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogGeneration, CatalogHead
 from mcp_manager.database import McpServer, User
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 AUTH = {
     "bearer": {"type": "bearer", "token": "personal-token"},

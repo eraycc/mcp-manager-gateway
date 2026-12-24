@@ -6,7 +6,7 @@ deletion intent remains authoritative until source and projection cutover.
 import json
 import os
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 from .storage_admission import StorageAdmission
 
 

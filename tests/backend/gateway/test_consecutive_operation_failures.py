@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 import pytest
 from backend.catalog.test_exact_route_scalability import gateway_context, invoke
 
-from mcp_manager.catalog.catalog import alias
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.services import alias
+from mcp_manager.core.errors import GatewayError
 
 
 async def healthy_service(h, kind="oauth", isolation="service"):

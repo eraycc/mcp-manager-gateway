@@ -14,7 +14,7 @@ from mcp.extensions.skills.catalog import SkillCatalog
 from mcp.extensions.skills.client import SkillVerificationError, verify_file
 from mcp.extensions.skills.types import MAX_RESOURCES_PER_SKILL, MAX_TOTAL_SIZE, Skill, skill_name_from_uri
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 GUIDE_URI = "skill://mmg/SKILL.md"
 GUIDE_PROVIDER = SimpleNamespace(id="builtin:mmg", slug="mmg", name="MCP Manager Gateway")
@@ -196,7 +196,7 @@ def _describe_file(uri, result, main):
 
 async def _read_group(batch, read, budget, authorize):
     """Bound both live SDK requests and retained bodies to one small wave."""
-    from ..gateway.runtime import oauth_http_401
+    from ..core.errors import oauth_http_401
 
     async def fetch(uri):
         budget.before_page()

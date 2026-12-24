@@ -29,7 +29,8 @@ from pydantic import ValidationError
 
 from ..environment import connection_config, environment_value, stdio_environment
 from ..network.outbound import get_outbound_client
-from .runtime import GatewayError, ServerSpec
+from ..core.errors import GatewayError
+from ..core.services import ServerSpec
 
 BUILTIN_TRANSPORTS = {"stdio", "streamable-http", "sse", "rest"}
 PLUGINS = {}
@@ -607,7 +608,7 @@ class SdkConnection(CapabilityConnection):
                         yield capability, entries[offset:offset + budget.batch_size]
                 succeeded += 1
             except GatewayError as exc:
-                from .runtime import oauth_http_401
+                from ..core.errors import oauth_http_401
 
                 if oauth_http_401(exc) or exc.code in {"insufficient_scope", "discovery_budget_exceeded"}:
                     raise
@@ -616,7 +617,7 @@ class SdkConnection(CapabilityConnection):
                 errors.append(error)
                 yield "_error", [error]
             except Exception as exc:  # One unsupported capability does not hide the others.
-                from .runtime import oauth_http_401
+                from ..core.errors import oauth_http_401
 
                 if oauth_http_401(exc):
                     raise

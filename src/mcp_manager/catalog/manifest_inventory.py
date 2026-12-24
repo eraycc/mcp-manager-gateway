@@ -10,9 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
 from .catalog_models import ArtifactObject, CatalogManifest, CatalogObjectRef
-from .catalog_types import ArtifactRef
+from ..core.artifacts import ArtifactRef
 from ..database import now
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 MARKER = ',"entries":['
 

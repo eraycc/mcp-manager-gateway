@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..network.outbound import OutboundTransport
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 # Fixed Hugging Face endpoints can use domain-policy proxies with TLS verification.
 # Never apply this route to arbitrary hosts or paths supplied by OAuth metadata.

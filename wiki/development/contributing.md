@@ -28,6 +28,7 @@ uv run mmg --version
 
 | 子包 | 职责 |
 | --- | --- |
+| `core/` | 只依赖标准库的异常、服务定义、文件引用和支持取消的阻塞调用 |
 | `identity/` | 用户、会话和访问令牌 |
 | `upstream_oauth/` | MMG 作为客户端连接上游 MCP 时的授权与凭据 |
 | `gateway/` | MCP 入口、运行时、租约、传输与资源发现 |
@@ -40,7 +41,7 @@ uv run mmg --version
 | `jobs/` | 后台任务 |
 | `operations/` | 系统设置、更新与翻译 |
 
-从定义模块直接导入符号。传输实现位于 `gateway/transports.py`，插件注册组名仍为 `mcp_manager.transports`。
+从定义模块直接导入符号。共享异常 `GatewayError` 位于 `core/errors.py`，服务规格 `ServerSpec` 位于 `core/services.py`。授权回调由身份模块提供。传输实现位于 `gateway/transports.py`，插件注册组名仍为 `mcp_manager.transports`。
 
 `tests/test_import_boundaries.py` 使用 Python 语法树检查包间导入。组合入口可以引用所有模块。领域包可以引用核心模块，禁止反向引用入口。跨领域引用和核心、迁移中的历史例外按模块对登记在 `tests/import_boundaries.txt`。例如目录和存储、目录和网关已有双向引用。删除依赖时同步移除记录，避免新增环。
 

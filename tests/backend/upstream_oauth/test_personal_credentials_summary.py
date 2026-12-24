@@ -5,7 +5,7 @@ import pytest
 from backend.catalog.test_personal_capability_refresh import refresh_console
 
 from mcp_manager.database import User
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.mark.parametrize("auth_type", ["bearer", "basic", "api_key", "oauth", "oauth_shared"])

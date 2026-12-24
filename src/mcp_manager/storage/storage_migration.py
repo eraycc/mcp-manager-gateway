@@ -22,7 +22,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from ..config import PACKAGE_ROOT
 from ..db_types import strict_json_dumps
-from .storage_async import run_blocking
+from ..core.blocking import run_blocking
 
 LAYOUT_KEY = "_storage_layout"
 FORMAT_VERSION = 2
@@ -241,7 +241,7 @@ async def _copy_object(db, identity, size, namespace):
 
 
 async def _copy_objects(db, tables):
-    from ..catalog.catalog_types import ArtifactRef
+    from ..core.artifacts import ArtifactRef
     from .object_inventory import ObjectInventory
     inventory = await asyncio.to_thread(ObjectInventory, db.settings.data_dir)
     for name in ("job_results", "proposal_test_entries", "catalog_entries", "embedding_vectors"):

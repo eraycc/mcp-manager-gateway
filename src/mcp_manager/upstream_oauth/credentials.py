@@ -5,8 +5,9 @@ from typing import Literal
 
 from sqlalchemy import delete, or_, select
 
+from ..core.services import catalog_owner
 from ..database import SystemSetting, User
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 STATIC_AUTH_FIELDS = {
     "bearer": ("token",),
@@ -31,11 +32,6 @@ OAUTH_TOKEN_FIELDS = {
     "refresh_token",
     "token_type",
 }
-
-
-def catalog_owner(isolation: str, user_id: str | None) -> str:
-    """Return the canonical catalog/runtime owner for an isolation policy."""
-    return user_id or "anonymous" if isolation == "user" else "service"
 
 
 def config_isolation(config: dict) -> Literal["shared", "user"]:

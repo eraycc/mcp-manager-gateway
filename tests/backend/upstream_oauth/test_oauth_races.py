@@ -8,7 +8,7 @@ from backend.upstream_oauth.test_oauth_reauth import oauth_row, save_token
 from backend.upstream_oauth.test_oauth_registration import discovery, server
 
 from mcp_manager.database import User
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_old_401_cannot_invalidate_a_new_generation_of_the_same_token(db_app):

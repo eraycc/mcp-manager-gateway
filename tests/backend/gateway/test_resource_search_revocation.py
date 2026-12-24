@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_manager.database import McpServer
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def resource_fixture(harness):

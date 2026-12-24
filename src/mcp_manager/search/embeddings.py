@@ -14,14 +14,15 @@ from sqlalchemy.orm import aliased
 
 from ..catalog.catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
 from ..catalog.catalog_store import generation_scope, scope_key
-from ..catalog.catalog_types import ArtifactRef, CatalogScope
+from ..core.artifacts import ArtifactRef
+from ..catalog.catalog_types import CatalogScope
 from ..database import McpServer
 from ..storage.derived_cache import DerivedCache
 from ..storage.derived_models import CatalogServer
 from .embedding_models import EmbeddingVector
 from ..network.outbound import get_outbound_client
-from ..gateway.runtime import GatewayError
-from ..storage.storage_async import run_blocking
+from ..core.errors import GatewayError
+from ..core.blocking import run_blocking
 
 MAX_TEXT_CHARS = 16_000
 MAX_DOCUMENTS = 1_000

@@ -16,7 +16,7 @@ from backend.catalog.test_exact_route_scalability import gateway_context, invoke
 
 from mcp_manager import app as app_module
 from mcp_manager.upstream_oauth import oauth as oauth_module
-from mcp_manager.catalog.catalog import alias
+from mcp_manager.core.services import alias
 from mcp_manager.upstream_oauth.credentials import credential_owner
 from mcp_manager.database import McpServer, set_setting
 

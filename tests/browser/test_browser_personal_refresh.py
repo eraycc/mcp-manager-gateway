@@ -7,7 +7,7 @@ from playwright.async_api import async_playwright, expect
 from browser.test_browser_credentials import seed_service
 from browser.test_browser_profile_settings import running_gateway  # noqa: F401
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.mark.parametrize("kind", ["bearer", "oauth_shared"])

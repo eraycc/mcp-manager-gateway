@@ -37,7 +37,8 @@ from sqlalchemy import insert
 from starlette.requests import Request
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog.catalog import Catalog, alias
+from mcp_manager.catalog.catalog import Catalog
+from mcp_manager.core.services import alias
 from mcp_manager.catalog.catalog_models import (
     ArtifactObject,
     CatalogEntry,
@@ -47,7 +48,8 @@ from mcp_manager.catalog.catalog_models import (
 )
 from mcp_manager.catalog.catalog_retrieval import index_document
 from mcp_manager.catalog.catalog_store import digest, scope_key, searchable_text
-from mcp_manager.catalog.catalog_types import ArtifactRef, CatalogScope
+from mcp_manager.core.artifacts import ArtifactRef
+from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.config import Settings
 from mcp_manager.upstream_oauth.credentials import CredentialStore
 from mcp_manager.database import Database, McpServer, now

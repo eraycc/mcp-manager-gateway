@@ -1,7 +1,7 @@
 """Logical completions are idempotent and old outcomes cannot undo new success."""
 from mcp_manager.proposals.catalog_control import CatalogControl
 from mcp_manager.catalog.catalog_store import scope_key
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_duplicate_failure_is_counted_once_and_survives_projection_loss(db_app):

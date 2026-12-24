@@ -16,10 +16,11 @@ from ..catalog.catalog_store import (
     resource_group_counts,
     tool_annotation_summary,
 )
-from ..catalog.catalog_types import ArtifactRef, CatalogPage, GenerationRef
+from ..core.artifacts import ArtifactRef
+from ..catalog.catalog_types import CatalogPage, GenerationRef
 from ..database import McpProposal, now
 from ..db_types import strict_json_dumps
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 class ProposalSnapshotStore(CatalogStore):

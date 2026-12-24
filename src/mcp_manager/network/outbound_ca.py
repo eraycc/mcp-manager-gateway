@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from . import outbound
-from ..catalog.catalog import web_authorizer
+from ..identity.identity import web_authorizer
 from ..database import SystemSetting, invalidate_setting_cache
 
 MAX_CA_BYTES = 1024 * 1024

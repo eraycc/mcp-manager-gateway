@@ -6,7 +6,7 @@ import pytest
 
 
 async def test_cancelled_write_joins_worker_even_if_cancelled_again():
-    from mcp_manager.storage.storage_async import run_blocking
+    from mcp_manager.core.blocking import run_blocking
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
 
     def write():

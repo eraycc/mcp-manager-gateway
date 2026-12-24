@@ -8,7 +8,7 @@ from mcp import types
 from referencing.exceptions import Unresolvable
 
 from ..paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
-from .runtime import GatewayError
+from ..core.errors import GatewayError
 from .schema_validation import LOCAL_SCHEMA_REGISTRY
 from ..search.tool_index import document, fingerprint, normalize, query_text, rank, schema_text
 
@@ -323,7 +323,7 @@ class Discovery:
     async def summary_snapshot(self, request):
         from collections import defaultdict
 
-        from ..catalog.catalog import FAILURE_DEFAULTS
+        from ..core.services import FAILURE_DEFAULTS
 
         user, token, allowed = await self.gateway.principal(request)
         catalog = self.gateway.app.state.catalog
@@ -340,7 +340,7 @@ class Discovery:
                     scopes = await catalog.index_scopes(rows, user_id)
                     indexed = await catalog.index.get_summaries(scopes.values(), preview=True)
                     if len(indexed) == len(rows):
-                        from ..storage.storage_async import run_blocking
+                        from ..core.blocking import run_blocking
                         prepared = await run_blocking(self.snapshots.prepare, rows, scopes, indexed)
                         if await catalog.directory_version() != version:
                             raise GatewayError("permission_revoked", "MCP permission or catalog changed during search")
@@ -420,7 +420,7 @@ class Discovery:
         mcp_query = query_text(arguments.get("query" if name == "gateway_search_mcps" else "mcp", ""))
         async def lexical_scores(documents, query):
             from ..catalog.directory_snapshot import retained_bytes
-            from ..storage.storage_async import run_blocking
+            from ..core.blocking import run_blocking
             from ..search.tool_index import lexical
             key = fingerprint([expected, embedding_scope, normalize(query)])
             version = expected[-1]
@@ -616,7 +616,7 @@ class Discovery:
     async def compatibility_tool_search(self, selected, scopes, indexed, arguments, version,
                                         embedding_scope, config, authorize):
         """Bounded pre-cutover adapter; never build contracts except for the returned page."""
-        from ..catalog.catalog import alias
+        from ..core.services import alias
 
         catalog, state = self.gateway.app.state.catalog, self.gateway.app.state
         records = {}

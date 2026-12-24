@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from .catalog import CAPABILITY_KEYS, Catalog
 from ..upstream_oauth.credentials import CredentialStore
 from ..database import McpServer, User
-from ..storage.storage_async import run_blocking
+from ..core.blocking import run_blocking
 
 MAX_RECORD_BYTES = 64 * 1024 * 1024
 

@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from mcp_manager.gateway import transports
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 def budget(**values):

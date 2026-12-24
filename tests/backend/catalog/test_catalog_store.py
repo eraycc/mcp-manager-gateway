@@ -6,7 +6,7 @@ import pytest
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def catalog_store(dual_db, db_settings):

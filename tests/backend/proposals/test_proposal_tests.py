@@ -8,7 +8,7 @@ from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, McpProposal, User
 from mcp_manager.proposals.proposals import submit_proposals
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.fixture

@@ -15,7 +15,7 @@ from ..database import SystemSetting
 from ..identity.identity import current_user, revalidate_user
 from .oauth_config import CALLBACK_PATHS, callback_uri, client_metadata, oauth_url
 from .oauth_http import OAuthHTTPTransport
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 router = APIRouter(prefix="/api/v1/oauth/client-metadata")
 USER = Depends(current_user)

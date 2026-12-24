@@ -4,7 +4,7 @@ import json
 import pytest
 
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_download_rejects_a_reference_from_before_source_rewrite(tmp_path):

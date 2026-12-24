@@ -10,7 +10,8 @@ from backend.gateway.test_runtime import Fake
 
 from mcp_manager.database import ApiToken, User
 from mcp_manager.gateway.gateway import Gateway
-from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.runtime import Runtime
+from mcp_manager.core.services import ServerSpec
 
 
 async def test_snapshot_has_multiple_instances_and_lease_activity():
@@ -275,7 +276,7 @@ async def test_waiting_call_is_active_but_cancelled_before_dispatch_does_not_cou
 
 
 async def test_failed_dispatched_call_counts_once_without_replay():
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
 
     fake = Fake()
     fake.fail = True

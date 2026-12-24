@@ -1,7 +1,7 @@
 """Conservative logical SQL accounting, independent from logs and free database pages."""
 from sqlalchemy import text
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 # These are admission estimates including row/index overhead, not physical-file
 # measurements. File/WAL/free-space statistics remain separate in governance.

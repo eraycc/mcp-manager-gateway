@@ -1,5 +1,6 @@
 """Keep the existing dependency graph from growing across package boundaries."""
 import ast
+import sys
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -8,7 +9,7 @@ BASELINE = Path(__file__).with_name("import_boundaries.txt")
 ENTRY = {"app", "cli", "server"}
 CORE = {"about", "config", "cors", "database", "db_types", "diagnostics", "environment", "paging"}
 PACKAGES = {
-    "audit", "catalog", "gateway", "identity", "jobs", "network", "operations",
+    "audit", "catalog", "core", "gateway", "identity", "jobs", "network", "operations",
     "proposals", "search", "storage", "upstream_oauth", "migrations",
     "mcp_oauth", "identity_providers",
 }
@@ -58,8 +59,20 @@ def test_import_boundaries():
             assert domain in PACKAGES, f"Document the new domain package for {path}"
         package = ".".join(("mcp_manager", *path.parent.relative_to(ROOT).parts))
         tree = ast.parse(path.read_bytes(), filename=str(path))
+        if domain == "core":
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    roots = {alias.name.partition(".")[0] for alias in node.names}
+                elif isinstance(node, ast.ImportFrom):
+                    roots = {"" if node.level else (node.module or "").partition(".")[0]}
+                else:
+                    continue
+                assert roots <= sys.stdlib_module_names, (
+                    f"{path.name}:{node.lineno}: shared definitions must use only the standard library"
+                )
         for target, lineno in dependencies(tree, package, modules):
-            if source in ENTRY or target in CORE or domain == target.partition(".")[0]:
+            target_domain = target.partition(".")[0]
+            if source in ENTRY or target in CORE or target_domain in {"core", domain}:
                 continue
             observed[source, target] = f"{path.relative_to(ROOT)}:{lineno}"
 

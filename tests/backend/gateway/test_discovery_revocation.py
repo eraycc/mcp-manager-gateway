@@ -9,7 +9,7 @@ from backend.search.test_embeddings import config
 from backend.gateway.test_progressive_discovery import discovery_env, payload  # noqa: F401
 
 from mcp_manager.search.embeddings import EmbeddingIndex
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_boolean_property_schema_remains_discoverable(discovery_env):  # noqa: F811

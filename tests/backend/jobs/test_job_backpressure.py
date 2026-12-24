@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_waiting_items_do_not_create_unbounded_tasks(db_app):

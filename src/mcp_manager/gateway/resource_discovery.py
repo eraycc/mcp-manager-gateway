@@ -6,7 +6,7 @@ from jsonschema import Draft202012Validator, ValidationError
 
 from .discovery import result_json, validation_error
 from ..paging import McpPageBuilder, bounded_mcp_page, decode_cursor
-from .runtime import GatewayError
+from ..core.errors import GatewayError
 from ..search.tool_index import fingerprint, tokens
 
 KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"), ("skills", "skill"))

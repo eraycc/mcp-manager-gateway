@@ -19,12 +19,12 @@ from ..catalog.catalog_models import (
     CatalogWord,
     ProposalTestEntry,
 )
-from ..catalog.catalog_types import ArtifactRef
+from ..core.artifacts import ArtifactRef
 from ..database import McpProposal
 from ..search.embedding_models import EmbeddingVector
 from ..search.embeddings import prune_stale_vectors
 from ..jobs.job_models import JobResult
-from .storage_async import run_blocking
+from ..core.blocking import run_blocking
 
 
 async def _prune_capability_rows(state, at, limit):

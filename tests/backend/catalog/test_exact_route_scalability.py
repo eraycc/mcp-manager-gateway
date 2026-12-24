@@ -8,7 +8,7 @@ from mcp import types
 from starlette.requests import Request
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 
-from mcp_manager.catalog.catalog import alias
+from mcp_manager.core.services import alias
 from mcp_manager.database import ApiToken
 
 
@@ -324,7 +324,7 @@ async def test_schema_validation_never_fetches_network_references(monkeypatch):
     from io import BytesIO
 
     from mcp_manager.catalog.catalog import Catalog
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
 
     catalog = object.__new__(Catalog)
     catalog._validators, catalog._validator_bytes = OrderedDict(), 0

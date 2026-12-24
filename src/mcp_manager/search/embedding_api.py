@@ -4,9 +4,8 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..catalog.catalog import web_authorizer
+from ..identity.identity import admin_user, web_authorizer
 from ..database import SystemSetting
-from ..identity.identity import admin_user
 
 router = APIRouter(prefix="/api/v1/settings/embedding")
 ADMIN = Depends(admin_user)

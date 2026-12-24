@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 import mcp_manager.app as app_module
-from mcp_manager.catalog.catalog import SECRET_KEYS
+from mcp_manager.diagnostics import SECRET_KEYS
 from mcp_manager.config import Settings
 from mcp_manager.cors import GatewayCORSMiddleware
 from mcp_manager.database import Database, SystemSetting, get_setting, set_setting
@@ -13,7 +13,8 @@ from mcp_manager.operations.operations_api import (
     DashboardEventBuffer,
     format_sse_heartbeat,
 )
-from mcp_manager.gateway.runtime import Instance, Runtime, ServerSpec
+from mcp_manager.gateway.runtime import Instance, Runtime
+from mcp_manager.core.services import ServerSpec
 
 
 def test_secret_redaction_uses_one_shared_superset():

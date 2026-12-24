@@ -6,7 +6,7 @@ from catalog_fixture import catalog_tools, publish_tools
 
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @asynccontextmanager
@@ -144,7 +144,7 @@ async def test_revoked_credential_discovery_does_not_restore_cache(tmp_path):
         row = await app.state.catalog.create({"name": "personal", "transport": "streamable-http",
             "config": {"url": "https://mcp.test", "auth": {"type": "oauth", "scope": "user",
                 "authorization_url": "https://auth.test/authorize", "token_url": "https://auth.test/token"}}})
-        from mcp_manager.gateway.runtime import ServerSpec
+        from mcp_manager.core.services import ServerSpec
         spec = ServerSpec(row.id, row.transport, {}, credential_owner=actor["id"], credential_scope="old")
         app.state.runtime.credential_versions[(row.id, actor["id"])] = "old"
         class RevokedConnection(Connection):

@@ -224,6 +224,16 @@ async def revalidate_user(request: Request, session, *, require_admin: bool = Fa
     return user
 
 
+def web_authorizer(request, *, require_admin=True):
+    """Authorize at a local write transaction or immediately before dispatch."""
+    async def authorize(session=None):
+        if session is not None:
+            return await revalidate_user(request, session, require_admin=require_admin)
+        async with request.app.state.db.locked() as locked:
+            return await revalidate_user(request, locked, require_admin=require_admin)
+    return authorize
+
+
 async def current_user(request: Request) -> User:
     async with request.app.state.db.session() as session:
         return await revalidate_user(request, session)

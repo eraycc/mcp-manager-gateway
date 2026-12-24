@@ -8,7 +8,7 @@ import pytest
 
 from mcp_manager.upstream_oauth import oauth_discovery
 from mcp_manager.upstream_oauth.oauth_config import callback_uri
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.mark.parametrize("public_url,mode,path", [

@@ -14,12 +14,13 @@ from sqlalchemy.orm import aliased, load_only
 from ..storage.artifact_store import ArtifactStore
 from ..proposals.catalog_control import CatalogControl
 from .catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
-from .catalog_types import ArtifactRef, CatalogPage, CatalogScope, GenerationRef, ToolRef
+from ..core.artifacts import ArtifactRef
+from .catalog_types import CatalogPage, CatalogScope, GenerationRef, ToolRef
 from ..database import McpServer, now, uid
 from ..db_types import strict_json_dumps
 from ..storage.derived_models import CatalogServer
 from ..storage.derived_queries import ALLOWED, query_generations
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 def catalog_counts(summary):
@@ -411,7 +412,7 @@ class CatalogStore:
         async with self.db.session() as session:
             _, _, row = await self._staging(session, identity)
             slug, server_id = row.slug, row.id
-        from .catalog import alias
+        from ..core.services import alias
 
         prepared = []
         for entry in entries:

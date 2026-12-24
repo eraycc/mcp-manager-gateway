@@ -19,7 +19,9 @@ from mcp_types import (
 )
 
 from mcp_manager.gateway.bridge import BridgeUpstream
-from mcp_manager.gateway.runtime import GatewayError, Runtime, ServerSpec
+from mcp_manager.core.errors import GatewayError
+from mcp_manager.gateway.runtime import Runtime
+from mcp_manager.core.services import ServerSpec
 from mcp_manager.gateway.transports import connect
 
 REQUEST_CODES = [INVALID_PARAMS, METHOD_NOT_FOUND, -32010, -32042, 1001]

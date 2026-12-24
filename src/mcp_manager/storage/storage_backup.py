@@ -9,7 +9,7 @@ from sqlalchemy import select, text, tuple_
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from ..db_types import strict_json_dumps
-from .storage_async import run_blocking
+from ..core.blocking import run_blocking
 
 MAX_BACKUP_RECORD = 64 * 1024 * 1024
 

@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..audit.audit_context import audited
-from .catalog import restore, web_authorizer
+from ..diagnostics import diagnostic_secrets, restore, sanitize_diagnostic_error
+from ..identity.identity import admin_user, current_user, effective_mcp_ids, web_authorizer
 from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES
 from ..database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
-from ..diagnostics import diagnostic_secrets, sanitize_diagnostic_error
-from ..identity.identity import admin_user, current_user, effective_mcp_ids
 from .imports import deduplicate, normalize_import, scan_sources
-from ..gateway.runtime import GatewayError, ServerSpec
+from ..core.errors import GatewayError
+from ..core.services import ServerSpec
 from .service_order import move_service, service_positions, visible_services
 from ..gateway.transports import validate_service_config
 
@@ -46,7 +46,7 @@ def lightweight_status(cat, row, user_id):
 
 
 def lightweight_public(cat, row, user_id):
-    from .catalog import FAILURE_DEFAULTS
+    from ..core.services import FAILURE_DEFAULTS
 
     key = cat.cache_key(row, user_id)
     saved = cat._cache_failures.get(key) or cat.cache_store.items.get(key)

@@ -2,7 +2,7 @@
 import pytest
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_cache_quota_counts_unattached_bodies_and_releases_after_gc(tmp_path):

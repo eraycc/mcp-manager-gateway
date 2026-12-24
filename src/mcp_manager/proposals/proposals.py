@@ -12,12 +12,12 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, or_, select
 
 from ..audit.audit_context import audited
-from ..catalog.catalog import masked, restore, validate_slug, web_authorizer
+from ..diagnostics import masked, restore, safe_gateway_error
+from ..core.services import ServerSpec, validate_slug
+from ..identity.identity import admin_user, expired, web_authorizer
 from ..database import ApiToken, McpProposal, McpServer, User, now
-from ..diagnostics import safe_gateway_error
-from ..identity.identity import admin_user, expired
 from ..upstream_oauth.oauth_config import normalize_registration, registration_policy
-from ..gateway.runtime import GatewayError, ServerSpec
+from ..core.errors import GatewayError
 from ..gateway.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1/mcp-proposals")
@@ -157,7 +157,7 @@ def resource_index(rows, cached, *, mcp="", keyword=""):
                         "arguments": {"uri": item["uri"]},
                     }
                 elif kind == "prompt":
-                    from ..catalog.catalog import alias
+                    from ..core.services import alias
                     from ..gateway.prompt_resources import prompt_read_hint
 
                     item["gateway_name"] = alias(row.slug, item["name"])

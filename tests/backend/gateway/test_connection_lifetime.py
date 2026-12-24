@@ -6,7 +6,8 @@ import pytest
 from backend.gateway.test_runtime import Fake
 
 from mcp_manager.gateway.gateway import Gateway
-from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.runtime import Runtime
+from mcp_manager.core.services import ServerSpec
 
 
 async def test_default_deadline_is_dynamic_stable_and_zero_disables_expiry(monkeypatch):
@@ -268,7 +269,8 @@ async def test_queued_business_request_is_not_expired_while_waiting_for_capacity
 
 
 async def test_capacity_does_not_automatically_evict_eager_instances():
-    from mcp_manager.gateway.runtime import GatewayError, RuntimeCapacity
+    from mcp_manager.core.errors import GatewayError
+    from mcp_manager.gateway.runtime import RuntimeCapacity
     fake = Fake()
     runtime = Runtime(fake.connect, capacity=RuntimeCapacity(global_instances=1, user_instances=1))
     lease = runtime.create_lease("alice", "token")

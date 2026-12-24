@@ -166,6 +166,8 @@ def affected_selection(paths):
                 return None
             selected_tests.add(key)
             continue
+        if path.startswith("src/mcp_manager/core/"):
+            return None
         if path.startswith("src/mcp_manager/static/"):
             selected_domains.add("ui")
             continue

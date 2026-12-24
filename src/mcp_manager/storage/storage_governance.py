@@ -4,7 +4,7 @@ import time
 
 from ..database import SystemSetting, get_setting
 from .storage_admission import StorageAdmission
-from .storage_async import run_blocking
+from ..core.blocking import run_blocking
 from .storage_inventory import StorageInventory
 from .storage_policy import DEFAULT_STORAGE_POLICY, STORAGE_POLICY_KEY, normalize_storage_policy
 

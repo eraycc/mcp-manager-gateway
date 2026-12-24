@@ -1,6 +1,6 @@
 """Explicit cleanup keeps live catalog/durable roots and protects backup boundaries."""
 from mcp_manager.database import SystemSetting
-from mcp_manager.storage.storage_async import run_blocking
+from mcp_manager.core.blocking import run_blocking
 from mcp_manager.storage.storage_migration import LAYOUT_KEY
 
 

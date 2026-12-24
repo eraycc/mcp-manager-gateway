@@ -4,7 +4,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from .catalog_models import CatalogTerm, CatalogWord
 from ..storage.derived_models import index_key
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 async def insert_term_rows(session, rows):

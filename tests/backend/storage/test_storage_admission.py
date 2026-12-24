@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.storage.storage_admission import StorageAdmission, migrate_admission_schema
 from mcp_manager.storage.storage_policy import DEFAULT_STORAGE_POLICY, MIB
 

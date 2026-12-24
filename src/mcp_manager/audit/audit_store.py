@@ -14,7 +14,7 @@ from filelock import FileLock, Timeout
 
 from .audit_events import build_event, normalize, timestamp
 from .log_index_migrations import migrate_audit_index
-from ..storage.storage_async import run_blocking
+from ..core.blocking import run_blocking
 
 LOGGER = logging.getLogger(__name__)
 COLUMNS = ("event_id", "timestamp", "action", "category", "actor_type", "user_id", "username",

@@ -114,7 +114,7 @@ async def reconcile_data(config, *, batch_size=250):
 
     from ..database import Database, McpProposal
     from ..catalog.legacy_catalog_import import import_legacy_catalog
-    from .storage_async import run_blocking
+    from ..core.blocking import run_blocking
 
     lock = FileLock(str(Path(config.data_dir) / "runtime.lock"), timeout=0, thread_local=False)
     await run_blocking(lock.acquire)

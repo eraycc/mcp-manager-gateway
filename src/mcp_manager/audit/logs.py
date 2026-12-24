@@ -16,12 +16,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ..catalog.catalog import SECRET_KEYS
+from ..diagnostics import SECRET_KEYS
 from ..storage.derived_index import prepare_index_path
 from .log_index_migrations import migrate_call_index
 from .log_sources import LogSources
-from ..gateway.runtime import GatewayError
-from ..storage.storage_async import join_task, run_blocking
+from ..core.errors import GatewayError
+from ..core.blocking import join_task, run_blocking
 
 
 def redact(value, parent=""):

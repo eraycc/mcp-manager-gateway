@@ -4,7 +4,7 @@ import json
 
 from fastapi.encoders import jsonable_encoder
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 async def ensure_json_budget(value, *, max_bytes=131072):

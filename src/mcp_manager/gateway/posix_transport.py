@@ -9,7 +9,7 @@ import anyio
 from mcp.shared.message import SessionMessage
 from mcp_types import jsonrpc_message_adapter
 
-from .runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 class BoundedMessageBuffer:

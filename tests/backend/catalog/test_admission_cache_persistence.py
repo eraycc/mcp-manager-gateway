@@ -3,7 +3,7 @@ import pytest
 from backend.catalog.test_bug1_catalog import console
 from backend.gateway.test_discovery_failure_policy import Upstream
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.mark.parametrize("entry", ["refresh", "refresh_index"])

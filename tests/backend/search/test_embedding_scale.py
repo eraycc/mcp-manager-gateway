@@ -106,7 +106,7 @@ async def test_large_directory_does_not_build_vectors_in_query(dual_db, db_setti
 @pytest.mark.asyncio
 async def test_semantic_timeout_and_revocation_fall_back_safely(dual_db, db_settings, monkeypatch):
     from mcp_manager.search.embeddings import EmbeddingIndex
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
 
     artifacts, _store, scope, generation, candidates = await prepared_catalog(dual_db, db_settings)
     embeddings = EmbeddingIndex(db_settings.data_dir, db=dual_db, artifacts=artifacts)

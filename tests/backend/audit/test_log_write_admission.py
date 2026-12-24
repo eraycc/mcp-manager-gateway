@@ -2,7 +2,7 @@
 import pytest
 
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def test_calls_payloads_and_audits_refuse_before_creating_sources_when_disk_floor_is_exceeded(tmp_path):

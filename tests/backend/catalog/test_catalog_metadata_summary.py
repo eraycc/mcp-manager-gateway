@@ -178,7 +178,7 @@ def test_arbitrary_oversized_metadata_produces_a_bounded_summary(case):
 
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_raw_metadata_still_obeys_the_discovery_message_budget(streaming):
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
     from mcp_manager.gateway.transports import DiscoveryBudget, iter_capabilities
 
     data = metadata()

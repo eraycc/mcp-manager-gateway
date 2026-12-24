@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 MAX_EPOCH = 2**32 - 1
 

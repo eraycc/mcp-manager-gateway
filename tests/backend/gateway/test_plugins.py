@@ -2,7 +2,8 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.runtime import Runtime
+from mcp_manager.core.services import ServerSpec
 from mcp_manager.gateway.transports import PLUGINS, connect, register_transport, validate_config
 
 

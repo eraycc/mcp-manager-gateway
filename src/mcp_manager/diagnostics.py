@@ -2,7 +2,7 @@
 import re
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlsplit
 
-from .gateway.runtime import GatewayError
+from .core.errors import GatewayError
 
 SECRET_KEYS = {
     "password", "current_password", "secret", "secret_key", "database_url",
@@ -128,3 +128,24 @@ def safe_gateway_error(exc, *, config):
     return GatewayError(safe["code"], safe["message"], {
         key: value for key, value in safe.items() if key not in {"code", "message"}
     })
+
+
+def masked(value, parent=""):
+    if isinstance(value, dict):
+        return {k: ("[REDACTED]" if (k.lower() in SECRET_KEYS or parent in {"env", "headers", "env_headers"})
+                    and v else masked(v, k.lower())) for k, v in value.items()}
+    if isinstance(value, list):
+        return [masked(v, parent) for v in value]
+    return value
+
+
+def restore(value, previous):
+    if value == "[REDACTED]":
+        return previous
+    if isinstance(value, dict):
+        return {k: restore(v, previous.get(k) if isinstance(previous, dict) else None)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [restore(v, previous[i] if isinstance(previous, list) and i < len(previous) else None)
+                for i, v in enumerate(value)]
+    return value

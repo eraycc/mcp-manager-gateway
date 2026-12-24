@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import json
 
-from .gateway.runtime import GatewayError
+from .core.errors import GatewayError
 
 MAX_MCP_BYTES = 1048576
 ENVELOPE_RESERVE = 4096

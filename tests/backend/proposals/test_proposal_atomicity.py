@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from mcp_manager.database import ApiToken, McpProposal, McpServer, User
 from mcp_manager.proposals.proposals import submit_proposals
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 async def propose(harness, name="Concurrent approval", config=None):

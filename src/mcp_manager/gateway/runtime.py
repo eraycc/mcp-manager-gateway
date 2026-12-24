@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from weakref import WeakValueDictionary
 
+from ..core.errors import GatewayError, oauth_http_401
+from ..core.services import ServerSpec
 from .protocol_errors import is_connection_failure, is_request_error
 
 LOGGER = logging.getLogger(__name__)
@@ -22,13 +24,6 @@ def startup_failure_reason(exc):
     if isinstance(exc, BaseExceptionGroup):
         return "; ".join(dict.fromkeys(startup_failure_reason(child) for child in exc.exceptions))
     return str(exc) or type(exc).__name__
-
-
-class GatewayError(Exception):
-    def __init__(self, code: str, message: str, details: dict | None = None):
-        self.code = code
-        self.details = details or {}
-        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -199,20 +194,6 @@ class _FairCallGate:
             "queue_delay_ms_last": round(self.last_queue_delay_ms, 3),
             "queue_delay_ms_max": round(self.max_queue_delay_ms, 3),
         }
-
-
-@dataclass(frozen=True)
-class ServerSpec:
-    id: str
-    transport: str
-    config: dict
-    mode: str = "lazy"
-    isolation: str = "service"
-    revision: int = 1
-    credential_scope: str = ""
-    credential_owner: str = ""
-    credential_epoch: int | None = None
-    name: str = ""
 
 
 @dataclass
@@ -975,19 +956,3 @@ class Runtime:
         self.leases.clear()
         await asyncio.gather(*(self._stop_instance(i, force=True, reason="shutdown")
                                for i in list(self.instances.values())))
-
-
-def oauth_http_401(error):
-    """Find an explicit HTTP 401 through SDK task-group/cause wrappers."""
-    pending, visited = [error], set()
-    while pending:
-        item = pending.pop()
-        if id(item) in visited:
-            continue
-        visited.add(id(item))
-        if (getattr(item, "oauth_http_401", False)
-                or getattr(getattr(item, "response", None), "status_code", None) == 401):
-            return True
-        pending.extend(getattr(item, "exceptions", ()))
-        pending.extend(value for value in (getattr(item, "__cause__", None), getattr(item, "__context__", None)) if value)
-    return False

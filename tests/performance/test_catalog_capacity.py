@@ -10,7 +10,8 @@ from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog.catalog_store import CatalogStore
 from mcp_manager.catalog.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.gateway.runtime import Runtime, RuntimeCapacity, ServerSpec
+from mcp_manager.gateway.runtime import Runtime, RuntimeCapacity
+from mcp_manager.core.services import ServerSpec
 
 
 async def test_ten_thousand_tool_catalog_has_bounded_warm_queries(dual_db, db_settings):

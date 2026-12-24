@@ -10,7 +10,7 @@ import pytest
 from backend.upstream_oauth.test_oauth_registration import discovery, server
 
 from mcp_manager.database import McpServer, SystemSetting, User
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 def flow(response):

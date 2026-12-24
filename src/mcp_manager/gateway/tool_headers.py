@@ -4,7 +4,7 @@ from contextvars import ContextVar
 
 from mcp.shared.inbound import find_invalid_x_mcp_header, mcp_param_headers, x_mcp_header_map
 
-from .runtime import GatewayError
+from ..core.errors import GatewayError
 
 # A mutable holder lets the dispatch authorizer replace a schema after startup.
 tool_context = ContextVar("mmg_tool_context", default=None)

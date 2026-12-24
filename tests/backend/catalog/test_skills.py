@@ -20,7 +20,7 @@ from backend.gateway.test_gateway import running_gateway  # noqa: F401
 from backend.gateway.test_resource_compat import enabled_context
 
 from mcp_manager.catalog import skills
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.gateway.transports import SdkConnection
 
 

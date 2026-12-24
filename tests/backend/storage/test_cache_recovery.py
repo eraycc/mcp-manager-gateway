@@ -6,7 +6,7 @@ from backend.catalog.test_bug1_catalog import console
 from backend.gateway.test_discovery_failure_policy import Upstream
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 def deny_cache_replace(monkeypatch, *, transient=False):

@@ -8,7 +8,7 @@ from catalog_fixture import catalog_tools
 
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 class Connection:

@@ -3,7 +3,6 @@ import asyncio
 import copy
 import hashlib
 import json
-import re
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -18,87 +17,23 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from ..storage.artifact_store import ArtifactStore
+from ..core.services import FAILURE_DEFAULTS, ServerSpec, catalog_owner, slug_base, validate_slug
 from .catalog_operations import current_operation, tracked
 from .catalog_store import CatalogStore, scope_key
 from .catalog_types import CatalogScope
-from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
+from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, credential_owner
 from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from ..db_types import strict_json_dumps
 from ..storage.derived_cache import DerivedCache
-from ..diagnostics import SECRET_KEYS, safe_gateway_error
+from ..diagnostics import masked, restore, safe_gateway_error
 from ..identity.identity import public as public_model
-from ..identity.identity import revalidate_user
-from ..gateway.runtime import GatewayError, ServerSpec
+from ..core.errors import GatewayError
 from ..gateway.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position
-from ..storage.storage_async import run_blocking
+from ..core.blocking import run_blocking
 from ..gateway.transports import validate_service_config
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
-FAILURE_DEFAULTS = {
-    "runtime_status": "stopped",
-    "startup_failure_count": 0,
-    "last_startup_error_code": None,
-    "last_startup_error": None,
-    "last_startup_failure_at": None,
-    "failure_scope": "global",
-    "last_refresh_error_code": None,
-    "last_refresh_error": None,
-    "last_refresh_failure_at": None,
-    "failed_gateway_names": [],
-    "cache_stale": False,
-}
-
-
-def masked(value, parent=""):
-    if isinstance(value, dict):
-        return {k: ("[REDACTED]" if (k.lower() in SECRET_KEYS or parent in {"env", "headers", "env_headers"})
-                    and v else masked(v, k.lower())) for k, v in value.items()}
-    if isinstance(value, list):
-        return [masked(v, parent) for v in value]
-    return value
-
-
-def restore(value, previous):
-    if value == "[REDACTED]":
-        return previous
-    if isinstance(value, dict):
-        return {k: restore(v, previous.get(k) if isinstance(previous, dict) else None)
-                for k, v in value.items()}
-    if isinstance(value, list):
-        return [restore(v, previous[i] if isinstance(previous, list) and i < len(previous) else None)
-                for i, v in enumerate(value)]
-    return value
-
-
-def slug_base(name):
-    """Build the stable, human-readable base used for generated service slugs."""
-    value = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
-    return (value or "mcp")[:64].rstrip("-") or "mcp"
-
-
-def validate_slug(slug):
-    if not isinstance(slug, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", slug) or "__" in slug:
-        raise ValueError("Slug must contain 1–64 ASCII letters, digits, hyphens or single underscores")
-
-
-def alias(slug, name):
-    result = slug + "__" + name
-    if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", result):
-        return result
-    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", result)
-    return safe[:47] + "_" + hashlib.sha256(result.encode()).hexdigest()[:16]
-
-
-
-def web_authorizer(request, *, require_admin=True):
-    """Authorize at a local write transaction or immediately before dispatch."""
-    async def authorize(session=None):
-        if session is not None:
-            return await revalidate_user(request, session, require_admin=require_admin)
-        async with request.app.state.db.locked() as locked:
-            return await revalidate_user(request, locked, require_admin=require_admin)
-    return authorize
 
 
 class Catalog:

@@ -2,7 +2,7 @@
 import pytest
 from backend.storage.test_storage_admission import prepare
 
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.storage.storage_admission import StorageAdmission
 from mcp_manager.storage.storage_policy import MIB
 

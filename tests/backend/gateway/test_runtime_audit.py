@@ -7,7 +7,9 @@ import pytest
 from backend.gateway.test_runtime_lifecycle import Connection
 
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.gateway.runtime import GatewayError, Runtime, ServerSpec
+from mcp_manager.core.errors import GatewayError
+from mcp_manager.gateway.runtime import Runtime
+from mcp_manager.core.services import ServerSpec
 
 
 @asynccontextmanager

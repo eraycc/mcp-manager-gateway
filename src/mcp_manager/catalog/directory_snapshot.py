@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from weakref import WeakValueDictionary
 
-from ..gateway.runtime import GatewayError
+from ..core.errors import GatewayError
 
 
 def retained_bytes(value):

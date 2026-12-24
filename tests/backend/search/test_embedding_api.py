@@ -11,8 +11,7 @@ from mcp_manager.config import Settings
 from mcp_manager.database import Database, SystemSetting, User
 from mcp_manager.search.embedding_api import load_embedding_config, router
 from mcp_manager.search.embeddings import EmbeddingIndex
-from mcp_manager.identity.identity import admin_user
-from mcp_manager.identity.identity import router as identity_router
+from mcp_manager.identity.identity import admin_user, router as identity_router
 
 
 class Unused:

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
-from .storage_async import join_task, run_blocking
+from ..core.blocking import join_task, run_blocking
 
 
 class StorageGate:
@@ -38,7 +38,7 @@ class StorageGate:
                     with self.admission.acquire(poll_interval=0.001):
                         self.activity.acquire()
                 except Timeout as exc:
-                    from ..gateway.runtime import GatewayError
+                    from ..core.errors import GatewayError
                     raise GatewayError("storage_busy", "Storage maintenance is active; retry later") from exc
             self.count += 1
 

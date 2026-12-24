@@ -7,7 +7,7 @@ import pytest
 
 from mcp_manager.upstream_oauth import oauth_http
 from mcp_manager.network import outbound
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 @pytest.mark.parametrize("addresses", [["127.0.0.1"], ["192.168.0.5"], ["::1"], ["8.8.8.8", "10.0.0.1"]])

@@ -2,7 +2,7 @@
 import pytest
 
 from mcp_manager.search import tool_index
-from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.core.errors import GatewayError
 
 
 def test_byte_budget_paginates_without_truncating_schema(monkeypatch):

@@ -62,7 +62,7 @@ async def test_single_schema_too_large_for_double_envelope_is_explicit_error(db_
 async def test_invalid_argument_with_oversized_schema_keeps_field_error(db_app):
     row, tools = await wide_catalog(db_app, count=1, text="x" * 600000)
     context, _identity = await gateway_context(db_app)
-    from mcp_manager.catalog.catalog import alias
+    from mcp_manager.core.services import alias
 
     result = await invoke(db_app, context, "gateway_call", {
         "name": alias(row.slug, tools[0]["name"]), "arguments": {"value": 42},
@@ -201,7 +201,7 @@ async def test_native_prompt_exact_call_uses_index_not_tool_directory(db_app, mo
     await catalog.index.stage_page(generation.id, "prompts", [{"name": "example", "arguments": []}])
     await catalog.index.publish(generation.id, expected_scope=scope)
     context, _identity = await gateway_context(db_app)
-    from mcp_manager.catalog.catalog import alias
+    from mcp_manager.core.services import alias
     async def forbidden(*args, **kwargs):
         raise AssertionError("Exact prompt must not inspect unrelated tools")
     monkeypatch.setattr(db_app.app.state.gateway, "directory", forbidden)
@@ -220,7 +220,7 @@ def test_page_builder_rejects_impossible_empty_cursor_and_no_progress():
     import pytest
 
     from mcp_manager.paging import McpPageBuilder
-    from mcp_manager.gateway.runtime import GatewayError
+    from mcp_manager.core.errors import GatewayError
     kwargs = {"limit": 20, "version": "fixed", "signing_key": "test-only", "envelope": lambda page: page}
     with pytest.raises(GatewayError, match="outside"):
         McpPageBuilder(total=0, offset=1, **kwargs)
