@@ -10,9 +10,9 @@ runtime_browser = browser_fixtures.bug1_browser
 def local_update_check(monkeypatch):
     # These UI contracts do not depend on the public package registry.
     async def latest():
-        from mcp_manager.updates import PYPI_PROJECT_URL, RELEASES_URL, VERSION
+        from mcp_manager.operations.updates import PYPI_PROJECT_URL, RELEASES_URL, VERSION
         return {"version": VERSION, "pypi_url": PYPI_PROJECT_URL, "releases_url": RELEASES_URL}
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", latest)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", latest)
 
 
 @pytest.mark.asyncio

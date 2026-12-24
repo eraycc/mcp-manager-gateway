@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from mcp_manager.database import set_setting
-from mcp_manager.updates import VERSION, read_update_state, update_status, write_update_state
+from mcp_manager.operations.updates import VERSION, read_update_state, update_status, write_update_state
 
 
 async def seed(db, user, seconds, **extra):
@@ -27,14 +27,14 @@ async def test_auto_check_uses_configured_cache_lifetime(dual_db, monkeypatch, a
     async def fetch():
         calls.append(1)
         return {"version": "100.0.0", "pypi_url": "", "releases_url": ""}
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", fetch)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", fetch)
     result = await update_status(dual_db, "alice")
     assert len(calls) == fetches
     assert result["latest_version"] == ("100.0.0" if fetches else "99.0.0")
 
 
 async def test_cache_boundary_is_strictly_exceeded_and_local_upgrade_keeps_cache(dual_db, monkeypatch):
-    from mcp_manager import updates
+    from mcp_manager.operations import updates
 
     fixed = datetime.now(UTC)
     class Clock(datetime):
@@ -58,7 +58,7 @@ async def test_failure_does_not_advance_success_time_and_manual_always_fetches(d
     async def unavailable():
         calls.append(1)
         raise httpx.ConnectError("offline")
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", unavailable)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", unavailable)
     assert (await update_status(dual_db, "alice"))["check_error"]
     assert await read_update_state(dual_db, "alice") == state
     await update_status(dual_db, "alice")
@@ -82,7 +82,7 @@ async def test_interval_setting_is_validated_persisted_and_applied_immediately(d
     async def fetch():
         calls.append(1)
         return {"version": "100.0.0", "pypi_url": "", "releases_url": ""}
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", fetch)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", fetch)
     await web.get("/api/v1/update-status")
     assert not calls
     assert (await web.patch("/api/v1/settings", json={"update_check_interval_seconds": 30})).status_code == 200
@@ -102,7 +102,7 @@ async def test_interval_setting_is_validated_persisted_and_applied_immediately(d
 
 
 async def test_cache_lifetime_starts_when_pypi_fetch_succeeds(dual_db, monkeypatch):
-    from mcp_manager import updates
+    from mcp_manager.operations import updates
 
     ticks = [datetime.now(UTC)]
     class Clock(datetime):

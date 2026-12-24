@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from .about import VERSION
-from .database import SystemSetting, get_setting
-from .network.outbound import get_outbound_client
+from ..about import VERSION
+from ..database import SystemSetting, get_setting
+from ..network.outbound import get_outbound_client
 
 PYPI_JSON_URL = "https://pypi.org/pypi/mcp-manager-gateway/json"
 PYPI_PROJECT_URL = "https://pypi.org/project/mcp-manager-gateway/"

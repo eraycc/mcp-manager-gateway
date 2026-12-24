@@ -9,7 +9,7 @@ from mcp_manager.config import Settings
 from mcp_manager.cors import GatewayCORSMiddleware
 from mcp_manager.database import Database, SystemSetting, get_setting, set_setting
 from mcp_manager.audit.logs import LogStore, redact
-from mcp_manager.operations_api import (
+from mcp_manager.operations.operations_api import (
     DashboardEventBuffer,
     format_sse_heartbeat,
 )

@@ -6,8 +6,8 @@ import pytest
 
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
-from mcp_manager.translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
-from mcp_manager.updates import (
+from mcp_manager.operations.translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
+from mcp_manager.operations.updates import (
     DEFAULT_AUTO_CHECK_INTERVAL_SECONDS,
     is_newer,
     read_update_state,
@@ -60,7 +60,7 @@ async def test_update_state_is_cached_ignored_and_force_refreshed(tmp_path, monk
             "releases_url": "https://github.com/eraycc/mcp-manager-gateway/releases",
         }
 
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", fake_fetch)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", fake_fetch)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as web,
@@ -116,7 +116,7 @@ async def test_update_state_is_cached_ignored_and_force_refreshed(tmp_path, monk
         assert expired["latest_version"] == "10.1.0"
         assert len(calls) == 3
 
-        monkeypatch.setattr("mcp_manager.updates.VERSION", "10.1.0")
+        monkeypatch.setattr("mcp_manager.operations.updates.VERSION", "10.1.0")
         after_local_upgrade = (await web.get("/api/v1/update-status")).json()
         assert after_local_upgrade["latest_version"] == "10.1.0"
         assert after_local_upgrade["update_available"] is False

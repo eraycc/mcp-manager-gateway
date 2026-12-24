@@ -155,7 +155,7 @@ async def test_startup_preserves_disabled_detection_for_legacy_zero_interval(db_
 
 
 async def test_unrelated_concurrent_settings_save_does_not_restore_old_bridge_policy(db_app, monkeypatch):
-    from mcp_manager import operations_api
+    from mcp_manager.operations import operations_api
 
     captured, release = asyncio.Event(), asyncio.Event()
     original = operations_api.settings

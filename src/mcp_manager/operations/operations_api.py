@@ -11,9 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 
-from .catalog import web_authorizer
-from .database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
-from .identity.identity import admin_user, current_user, effective_mcp_ids
+from ..catalog import web_authorizer
+from ..database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
+from ..identity.identity import admin_user, current_user, effective_mcp_ids
 from .translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
 from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, ignore_update, update_status
 
@@ -127,7 +127,7 @@ async def export_logs(request: Request, user=USER):
     await store.audit("logs.export", user.id, {"format": "json", "filters": filters})
     # Freeze the upper time boundary; keyset pagination remains stable as older
     # records are deleted or newer calls arrive during export.
-    from .database import now
+    from ..database import now
     filters.setdefault("to_time", now().isoformat())
     async def stream():
         async with store.export_capacity:
@@ -217,7 +217,7 @@ async def log_detail(log_id: str, request: Request, user=USER):
 
 @router.get("/about")
 async def about(user=USER):
-    from .about import PROJECT
+    from ..about import PROJECT
     return PROJECT
 
 
@@ -313,7 +313,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
         raise HTTPException(422, "Title must contain 1–128 characters")
     if result["anonymous_scope_mode"] not in ("selected", "all") or not isinstance(result["anonymous_mcp_ids"], list):
         raise HTTPException(422, "Invalid anonymous scope")
-    from .cors import validate_hosts, validate_origins
+    from ..cors import validate_hosts, validate_origins
     validate_origins(result["cors_origins"])
     result["allowed_hosts"] = validate_hosts(result["allowed_hosts"])
     if "allowed_hosts" in data:

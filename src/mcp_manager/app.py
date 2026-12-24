@@ -20,7 +20,7 @@ from .search import embedding_api
 from .identity import identity
 from . import leases_api
 from .upstream_oauth import oauth_metadata
-from . import operations_api
+from .operations import operations_api
 from .network import outbound_api
 from . import proposals, storage_api
 from .audit.audit_context import AuditContextMiddleware

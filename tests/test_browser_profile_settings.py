@@ -23,7 +23,7 @@ async def running_gateway(tmp_path, monkeypatch):
             "releases_url": "https://github.com/eraycc/mcp-manager-gateway/releases",
         }
 
-    monkeypatch.setattr("mcp_manager.updates.fetch_latest_release", fake_fetch_latest_release)
+    monkeypatch.setattr("mcp_manager.operations.updates.fetch_latest_release", fake_fetch_latest_release)
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     url = f"http://127.0.0.1:{sock.getsockname()[1]}"

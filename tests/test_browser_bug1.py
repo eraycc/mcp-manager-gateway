@@ -14,7 +14,7 @@ from mcp_manager.config import Settings
 
 @pytest.fixture
 async def bug1_browser(tmp_path, monkeypatch):
-    from mcp_manager import updates
+    from mcp_manager.operations import updates
 
     async def local_release():
         return {"version": updates.VERSION, "pypi_url": updates.PYPI_PROJECT_URL,
