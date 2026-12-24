@@ -718,7 +718,7 @@ class Catalog:
                     anonymous = await s.get(SystemSetting, "anonymous_mcp_ids")
                     if anonymous:
                         anonymous.value = [item for item in anonymous.value if item != server_id]
-                from .audit_events import AUDIT_CONTEXT
+                from .audit.audit_events import AUDIT_CONTEXT
 
                 await self.logs.audit("mcp.delete", (AUDIT_CONTEXT.get() or {}).get("user_id"),
                     {"mcp_id": server_id}, target_type="mcp", target_id=server_id, target_name=row.name)

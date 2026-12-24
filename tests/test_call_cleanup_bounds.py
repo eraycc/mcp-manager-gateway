@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 async def test_cleanup_only_rewrites_affected_days_and_releases_all_payload_versions(tmp_path):

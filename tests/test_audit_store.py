@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 async def test_audit_legacy_index_filters_and_call_rebuild_isolation(tmp_path):

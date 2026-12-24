@@ -2,7 +2,7 @@
 from uuid import uuid4
 
 from mcp_manager.call_cleanup import collect_call_orphans
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 async def test_call_sweep_cleans_orphans_and_dead_fences_in_bounded_steps(tmp_path):

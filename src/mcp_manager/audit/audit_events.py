@@ -7,7 +7,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
-from .diagnostics import SECRET_KEYS
+from ..diagnostics import SECRET_KEYS
 
 LOGGER = logging.getLogger(__name__)
 AUDIT_CONTEXT = ContextVar("mmg_audit_context", default=None)

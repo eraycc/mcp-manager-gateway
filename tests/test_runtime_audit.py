@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import pytest
 from test_runtime_lifecycle import Connection
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.runtime import GatewayError, Runtime, ServerSpec
 
 

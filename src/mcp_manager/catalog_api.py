@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .audit_context import audited
+from .audit.audit_context import audited
 from .catalog import restore, web_authorizer
 from .credentials import PERSONAL_AUTH_TYPES
 from .database import McpServer, SystemSetting, get_setting, invalidate_setting_cache

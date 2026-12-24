@@ -388,7 +388,7 @@ async def main():
             assert all(item["gateway_name"].startswith("service-00002__") for item in isolated["tools"])
             report["acl_checks"] = {"narrowed": narrowed["total"], "different_owner": isolated["total"]}
         if args.call_samples:
-            from mcp_manager.logs import LogStore
+            from mcp_manager.audit.logs import LogStore
             logs = LogStore(data)
             catalog.logs = logs
             if args.profile:

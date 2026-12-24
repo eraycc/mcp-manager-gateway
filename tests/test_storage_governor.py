@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 from mcp_manager.config import Settings
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.storage_governor import StorageGovernor
 
 

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 def event(identity):
@@ -34,7 +34,7 @@ async def test_restart_finishes_pending_physical_deletion_before_projection(tmp_
 
 
 async def test_source_fence_is_durable_before_replacement(tmp_path, monkeypatch):
-    import mcp_manager.logs as module
+    import mcp_manager.audit.logs as module
     logs = LogStore(tmp_path)
     try:
         await logs.append(event("removed"))

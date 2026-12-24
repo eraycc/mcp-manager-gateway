@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from mcp_manager.audit_events import build_event
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.audit_events import build_event
+from mcp_manager.audit.logs import LogStore
 
 
 async def test_accepted_settings_urls_never_persist_query_credentials_in_audit(db_app):

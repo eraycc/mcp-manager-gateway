@@ -241,7 +241,7 @@ async def upgrade(config):
 
 
 async def rebuild(config):
-    from .logs import LogStore
+    from .audit.logs import LogStore
     with FileLock(str(config.data_dir / "runtime.lock"), timeout=0):
         store = LogStore(config.data_dir)
         try:

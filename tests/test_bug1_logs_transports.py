@@ -1,6 +1,6 @@
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.transports import substitute, validate_config
 
 

@@ -130,7 +130,7 @@ async def test_response_validation_failure_is_not_mcp_unavailability_or_replayed
 async def test_audit_diagnostics_distinguish_nine_historical_failures_from_recovery(tmp_path, monkeypatch):
     import errno
 
-    from mcp_manager.logs import LogStore
+    from mcp_manager.audit.logs import LogStore
 
     logs = LogStore(tmp_path)
     original = logs.audits._write
@@ -158,7 +158,7 @@ async def test_audit_diagnostics_distinguish_nine_historical_failures_from_recov
 async def test_audit_source_lock_timeout_has_safe_diagnostics_and_recovers(tmp_path, monkeypatch):
     from filelock import Timeout
 
-    from mcp_manager.logs import LogStore
+    from mcp_manager.audit.logs import LogStore
 
     logs = LogStore(tmp_path)
     try:

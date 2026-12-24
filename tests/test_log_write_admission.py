@@ -1,7 +1,7 @@
 """Permanent retention does not bypass shared free-space and spool admission."""
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.runtime import GatewayError
 
 

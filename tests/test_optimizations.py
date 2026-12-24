@@ -8,7 +8,7 @@ from mcp_manager.catalog import SECRET_KEYS
 from mcp_manager.config import Settings
 from mcp_manager.cors import GatewayCORSMiddleware
 from mcp_manager.database import Database, SystemSetting, get_setting, set_setting
-from mcp_manager.logs import LogStore, redact
+from mcp_manager.audit.logs import LogStore, redact
 from mcp_manager.operations_api import (
     DashboardEventBuffer,
     format_sse_heartbeat,
@@ -17,7 +17,7 @@ from mcp_manager.runtime import Instance, Runtime, ServerSpec
 
 
 def test_secret_redaction_uses_one_shared_superset():
-    import mcp_manager.logs as logs_module
+    import mcp_manager.audit.logs as logs_module
 
     assert logs_module.SECRET_KEYS is SECRET_KEYS
     assert {

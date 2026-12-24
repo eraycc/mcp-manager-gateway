@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import pytest
 from test_proposal_atomicity import propose
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 CAPABILITIES = {
     "tools": [{"name": "echo", "inputSchema": {"type": "object"}}],

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.runtime import GatewayError
 
 

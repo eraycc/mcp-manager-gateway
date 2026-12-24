@@ -15,7 +15,7 @@ from mcp_manager.embeddings import EmbeddingIndex
 from mcp_manager.gateway import Gateway
 from mcp_manager.job_store import JobStore
 from mcp_manager.jsonl_store import JsonlStore
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 from mcp_manager.runtime import GatewayError, Runtime, ServerSpec
 
 app_module = importlib.import_module("mcp_manager.app")

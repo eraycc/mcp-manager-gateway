@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 def event(identity, *, status="success"):

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mcp_manager.logs import LogStore, log_summary_and_ref
+from mcp_manager.audit.logs import LogStore, log_summary_and_ref
 
 
 @pytest.mark.asyncio

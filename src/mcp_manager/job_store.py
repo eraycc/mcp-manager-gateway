@@ -10,7 +10,7 @@ from .database import now
 from .db_types import strict_json_dumps
 from .diagnostics import safe_diagnostic_error
 from .job_models import JobRecord, JobResult
-from .logs import redact
+from .audit.logs import redact
 from .paging import decode_cursor, encode_cursor
 from .runtime import GatewayError
 

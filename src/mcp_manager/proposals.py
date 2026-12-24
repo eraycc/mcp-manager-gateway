@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, or_, select
 
-from .audit_context import audited
+from .audit.audit_context import audited
 from .catalog import masked, restore, validate_slug, web_authorizer
 from .database import ApiToken, McpProposal, McpServer, User, now
 from .diagnostics import safe_gateway_error

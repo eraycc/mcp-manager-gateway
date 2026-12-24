@@ -13,10 +13,11 @@ from filelock import FileLock, Timeout
 from jsonschema import ValidationError
 from sqlalchemy import select
 
-from . import audit_api, catalog_api, credentials_api, embedding_api, identity, leases_api, oauth_metadata, operations_api
+from .audit import audit_api
+from . import catalog_api, credentials_api, embedding_api, identity, leases_api, oauth_metadata, operations_api
 from .network import outbound_api
 from . import proposals, storage_api
-from .audit_context import AuditContextMiddleware
+from .audit.audit_context import AuditContextMiddleware
 from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .credentials import CredentialStore
@@ -24,7 +25,7 @@ from .database import ApiToken, Database, McpServer, User, get_setting, now
 from .embeddings import EmbeddingIndex
 from .job_store import JobStore
 from .jobs import Jobs
-from .logs import LogStore
+from .audit.logs import LogStore
 from .oauth import OAuth
 from .oauth import public_router as oauth_public_router
 from .oauth import router as oauth_router

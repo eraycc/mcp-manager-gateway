@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 import pytest
 from filelock import FileLock
 
-from mcp_manager.log_epoch import LogEpoch
+from mcp_manager.audit.log_epoch import LogEpoch
 
 
 def open_epochs(tmp_path):
