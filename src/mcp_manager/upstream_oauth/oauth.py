@@ -16,7 +16,7 @@ from fastapi.routing import APIRoute
 
 from .credentials import config_isolation, credential_owner
 from ..database import McpServer, SystemSetting
-from ..identity.identity import current_user, revalidate_user
+from ..identity.access import current_user, revalidate_user
 from .oauth_states import STATE_TTL, OAuthFlows, state_error
 from ..core.errors import GatewayError
 from ..gateway.transports import check_url

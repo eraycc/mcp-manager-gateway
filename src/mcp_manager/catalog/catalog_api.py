@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..audit.audit_context import audited
 from ..diagnostics import diagnostic_secrets, restore, sanitize_diagnostic_error
-from ..identity.identity import admin_user, current_user, effective_mcp_ids, web_authorizer
+from ..identity.access import admin_user, current_user, permitted, web_authorizer
 from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES
 from ..database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
 from .imports import deduplicate, normalize_import, scan_sources
@@ -19,13 +19,6 @@ from ..gateway.transports import validate_service_config
 router = APIRouter(prefix="/api/v1")
 ADMIN = Depends(admin_user)
 USER = Depends(current_user)
-
-
-async def permitted(request, server_id, user):
-    row = await request.app.state.catalog.get(server_id)
-    if user.role != "admin" and server_id not in await effective_mcp_ids(request.app.state.db, user):
-        raise HTTPException(404, "MCP not found")
-    return row
 
 
 def lightweight_status(cat, row, user_id):

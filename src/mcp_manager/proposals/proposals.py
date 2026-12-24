@@ -14,7 +14,7 @@ from sqlalchemy import func, or_, select
 from ..audit.audit_context import audited
 from ..diagnostics import masked, restore, safe_gateway_error
 from ..core.services import ServerSpec, validate_slug
-from ..identity.identity import admin_user, expired, web_authorizer
+from ..identity.access import admin_user, expired, web_authorizer
 from ..database import ApiToken, McpProposal, McpServer, User, now
 from ..upstream_oauth.oauth_config import normalize_registration, registration_policy
 from ..core.errors import GatewayError

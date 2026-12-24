@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from .audit_events import ACTIONS, AUDIT_CONTEXT, clean
 from .audit_store import COLUMNS, FILTERS
-from ..identity.identity import admin_user, web_authorizer
+from ..identity.access import admin_user, web_authorizer
 from ..database import McpServer, get_setting
 
 router = APIRouter(prefix="/api/v1/audit-logs", tags=["audit"])

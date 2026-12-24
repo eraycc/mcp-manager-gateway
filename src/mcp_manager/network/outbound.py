@@ -190,7 +190,7 @@ def build_client(config, url, module=httpx, *, sni_hostname=None, routing=None, 
             context = verify
         options["proxy"] = module.Proxy(proxy, ssl_context=context)
     if sni_hostname and proxy and urlsplit(proxy).scheme in {"http", "https"}:
-        from ..upstream_oauth.oauth_proxy import PinnedProxyTransport
+        from .pinned_proxy import PinnedProxyTransport
 
         transport_options = {key: options.pop(key) for key in
                              ("proxy", "verify", "cert", "trust_env", "http1", "http2", "limits") if key in options}

@@ -26,7 +26,7 @@ from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_sett
 from ..db_types import strict_json_dumps
 from ..storage.derived_cache import DerivedCache
 from ..diagnostics import masked, restore, safe_gateway_error
-from ..identity.identity import public as public_model
+from ..identity.access import public as public_model
 from ..core.errors import GatewayError
 from ..gateway.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 
-from ..identity.identity import admin_user, current_user, effective_mcp_ids, web_authorizer
+from ..identity.access import admin_user, current_user, effective_mcp_ids, web_authorizer
 from ..database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
 from .translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
 from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, ignore_update, update_status

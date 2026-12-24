@@ -9,7 +9,7 @@ from sqlalchemy import select
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import McpServer, SystemSetting, User, get_setting
-from mcp_manager.identity.identity import admin_user, current_user
+from mcp_manager.identity.access import admin_user, current_user
 
 
 @pytest.fixture

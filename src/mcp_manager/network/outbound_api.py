@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from . import outbound, outbound_ca
-from ..identity.identity import admin_user, web_authorizer
+from ..identity.access import admin_user, web_authorizer
 from ..database import SystemSetting, invalidate_setting_cache
 
 router = APIRouter(prefix="/api/v1/settings/outbound-proxy")

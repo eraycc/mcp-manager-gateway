@@ -1,7 +1,7 @@
 """Administrator-only SQLite maintenance settings and background compaction."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..identity.identity import admin_user, web_authorizer
+from ..identity.access import admin_user, web_authorizer
 from ..database import SystemSetting, invalidate_setting_cache
 from .storage_maintenance import SETTING_KEY, normalize_policy, normalize_target
 

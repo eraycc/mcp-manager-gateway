@@ -1,9 +1,9 @@
-audit.audit_api -> identity.identity
+audit.audit_api -> identity.access
 audit.audit_store -> storage.storage_admission
 audit.log_index_migrations -> storage.storage_admission
 audit.logs -> storage.call_rewrite storage.derived_index storage.storage_admission storage.storage_gate storage.storage_policy storage.storage_runtime
-catalog.catalog -> audit.audit_events gateway.schema_validation gateway.tool_headers gateway.transports identity.identity proposals.catalog_control proposals.control_results storage.artifact_store storage.derived_cache upstream_oauth.credentials upstream_oauth.oauth upstream_oauth.oauth_config upstream_oauth.oauth_discovery
-catalog.catalog_api -> audit.audit_context gateway.transports identity.identity network.http_budget upstream_oauth.credentials
+catalog.catalog -> audit.audit_events gateway.schema_validation gateway.tool_headers gateway.transports identity.access proposals.catalog_control proposals.control_results storage.artifact_store storage.derived_cache upstream_oauth.credentials upstream_oauth.oauth upstream_oauth.oauth_config upstream_oauth.oauth_discovery
+catalog.catalog_api -> audit.audit_context gateway.transports identity.access network.http_budget upstream_oauth.credentials
 catalog.catalog_models -> storage.derived_models
 catalog.catalog_operations -> proposals.control_results
 catalog.catalog_retrieval -> search.tool_index storage.derived_queries
@@ -13,34 +13,34 @@ catalog.imports -> gateway.transports
 catalog.legacy_catalog_import -> upstream_oauth.credentials
 database -> catalog.catalog_models jobs.job_models proposals.catalog_control search.embedding_models storage.storage_migration storage.storage_runtime
 gateway.discovery -> catalog.directory_snapshot search.embedding_api search.tool_index
-gateway.gateway -> catalog.catalog_operations catalog.skills identity.identity proposals.proposals search.embedding_api search.tool_index
-gateway.leases_api -> identity.identity
+gateway.gateway -> catalog.catalog_operations catalog.skills identity.access proposals.proposals search.embedding_api search.tool_index
+gateway.leases_api -> identity.access
 gateway.resource_discovery -> catalog.skills search.embedding_api search.tool_index
 gateway.transports -> catalog.skills network.outbound upstream_oauth.oauth_config upstream_oauth.oauth_discovery
+identity.access -> audit.audit_context
 identity.identity -> audit.audit_context
 jobs.job_store -> audit.logs
 migrations.versions.0011_derived_storage -> proposals.catalog_control
 migrations.versions.0012_directory_clock -> proposals.catalog_control
-network.outbound -> upstream_oauth.oauth_proxy
-network.outbound_api -> identity.identity
-network.outbound_ca -> identity.identity
-operations.operations_api -> identity.identity
+network.outbound_api -> identity.access
+network.outbound_ca -> identity.access
+operations.operations_api -> identity.access
 operations.updates -> network.outbound
 proposals.control_results -> catalog.catalog_operations
 proposals.proposal_service -> catalog.catalog_models
 proposals.proposal_snapshots -> catalog.catalog_models catalog.catalog_store catalog.catalog_types catalog.skills
-proposals.proposals -> audit.audit_context catalog.catalog_store catalog.catalog_types catalog.skills gateway.prompt_resources gateway.transports identity.identity network.http_budget upstream_oauth.oauth_config
-search.embedding_api -> identity.identity storage.retention
+proposals.proposals -> audit.audit_context catalog.catalog_store catalog.catalog_types catalog.skills gateway.prompt_resources gateway.transports identity.access network.http_budget upstream_oauth.oauth_config
+search.embedding_api -> identity.access storage.retention
 search.embedding_models -> storage.derived_models
 search.embeddings -> catalog.catalog_models catalog.catalog_sql_budget catalog.catalog_store catalog.catalog_types network.outbound storage.derived_cache storage.derived_models
 storage.derived_schema -> catalog.catalog_models catalog.catalog_sql_budget
 storage.home_migration -> catalog.legacy_catalog_import
 storage.owner_cleanup -> catalog.catalog_models proposals.catalog_control
 storage.retention -> catalog.catalog_manifests catalog.catalog_models jobs.job_models search.embedding_models search.embeddings
-storage.storage_api -> identity.identity
+storage.storage_api -> identity.access
 storage.storage_governor -> catalog.manifest_inventory
 storage.storage_migration -> catalog.catalog_models catalog.catalog_store catalog.catalog_terms catalog.catalog_types catalog.legacy_catalog_import
-upstream_oauth.credentials_api -> catalog.catalog_api gateway.transports identity.identity
-upstream_oauth.oauth -> gateway.transports identity.identity
+upstream_oauth.credentials_api -> gateway.transports identity.access
+upstream_oauth.oauth -> gateway.transports identity.access
 upstream_oauth.oauth_http -> network.outbound
-upstream_oauth.oauth_metadata -> identity.identity
+upstream_oauth.oauth_metadata -> identity.access
