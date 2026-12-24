@@ -3,11 +3,11 @@ from types import SimpleNamespace
 
 from mcp_manager.config import Settings
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.storage_governor import StorageGovernor
+from mcp_manager.storage.storage_governor import StorageGovernor
 
 
 async def test_only_one_worker_collects_and_successor_takes_over(tmp_path, monkeypatch):
-    import mcp_manager.storage_governor as module
+    import mcp_manager.storage.storage_governor as module
 
     (tmp_path / "locks").mkdir()
     state = SimpleNamespace(config=Settings(data_dir=tmp_path, secret_key="governor"), logs=LogStore(tmp_path))
@@ -37,7 +37,7 @@ async def test_only_one_worker_collects_and_successor_takes_over(tmp_path, monke
 
 
 async def test_one_empty_domain_does_not_stop_cleanup_before_later_work(tmp_path, monkeypatch):
-    import mcp_manager.storage_governor as module
+    import mcp_manager.storage.storage_governor as module
 
     (tmp_path / "locks").mkdir()
     state = SimpleNamespace(config=Settings(data_dir=tmp_path, secret_key="governor"), logs=LogStore(tmp_path))

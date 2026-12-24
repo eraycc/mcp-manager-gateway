@@ -6,7 +6,7 @@ import pytest
 
 
 async def test_cancelled_write_joins_worker_even_if_cancelled_again():
-    from mcp_manager.storage_async import run_blocking
+    from mcp_manager.storage.storage_async import run_blocking
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
 
     def write():
@@ -31,7 +31,7 @@ async def test_cancelled_write_joins_worker_even_if_cancelled_again():
 
 
 async def test_gate_cancellation_releases_admission_before_close(tmp_path, monkeypatch):
-    from mcp_manager.storage_gate import StorageGate
+    from mcp_manager.storage.storage_gate import StorageGate
     gate = StorageGate(tmp_path)
     entered, release = threading.Event(), threading.Event()
     original = gate._enter

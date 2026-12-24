@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 
 
 def test_cas_writes_reuse_connections_without_hiding_peer_policy_changes(tmp_path, monkeypatch):
@@ -23,8 +23,8 @@ def test_cas_writes_reuse_connections_without_hiding_peer_policy_changes(tmp_pat
 
 
 def test_inventory_schema_failure_closes_its_new_connection(tmp_path, monkeypatch):
-    from mcp_manager import object_inventory
-    from mcp_manager.object_inventory import ObjectInventory
+    from mcp_manager.storage import object_inventory
+    from mcp_manager.storage.object_inventory import ObjectInventory
 
     connections = []
     connect = sqlite3.connect

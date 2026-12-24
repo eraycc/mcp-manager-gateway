@@ -340,7 +340,7 @@ class Discovery:
                     scopes = await catalog.index_scopes(rows, user_id)
                     indexed = await catalog.index.get_summaries(scopes.values(), preview=True)
                     if len(indexed) == len(rows):
-                        from .storage_async import run_blocking
+                        from .storage.storage_async import run_blocking
                         prepared = await run_blocking(self.snapshots.prepare, rows, scopes, indexed)
                         if await catalog.directory_version() != version:
                             raise GatewayError("permission_revoked", "MCP permission or catalog changed during search")
@@ -420,7 +420,7 @@ class Discovery:
         mcp_query = query_text(arguments.get("query" if name == "gateway_search_mcps" else "mcp", ""))
         async def lexical_scores(documents, query):
             from .directory_snapshot import retained_bytes
-            from .storage_async import run_blocking
+            from .storage.storage_async import run_blocking
             from .search.tool_index import lexical
             key = fingerprint([expected, embedding_scope, normalize(query)])
             version = expected[-1]

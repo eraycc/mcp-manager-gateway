@@ -21,7 +21,7 @@ from ..storage.derived_index import prepare_index_path
 from .log_index_migrations import migrate_call_index
 from .log_sources import LogSources
 from ..runtime import GatewayError
-from ..storage_async import join_task, run_blocking
+from ..storage.storage_async import join_task, run_blocking
 
 
 def redact(value, parent=""):
@@ -63,7 +63,7 @@ def log_summary_and_ref(event, max_preview_bytes=65536):
 
 class LogStore:
     def __init__(self, data_dir: Path, timezone_name="Asia/Shanghai"):
-        from ..storage_runtime import warn_sqlite_runtime
+        from ..storage.storage_runtime import warn_sqlite_runtime
         warn_sqlite_runtime()
         self.root = Path(data_dir) / "logs"
         self.root.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,7 @@ class LogStore:
         self.payload_root.mkdir(exist_ok=True)
         index_path = prepare_index_path(data_dir)
         self.sources = LogSources(self.root, data_dir)
-        from ..storage_gate import StorageGate
+        from ..storage.storage_gate import StorageGate
         self.gate = StorageGate(data_dir)
         self.timezone = ZoneInfo(timezone_name)
         self.lock = threading.RLock()
@@ -117,7 +117,7 @@ class LogStore:
                 self._release_deleted_payloads()
                 self._compact_deletions(cold_start=True)
                 self._recovering = False
-                from ..storage_admission import StorageAdmission
+                from ..storage.storage_admission import StorageAdmission
                 self.admission = StorageAdmission(data_dir, gate=self.gate)
                 from .audit_store import AuditStore
 
@@ -605,7 +605,7 @@ class LogStore:
                 self.conn.execute("DELETE FROM call_delete_requests")
                 self.conn.commit()
                 return 0
-            from ..storage_policy import normalize_storage_policy
+            from ..storage.storage_policy import normalize_storage_policy
             policy = normalize_storage_policy(json.loads(self.conn.execute(
                 "SELECT data FROM storage_policy_snapshot WHERE id=1").fetchone()[0]))
             legacy_where = where + (" AND " if where else " WHERE ") + "call_epoch_birth(id) IS NULL"
@@ -664,7 +664,7 @@ class LogStore:
     def _rewrite_deleted(self, selected):
         if self._recovering:
             return self._rewrite_deleted_recovery(selected)
-        from ..call_rewrite import CallRewriter
+        from ..storage.call_rewrite import CallRewriter
         with self.lock, self.sources.lock:
             names = [row[0] for row in self.conn.execute(
                 "SELECT DISTINCT path FROM call_event_sources WHERE id IN (SELECT id FROM call_deletions) ORDER BY path")]

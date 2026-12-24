@@ -2,7 +2,7 @@
 import pytest
 from filelock import FileLock
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.storage.derived_cache import DerivedCache
 
 

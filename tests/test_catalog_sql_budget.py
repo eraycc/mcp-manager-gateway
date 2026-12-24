@@ -4,7 +4,7 @@ from sqlalchemy import text
 from test_catalog_paged_api import indexed_catalog
 
 from mcp_manager.runtime import GatewayError
-from mcp_manager.storage_policy import MIB
+from mcp_manager.storage.storage_policy import MIB
 
 
 async def test_index_quota_keeps_current_head_and_releases_retired_rows(db_app):

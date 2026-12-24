@@ -8,11 +8,11 @@ import time
 from collections import OrderedDict
 from collections.abc import MutableMapping
 
-from ..artifact_store import ArtifactStore
-from ..cache_index_schema import migrate_cache_schema
+from .artifact_store import ArtifactStore
+from .cache_index_schema import migrate_cache_schema
 from ..catalog_types import ArtifactRef
 from .derived_index import prepare_index_path
-from ..jsonl_store import windows_retry
+from .jsonl_store import windows_retry
 
 
 class CacheItems(MutableMapping):
@@ -56,7 +56,7 @@ class DerivedCache:
             raise ValueError("Invalid cache domain")
         self.domain = domain
         self.path = prepare_index_path(data_dir)
-        from ..storage_gate import StorageGate
+        from .storage_gate import StorageGate
         self.gate = StorageGate(data_dir)
         try:
             self.lock = threading.RLock()

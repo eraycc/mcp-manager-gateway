@@ -156,8 +156,8 @@ class Database:
         self.derived = None
 
     async def initialize(self, *, allow_storage_migration=None, runtime_guard=None):
-        from .storage_migration import initialize_storage
-        from .storage_runtime import warn_sqlite_runtime
+        from .storage.storage_migration import initialize_storage
+        from .storage.storage_runtime import warn_sqlite_runtime
 
         warn_sqlite_runtime()
         await initialize_storage(self, allow_migration=allow_storage_migration, runtime_guard=runtime_guard)

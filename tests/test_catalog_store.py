@@ -3,7 +3,7 @@ import importlib.util
 
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
 from mcp_manager.runtime import GatewayError

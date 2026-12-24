@@ -8,7 +8,7 @@ from test_catalog_paged_api import indexed_catalog
 from mcp_manager.catalog_models import ArtifactObject
 from mcp_manager.database import now
 from mcp_manager.jobs.job_models import JobRecord
-from mcp_manager.retention import run_storage_retention
+from mcp_manager.storage.retention import run_storage_retention
 
 
 async def test_expiry_keeps_active_jobs_and_current_catalog_objects(db_app):

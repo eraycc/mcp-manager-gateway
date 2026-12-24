@@ -9,8 +9,8 @@ from mcp_manager.runtime import GatewayError
 
 
 def artifact_store(tmp_path, **kwargs):
-    assert importlib.util.find_spec("mcp_manager.artifact_store"), "Large objects need a separate bounded store"
-    from mcp_manager.artifact_store import ArtifactStore
+    assert importlib.util.find_spec("mcp_manager.storage.artifact_store"), "Large objects need a separate bounded store"
+    from mcp_manager.storage.artifact_store import ArtifactStore
     return ArtifactStore(tmp_path, **kwargs)
 
 
@@ -38,7 +38,7 @@ async def test_interrupted_replace_leaves_no_published_reference(tmp_path, monke
     store = artifact_store(tmp_path)
     def fail(*args):
         raise OSError("Synthetic interrupted replace")
-    monkeypatch.setattr("mcp_manager.artifact_store.os.replace", fail)
+    monkeypatch.setattr("mcp_manager.storage.artifact_store.os.replace", fail)
     with pytest.raises(OSError):
         await store.put_json({"value": "test"}, max_bytes=1024)
     assert not list((tmp_path / "objects").rglob("*.json"))

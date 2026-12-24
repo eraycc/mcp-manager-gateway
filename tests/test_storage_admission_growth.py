@@ -3,8 +3,8 @@ import pytest
 from test_storage_admission import prepare
 
 from mcp_manager.runtime import GatewayError
-from mcp_manager.storage_admission import StorageAdmission
-from mcp_manager.storage_policy import MIB
+from mcp_manager.storage.storage_admission import StorageAdmission
+from mcp_manager.storage.storage_policy import MIB
 
 
 def test_growth_preserves_other_writer_and_releases_original_on_failure(tmp_path):

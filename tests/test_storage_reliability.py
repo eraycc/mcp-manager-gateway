@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from filelock import FileLock
 
-from mcp_manager.storage_gate import StorageGate
+from mcp_manager.storage.storage_gate import StorageGate
 
 
 def test_failed_maintenance_probe_releases_all_locks(tmp_path, monkeypatch):

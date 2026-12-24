@@ -13,7 +13,7 @@ from .catalog_models import ArtifactObject, CatalogEntry, CatalogManifest, Catal
 from .catalog_types import ArtifactRef
 from .database import now
 from .db_types import strict_json_dumps
-from .storage_async import run_blocking
+from .storage.storage_async import run_blocking
 
 
 def manifest_pointer(data_dir, scope_key, identity):

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_manager.storage_maintenance import (
+from mcp_manager.storage.storage_maintenance import (
     DEFAULT_POLICY,
     StorageMaintenance,
     eligible,
@@ -72,7 +72,7 @@ def test_missing_database_is_never_created(tmp_path):
 
 def test_insufficient_disk_space_skips_vacuum(tmp_path, monkeypatch):
     path = fragmented(tmp_path / "space.sqlite")
-    monkeypatch.setattr("mcp_manager.storage_maintenance.shutil.disk_usage",
+    monkeypatch.setattr("mcp_manager.storage.storage_maintenance.shutil.disk_usage",
                         lambda _: SimpleNamespace(free=0))
     assert vacuum_sqlite(path)["status"] == "insufficient_space"
     assert sqlite_stats(path)["free_bytes"] > 0
@@ -174,7 +174,7 @@ async def test_same_database_compactions_never_overlap(db_app, monkeypatch):
         entered.set()
         release.wait(5)
         return {"status": "completed"}
-    monkeypatch.setattr("mcp_manager.storage_maintenance.vacuum_sqlite", worker)
+    monkeypatch.setattr("mcp_manager.storage.storage_maintenance.vacuum_sqlite", worker)
     task = asyncio.create_task(state.storage.run("logs"))
     try:
         assert await asyncio.to_thread(entered.wait, 2)
@@ -192,7 +192,7 @@ async def test_cancellation_waits_for_vacuum_worker(db_app, monkeypatch):
         entered.set()
         release.wait(5)
         return {"status": "completed"}
-    monkeypatch.setattr("mcp_manager.storage_maintenance.vacuum_sqlite", worker)
+    monkeypatch.setattr("mcp_manager.storage.storage_maintenance.vacuum_sqlite", worker)
     task = asyncio.create_task(state.storage.run("logs"))
     try:
         assert await asyncio.to_thread(entered.wait, 2)

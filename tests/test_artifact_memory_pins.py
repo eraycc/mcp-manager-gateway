@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 
 
 @pytest.mark.parametrize("namespace", ["cache", "durable"])

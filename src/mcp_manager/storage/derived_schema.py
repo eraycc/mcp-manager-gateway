@@ -47,7 +47,7 @@ def migrate_derived_schema(connection):
     if version == 6:
         from types import SimpleNamespace
 
-        from ..storage_admission import migrate_admission_schema
+        from .storage_admission import migrate_admission_schema
         migrate_admission_schema(SimpleNamespace(execute=connection.exec_driver_sql))
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(7)"))
         version = 7
@@ -59,7 +59,7 @@ def migrate_derived_schema(connection):
     if version == 8:
         from types import SimpleNamespace
 
-        from ..storage_admission import migrate_admission_schema
+        from .storage_admission import migrate_admission_schema
         migrate_admission_schema(SimpleNamespace(execute=connection.exec_driver_sql))
         connection.execute(text("INSERT INTO derived_schema_versions VALUES(9)"))
         version = 9
@@ -93,5 +93,5 @@ def migrate_derived_schema(connection):
         raise RuntimeError("Unsupported derived index schema version")
     from types import SimpleNamespace
 
-    from ..cache_index_schema import migrate_cache_schema
+    from .cache_index_schema import migrate_cache_schema
     migrate_cache_schema(SimpleNamespace(execute=connection.exec_driver_sql))

@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(args.source).resolve()))
 from sqlalchemy import insert
 from starlette.requests import Request
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog import Catalog, alias
 from mcp_manager.catalog_models import (
     ArtifactObject,

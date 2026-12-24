@@ -6,7 +6,7 @@ from threading import Event
 import pytest
 from test_storage_admission import prepare
 
-from mcp_manager.storage_admission import StorageAdmission
+from mcp_manager.storage.storage_admission import StorageAdmission
 
 
 def hold_spool(root, ready, namespace):

@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from .artifact_store import ArtifactStore
+from .storage.artifact_store import ArtifactStore
 from .catalog_operations import current_operation, tracked
 from .catalog_store import CatalogStore, scope_key
 from .catalog_types import CatalogScope
@@ -31,7 +31,7 @@ from .identity.identity import revalidate_user
 from .runtime import GatewayError, ServerSpec
 from .schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position
-from .storage_async import run_blocking
+from .storage.storage_async import run_blocking
 from .transports import validate_service_config
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")

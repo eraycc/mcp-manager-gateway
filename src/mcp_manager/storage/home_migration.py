@@ -9,7 +9,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 from filelock import FileLock
 
-from .config import normalize_database_url
+from ..config import normalize_database_url
 
 ENV_EXAMPLE = """# MCP Manager user configuration; environment variables take precedence.
 # All relative data paths are resolved below this user directory.
@@ -112,8 +112,8 @@ async def reconcile_data(config, *, batch_size=250):
 
     from sqlalchemy import select
 
-    from .database import Database, McpProposal
-    from .legacy_catalog_import import import_legacy_catalog
+    from ..database import Database, McpProposal
+    from ..legacy_catalog_import import import_legacy_catalog
     from .storage_async import run_blocking
 
     lock = FileLock(str(Path(config.data_dir) / "runtime.lock"), timeout=0, thread_local=False)

@@ -106,7 +106,7 @@ async def test_rest_probe_concurrency_and_fixed_healthcheck():
 
 
 async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
-    from mcp_manager.artifact_store import ArtifactStore
+    from mcp_manager.storage.artifact_store import ArtifactStore
     from mcp_manager.catalog_store import CatalogStore
     from mcp_manager.catalog_types import CatalogScope
     from mcp_manager.database import McpServer
@@ -135,7 +135,7 @@ async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
 
 
 async def test_mid_capability_failure_discards_its_partial_entries(dual_db, db_settings):
-    from mcp_manager.artifact_store import ArtifactStore
+    from mcp_manager.storage.artifact_store import ArtifactStore
     from mcp_manager.catalog_store import CatalogStore
     from mcp_manager.catalog_types import CatalogScope
     from mcp_manager.database import McpServer

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from mcp_manager.storage_backup import verify_logical_backup
+from mcp_manager.storage.storage_backup import verify_logical_backup
 
 
 def test_backup_rejects_incomplete_or_changed_records(tmp_path):
@@ -21,7 +21,7 @@ async def test_logical_backup_restores_every_table_and_refuses_nonempty_target(d
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from mcp_manager.database import User
-    from mcp_manager.storage_backup import restore_logical_backup, write_logical_backup
+    from mcp_manager.storage.storage_backup import restore_logical_backup, write_logical_backup
 
     async with dual_db.locked() as session:
         session.add(User(username="备份用户", password_hash="sealed-fixture"))

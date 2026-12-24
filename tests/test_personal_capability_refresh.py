@@ -207,7 +207,7 @@ async def test_disable_preserves_credentials_and_delete_removes_every_users_cata
         # Physical index retirement is bounded; it cannot cascade through every
         # posting while the administrator's delete request holds the writer lock.
         from mcp_manager.database import now
-        from mcp_manager.retention import run_storage_retention
+        from mcp_manager.storage.retention import run_storage_retention
         for _ in range(60):
             await run_storage_retention(app.state, at=now())
         async with app.state.db.session() as session:

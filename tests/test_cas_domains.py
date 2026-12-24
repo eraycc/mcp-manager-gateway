@@ -1,7 +1,7 @@
 """Durable and cache domains have independent roots and interprocess exclusion."""
 import asyncio
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 
 
 async def test_domains_duplicate_content_but_do_not_share_cleanup(tmp_path):

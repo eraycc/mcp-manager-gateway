@@ -1,7 +1,7 @@
 """Control receipts fence cache publication independently of derived transactions."""
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.proposals.catalog_control import CatalogControl
 from mcp_manager.catalog_models import CatalogHead
 from mcp_manager.catalog_store import CatalogStore, scope_key

@@ -1,7 +1,7 @@
 """A declined maintenance barrier cannot block nested work already admitted by its owner."""
 import threading
 
-from mcp_manager.storage_gate import StorageGate
+from mcp_manager.storage.storage_gate import StorageGate
 
 
 def test_nested_admitted_work_does_not_reenter_a_declined_global_barrier(tmp_path):

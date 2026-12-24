@@ -67,7 +67,7 @@ class DerivedIndex:
 
         main_bindings = {table: database.engine for table in Base.metadata.tables.values()}
         self._sessions = async_sessionmaker(self.engine, binds=main_bindings, expire_on_commit=False)
-        from ..storage_gate import StorageGate
+        from .storage_gate import StorageGate
         self.gate = StorageGate(database.settings.data_dir)
 
     @contextlib.asynccontextmanager

@@ -1,7 +1,7 @@
 """Cache admission bounds orphan growth without spending durable storage reserves."""
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.runtime import GatewayError
 
 

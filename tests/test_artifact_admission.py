@@ -3,15 +3,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.runtime import GatewayError
-from mcp_manager.storage_policy import MIB
+from mcp_manager.storage.storage_policy import MIB
 
 
 def test_cas_checks_disk_before_creating_spool_and_releases_failed_write(tmp_path, monkeypatch):
     store = ArtifactStore(tmp_path)
     try:
-        monkeypatch.setattr("mcp_manager.storage_admission.shutil.disk_usage",
+        monkeypatch.setattr("mcp_manager.storage.storage_admission.shutil.disk_usage",
                             lambda _: SimpleNamespace(total=100 * MIB, free=MIB))
         with pytest.raises(GatewayError) as exc:
             store._put_json({"value": "keep"}, 8 * MIB)

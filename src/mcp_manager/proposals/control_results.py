@@ -11,7 +11,7 @@ from ..upstream_oauth.credentials import catalog_owner
 from ..database import McpServer, now
 from ..diagnostics import safe_gateway_error
 from ..runtime import GatewayError
-from ..storage_async import run_blocking
+from ..storage.storage_async import run_blocking
 
 
 def clean_health(value):

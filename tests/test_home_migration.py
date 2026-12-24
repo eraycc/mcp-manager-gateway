@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from filelock import FileLock
 
-from mcp_manager.home_migration import migrate_home
+from mcp_manager.storage.home_migration import migrate_home
 
 
 def test_home_copy_preserves_database_key_and_cache_without_deleting_source(tmp_path):

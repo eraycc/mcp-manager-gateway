@@ -2,7 +2,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog_models import CatalogTerm
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope

@@ -2,7 +2,7 @@
 import pytest
 from test_catalog_paged_api import indexed_catalog
 
-from mcp_manager.retention import reconcile_service_cache
+from mcp_manager.storage.retention import reconcile_service_cache
 
 
 async def test_cleanup_uses_metadata_and_keeps_valid_entries(db_app, monkeypatch):

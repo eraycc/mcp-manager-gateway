@@ -10,7 +10,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import MetaData, Table, inspect, select
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog_store import CatalogStore, scope_key
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.config import PACKAGE_ROOT, Settings
@@ -98,7 +98,7 @@ async def table_names(database):
 
 
 async def test_legacy_upgrade_preserves_head_and_durable_results_and_drops_only_cache(db_settings):
-    assert importlib.util.find_spec("mcp_manager.storage_migration"), "Need one-time storage migration"
+    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
     scope, definition, _ = await legacy_store(db_settings)
     database = Database(db_settings)
     try:
@@ -126,8 +126,8 @@ async def test_legacy_upgrade_preserves_head_and_durable_results_and_drops_only_
 
 
 async def test_manual_mode_requires_command_and_completed_restart_skips_copy(db_settings, monkeypatch):
-    assert importlib.util.find_spec("mcp_manager.storage_migration"), "Need one-time storage migration"
-    from mcp_manager import storage_migration
+    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
+    from mcp_manager.storage import storage_migration
 
     await legacy_store(db_settings)
     manual = Settings(data_dir=db_settings.data_dir, database_url=db_settings.database_url,
@@ -156,8 +156,8 @@ async def test_manual_mode_requires_command_and_completed_restart_skips_copy(db_
 
 
 async def test_copy_failure_keeps_source_and_resume_does_not_duplicate(db_settings, monkeypatch):
-    assert importlib.util.find_spec("mcp_manager.storage_migration"), "Need one-time storage migration"
-    from mcp_manager import storage_migration
+    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
+    from mcp_manager.storage import storage_migration
 
     await legacy_store(db_settings)
     original = storage_migration._copy_legacy_tables

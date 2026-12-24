@@ -5,8 +5,8 @@ import threading
 import time
 from pathlib import Path
 
-from .storage.derived_index import prepare_index_path
-from .runtime import GatewayError
+from .derived_index import prepare_index_path
+from ..runtime import GatewayError
 
 
 def migrate_object_schema(connection):
@@ -151,7 +151,7 @@ class ObjectInventory:
             connection.commit()
 
     def scan_next(self, namespace, *, limit=250):
-        from .catalog_types import ArtifactRef
+        from ..catalog_types import ArtifactRef
         cursors = getattr(self, "_scan_cursors", None)
         if cursors is None:
             self._scan_cursors = cursors = {}

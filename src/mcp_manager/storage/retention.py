@@ -7,8 +7,8 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text, tuple_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
-from .catalog_manifests import manifest_pointer
-from .catalog_models import (
+from ..catalog_manifests import manifest_pointer
+from ..catalog_models import (
     ArtifactObject,
     CatalogEntry,
     CatalogGeneration,
@@ -19,11 +19,11 @@ from .catalog_models import (
     CatalogWord,
     ProposalTestEntry,
 )
-from .catalog_types import ArtifactRef
-from .database import McpProposal
-from .search.embedding_models import EmbeddingVector
-from .search.embeddings import prune_stale_vectors
-from .jobs.job_models import JobResult
+from ..catalog_types import ArtifactRef
+from ..database import McpProposal
+from ..search.embedding_models import EmbeddingVector
+from ..search.embeddings import prune_stale_vectors
+from ..jobs.job_models import JobResult
 from .storage_async import run_blocking
 
 
@@ -245,7 +245,7 @@ async def reconcile_service_cache(state, server_id=None, *, startup=False):
         await asyncio.sleep(0)
 
     async with state.db.session() as session:
-        from .database import McpServer
+        from ..database import McpServer
 
         services = dict((await session.execute(select(McpServer.id, McpServer.revision))).all())
 

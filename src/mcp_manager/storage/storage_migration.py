@@ -20,8 +20,8 @@ from filelock import BaseFileLock, FileLock, Timeout
 from sqlalchemy import MetaData, func, inspect, select, tuple_
 from sqlalchemy.dialects.sqlite import insert
 
-from .config import PACKAGE_ROOT
-from .db_types import strict_json_dumps
+from ..config import PACKAGE_ROOT
+from ..db_types import strict_json_dumps
 from .storage_async import run_blocking
 
 LAYOUT_KEY = "_storage_layout"
@@ -56,7 +56,7 @@ async def _names(db):
 
 
 async def _receipt(db):
-    from .database import SystemSetting
+    from ..database import SystemSetting
 
     async with db.session() as session:
         row = await session.get(SystemSetting, LAYOUT_KEY)
@@ -64,7 +64,7 @@ async def _receipt(db):
 
 
 async def _save(db, value):
-    from .database import SystemSetting
+    from ..database import SystemSetting
 
     async with db.locked() as session:
         row = await session.get(SystemSetting, LAYOUT_KEY)
@@ -163,9 +163,9 @@ async def _backup(db, receipt, tables):
 
 
 async def _copy_legacy_tables(db, tables, receipt):
-    from .catalog_models import CatalogEntry, CatalogGeneration
-    from .catalog_terms import insert_term_rows
-    from .storage.derived_models import CatalogServer, DerivedBase
+    from ..catalog_models import CatalogEntry, CatalogGeneration
+    from ..catalog_terms import insert_term_rows
+    from .derived_models import CatalogServer, DerivedBase
 
     server_table = tables["mcp_servers"]
     async for rows in _batches(db.engine, server_table):
@@ -241,7 +241,7 @@ async def _copy_object(db, identity, size, namespace):
 
 
 async def _copy_objects(db, tables):
-    from .catalog_types import ArtifactRef
+    from ..catalog_types import ArtifactRef
     from .object_inventory import ObjectInventory
     inventory = await asyncio.to_thread(ObjectInventory, db.settings.data_dir)
     for name in ("job_results", "proposal_test_entries", "catalog_entries", "embedding_vectors"):
@@ -260,8 +260,8 @@ async def _copy_objects(db, tables):
 
 
 def _target_query(name):
-    from .catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
-    from .storage.derived_models import DerivedBase
+    from ..catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
+    from .derived_models import DerivedBase
 
     if name != "catalog_terms":
         return DerivedBase.metadata.tables[name]
@@ -302,10 +302,10 @@ async def _controls(db, receipt):
     """Spool bounded control-only evidence; never put all scopes in the main receipt."""
     from sqlalchemy import text
 
-    from .catalog_models import CatalogGeneration, CatalogHead
-    from .catalog_store import scope_key
-    from .catalog_types import CatalogScope
-    from .database import McpServer, SystemSetting, User
+    from ..catalog_models import CatalogGeneration, CatalogHead
+    from ..catalog_store import scope_key
+    from ..catalog_types import CatalogScope
+    from ..database import McpServer, SystemSetting, User
 
     async with db.derived.locked() as session:
         await session.execute(text("DELETE FROM storage_migration_health"))
@@ -406,8 +406,8 @@ async def _controls(db, receipt):
 
 
 async def initialize_storage(db, *, allow_migration=None, runtime_guard=None):
-    from .storage.derived_index import DerivedIndex
-    from .storage.derived_models import DerivedBase
+    from .derived_index import DerivedIndex
+    from .derived_models import DerivedBase
 
     settings = db.settings
     lock = FileLock(str(settings.data_dir / "storage-upgrade.lock"), timeout=0, thread_local=False)
@@ -487,7 +487,7 @@ async def initialize_storage(db, *, allow_migration=None, runtime_guard=None):
         await _save(db, receipt)
         await _upgrade(db, "head", storage_migration_verified=True, storage_controls=controls,
                        storage_data_dir=db.settings.data_dir)
-        from .legacy_catalog_import import import_legacy_catalog
+        from ..legacy_catalog_import import import_legacy_catalog
         receipt["legacy_cache"] = await import_legacy_catalog(
             db, Path("backups") / "storage" / receipt["run_id"] / "legacy-cache")
         receipt.pop("controls", None)

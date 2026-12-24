@@ -1,7 +1,7 @@
 """File accounting is bounded, content-free, and cannot follow storage symlinks."""
 import pytest
 
-from mcp_manager.storage_inventory import StorageInventory
+from mcp_manager.storage.storage_inventory import StorageInventory
 
 
 def test_inventory_advances_in_bounded_units_and_distinguishes_domains(tmp_path):

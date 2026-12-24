@@ -3,8 +3,8 @@ import importlib.util
 
 
 def test_active_repository_defers_maintenance_and_closed_owner_is_reaped(tmp_path):
-    assert importlib.util.find_spec("mcp_manager.storage_gate"), "Need shared derived admission"
-    from mcp_manager.storage_gate import StorageGate
+    assert importlib.util.find_spec("mcp_manager.storage.storage_gate"), "Need shared derived admission"
+    from mcp_manager.storage.storage_gate import StorageGate
     first, second = StorageGate(tmp_path), StorageGate(tmp_path)
     try:
         with first.operation(), second.maintenance() as admitted:

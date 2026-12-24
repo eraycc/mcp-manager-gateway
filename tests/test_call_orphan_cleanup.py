@@ -1,7 +1,7 @@
 """Bounded call cleanup preserves active roots, epoch fences and unmanaged files."""
 from uuid import uuid4
 
-from mcp_manager.call_cleanup import collect_call_orphans
+from mcp_manager.storage.call_cleanup import collect_call_orphans
 from mcp_manager.audit.logs import LogStore
 
 

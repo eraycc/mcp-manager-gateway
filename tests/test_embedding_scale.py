@@ -4,7 +4,7 @@ import asyncio  # noqa: I001 -- keep stdlib/pytest/project groups explicit in th
 import pytest
 from sqlalchemy import select
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog_store import CatalogStore
 from mcp_manager.catalog_types import CatalogScope
 from mcp_manager.database import McpServer

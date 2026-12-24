@@ -61,7 +61,7 @@ async def test_copying_a_daily_source_keeps_same_worker_and_peer_appends_availab
     import asyncio
     import threading
 
-    from mcp_manager.call_rewrite import CallRewriter
+    from mcp_manager.storage.call_rewrite import CallRewriter
 
     logs, peer = LogStore(tmp_path), LogStore(tmp_path)
     entered, proceed = threading.Event(), threading.Event()
@@ -97,7 +97,7 @@ async def test_copying_a_daily_source_keeps_same_worker_and_peer_appends_availab
 
 
 async def test_failed_sql_cutover_repairs_offsets_and_retains_recoverable_decision(tmp_path, monkeypatch):
-    from mcp_manager.call_rewrite import CallRewriter
+    from mcp_manager.storage.call_rewrite import CallRewriter
 
     logs = LogStore(tmp_path)
     await logs.append({"id": "removed", "status": "success"})
@@ -126,7 +126,7 @@ async def test_failed_sql_cutover_repairs_offsets_and_retains_recoverable_decisi
 
 async def test_legacy_tombstone_limit_fails_before_new_durable_deletion(tmp_path):
     from mcp_manager.runtime import GatewayError
-    from mcp_manager.storage_admission import StorageAdmission
+    from mcp_manager.storage.storage_admission import StorageAdmission
 
     logs, peer = LogStore(tmp_path), LogStore(tmp_path)
     admission = StorageAdmission(tmp_path)

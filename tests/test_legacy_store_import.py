@@ -5,7 +5,7 @@ import pytest
 
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, Database, McpProposal, McpServer, User
-from mcp_manager.home_migration import reconcile_data
+from mcp_manager.storage.home_migration import reconcile_data
 
 
 

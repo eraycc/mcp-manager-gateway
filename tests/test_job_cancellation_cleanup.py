@@ -1,7 +1,7 @@
 """Repeated cancellation must not interrupt another item's durable cleanup."""
 import asyncio
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.jobs.job_store import JobStore
 from mcp_manager.jobs.jobs import Jobs
 

@@ -23,7 +23,7 @@ from .upstream_oauth import oauth_metadata
 from .operations import operations_api
 from .network import outbound_api
 from .proposals import proposals
-from . import storage_api
+from .storage import storage_api
 from .audit.audit_context import AuditContextMiddleware
 from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
@@ -37,7 +37,7 @@ from .upstream_oauth.oauth import OAuth
 from .upstream_oauth.oauth import public_router as oauth_public_router
 from .upstream_oauth.oauth import router as oauth_router
 from .runtime import GatewayError, Lease, Runtime, RuntimeCapacity
-from .storage_maintenance import StorageMaintenance
+from .storage.storage_maintenance import StorageMaintenance
 from .transports import connect, load_transport_plugins
 
 
@@ -279,7 +279,7 @@ async def _log_retention(app):
         audit_days = await get_setting(state.db, "audit_log_retention_days", 0)
         if audit_days:
             await state.logs.audits.retain(audit_days, at=now())
-        from .retention import run_startup_cache_cleanup
+        from .storage.retention import run_startup_cache_cleanup
 
         if not state.cache_cleanup_done:
             await run_startup_cache_cleanup(state)
@@ -347,7 +347,7 @@ def create_app(config=None):
             state.db = Database(config)
             base.push_async_callback(state.db.close)
             await state.db.initialize(runtime_guard=lock)
-            from .storage_governance import initialize_policy
+            from .storage.storage_governance import initialize_policy
             await initialize_policy(state.db)
             state.logs = LogStore(config.data_dir)
             base.push_async_callback(state.logs.close)
@@ -411,17 +411,17 @@ def create_app(config=None):
             state.refresh_next = None
             state.retention_next = 0
             state.cache_cleanup_done = False
-            from .retention import cache_changed
+            from .storage.retention import cache_changed
 
             state.catalog.on_cache_change = lambda server_id: cache_changed(state, server_id)
             state.catalog.index.on_publish = state.catalog.on_cache_change
             state.storage = StorageMaintenance(state)
-            from .storage_governance import StorageGovernance
+            from .storage.storage_governance import StorageGovernance
             state.storage_governance = StorageGovernance(state)
             workers.push_async_callback(state.storage_governance.close)
             await state.storage_governance.refresh()
             await state.storage.startup()
-            from .storage_governor import StorageGovernor
+            from .storage.storage_governor import StorageGovernor
 
             state.storage_governor = StorageGovernor(state)
             workers.push_async_callback(state.storage_governor.close)

@@ -3,9 +3,9 @@ import sqlite3
 
 import pytest
 
-from mcp_manager.artifact_store import ArtifactStore
+from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.runtime import GatewayError
-from mcp_manager.storage_policy import MIB
+from mcp_manager.storage.storage_policy import MIB
 
 
 def test_pinned_wal_backpressures_cache_but_preserves_persistent_capacity(tmp_path):

@@ -1,9 +1,9 @@
 """Administrator-only SQLite maintenance settings and background compaction."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .catalog import web_authorizer
-from .database import SystemSetting, invalidate_setting_cache
-from .identity.identity import admin_user
+from ..catalog import web_authorizer
+from ..database import SystemSetting, invalidate_setting_cache
+from ..identity.identity import admin_user
 from .storage_maintenance import SETTING_KEY, normalize_policy, normalize_target
 
 router = APIRouter(prefix="/api/v1/settings/storage")

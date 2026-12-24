@@ -1,7 +1,7 @@
 """Capacity settings remain bounded, explicit, and independent from log retention."""
 import pytest
 
-from mcp_manager.storage_policy import DEFAULT_STORAGE_POLICY, normalize_storage_policy
+from mcp_manager.storage.storage_policy import DEFAULT_STORAGE_POLICY, normalize_storage_policy
 
 
 def test_partial_policy_keeps_permanent_log_retention_out_of_capacity_limits():

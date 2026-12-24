@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_manager.runtime import GatewayError
-from mcp_manager.storage_admission import StorageAdmission, migrate_admission_schema
-from mcp_manager.storage_policy import DEFAULT_STORAGE_POLICY, MIB
+from mcp_manager.storage.storage_admission import StorageAdmission, migrate_admission_schema
+from mcp_manager.storage.storage_policy import DEFAULT_STORAGE_POLICY, MIB
 
 
 def prepare(tmp_path, **overrides):
@@ -24,7 +24,7 @@ def prepare(tmp_path, **overrides):
 def test_two_workers_share_staging_slots_and_release_after_write(tmp_path, monkeypatch):
     prepare(tmp_path, staging_slots=2, staging_bytes=2 * MIB,
             durable_reserve_slots=0, durable_reserve_bytes=0)
-    monkeypatch.setattr("mcp_manager.storage_admission.shutil.disk_usage",
+    monkeypatch.setattr("mcp_manager.storage.storage_admission.shutil.disk_usage",
                         lambda _: SimpleNamespace(total=100 * MIB, free=90 * MIB))
     first, second = StorageAdmission(tmp_path), StorageAdmission(tmp_path)
     try:
@@ -45,7 +45,7 @@ def test_low_disk_fails_before_creating_a_temp_and_preserves_durable_files(tmp_p
     prepare(tmp_path)
     persistent = tmp_path / "keep.json"
     persistent.write_text('{"evidence":"keep"}', encoding="utf-8")
-    monkeypatch.setattr("mcp_manager.storage_admission.shutil.disk_usage",
+    monkeypatch.setattr("mcp_manager.storage.storage_admission.shutil.disk_usage",
                         lambda _: SimpleNamespace(total=100 * MIB, free=MIB))
     budget = StorageAdmission(tmp_path)
     try:
@@ -99,7 +99,7 @@ def test_cache_staging_cannot_consume_the_persistent_domain_reserve(tmp_path, mo
     prepare(tmp_path, staging_slots=2, staging_bytes=2 * MIB,
             durable_reserve_slots=1, durable_reserve_bytes=MIB,
             min_free_bytes=0, min_free_percent=0)
-    monkeypatch.setattr("mcp_manager.storage_admission.shutil.disk_usage",
+    monkeypatch.setattr("mcp_manager.storage.storage_admission.shutil.disk_usage",
                         lambda _: SimpleNamespace(total=100 * MIB, free=90 * MIB))
     budget = StorageAdmission(tmp_path)
     try:

@@ -14,7 +14,7 @@ from filelock import FileLock, Timeout
 
 from .audit_events import build_event, normalize, timestamp
 from .log_index_migrations import migrate_audit_index
-from ..storage_async import run_blocking
+from ..storage.storage_async import run_blocking
 
 LOGGER = logging.getLogger(__name__)
 COLUMNS = ("event_id", "timestamp", "action", "category", "actor_type", "user_id", "username",
@@ -316,7 +316,7 @@ class AuditStore:
         await run_blocking(run)
 
     def _rewrite_targets(self, operation_id):
-        from ..storage_admission import StorageAdmission
+        from ..storage.storage_admission import StorageAdmission
         paths = self.conn.execute("SELECT DISTINCT path FROM audit_delete_targets WHERE operation_id=?", [operation_id]).fetchall()
         self.conn.commit()
         admission = StorageAdmission(self.owner.root.parent, gate=self.owner.gate)

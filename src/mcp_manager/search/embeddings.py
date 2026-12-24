@@ -21,7 +21,7 @@ from ..storage.derived_models import CatalogServer
 from .embedding_models import EmbeddingVector
 from ..network.outbound import get_outbound_client
 from ..runtime import GatewayError
-from ..storage_async import run_blocking
+from ..storage.storage_async import run_blocking
 
 MAX_TEXT_CHARS = 16_000
 MAX_DOCUMENTS = 1_000

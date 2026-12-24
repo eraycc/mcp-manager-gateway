@@ -9,7 +9,7 @@ from test_embedding_scale import CONFIG
 from mcp_manager.catalog_models import CatalogEntry
 from mcp_manager.database import McpServer, now
 from mcp_manager.search.embedding_models import EmbeddingVector
-from mcp_manager.retention import run_storage_retention
+from mcp_manager.storage.retention import run_storage_retention
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ async def test_hourly_retention_does_not_rewrite_or_prune_cache(db_app, indexed_
 
 async def test_startup_cleanup_runs_once_not_once_per_hour(db_app, indexed_vectors, monkeypatch):
     module = importlib.import_module("mcp_manager.app")
-    from mcp_manager.retention import run_startup_cache_cleanup
+    from mcp_manager.storage.retention import run_startup_cache_cleanup
 
     calls = []
 
@@ -120,7 +120,7 @@ async def test_startup_cleanup_runs_once_not_once_per_hour(db_app, indexed_vecto
         calls.append(True)
         await run_startup_cache_cleanup(state)
 
-    monkeypatch.setattr("mcp_manager.retention.run_startup_cache_cleanup", counted)
+    monkeypatch.setattr("mcp_manager.storage.retention.run_startup_cache_cleanup", counted)
     state = db_app.app.state
     state.cache_cleanup_done = False
     state.retention_next = 0
@@ -192,7 +192,7 @@ async def test_legacy_resource_cache_follows_exact_definition_changes(db_app, in
 
 @pytest.mark.parametrize("cache", ["catalog", "embedding"])
 async def test_deleted_cache_rewrite_failure_retries_without_hourly_cleanup(db_app, indexed_vectors, monkeypatch, cache):
-    from mcp_manager.retention import run_startup_cache_cleanup
+    from mcp_manager.storage.retention import run_startup_cache_cleanup
 
     row, _scope, _tools, _requests = indexed_vectors
     state = db_app.app.state

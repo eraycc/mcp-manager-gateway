@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from filelock import FileLock
 
-from mcp_manager.storage_gate import StorageGate
+from mcp_manager.storage.storage_gate import StorageGate
 
 
 def test_activity_lock_identity_is_stable_until_its_worker_closes(tmp_path):
@@ -20,7 +20,7 @@ def test_activity_lock_identity_is_stable_until_its_worker_closes(tmp_path):
 
 
 def test_dead_stage_recovery_removes_lease_with_native_persistent_lock_semantics(dual_db, monkeypatch):
-    import mcp_manager.storage_admission as module
+    import mcp_manager.storage.storage_admission as module
 
     admission = module.StorageAdmission(dual_db.settings.data_dir)
     identity, owner = uuid4().hex, uuid4().hex

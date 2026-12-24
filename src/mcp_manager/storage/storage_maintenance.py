@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-from .database import get_setting
+from ..database import get_setting
 
 
 def normalize_target(target):

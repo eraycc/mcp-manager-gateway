@@ -450,7 +450,7 @@ class OAuth:
                         item["oauth_state"] = {"status": "needs_reauth", "reason": reason, "at": time.time()}
                         await self.credential_store.write(session, row.id, owner, item)
                         self.catalog.runtime.credential_versions[(row.id, owner)] = "oauth-registration-changed"
-                        from ..storage_async import run_blocking
+                        from ..storage.storage_async import run_blocking
                         await run_blocking(self.catalog.invalidate_authorization_cache, row, GatewayError("auth_required", "OAuth 客户端注册已变更，请重新授权"),
                                                    owner if row.isolation == "user" else None)
                         invalidated.add(owner)
@@ -890,7 +890,7 @@ async def disconnect(server_id: str, request: Request, user=USER):
         if legacy:
             await session.delete(legacy)
     await app.runtime.invalidate_credential(server_id, owner)
-    from ..storage_async import run_blocking
+    from ..storage.storage_async import run_blocking
     await run_blocking(app.catalog.invalidate_authorization_cache,
         row,
         GatewayError(

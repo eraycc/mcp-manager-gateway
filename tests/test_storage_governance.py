@@ -2,7 +2,7 @@
 import httpx
 
 from mcp_manager.database import SystemSetting
-from mcp_manager.storage_policy import MIB, STORAGE_POLICY_KEY
+from mcp_manager.storage.storage_policy import MIB, STORAGE_POLICY_KEY
 
 
 async def test_policy_api_applies_budget_and_memory_without_changing_log_retention(db_app):
