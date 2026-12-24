@@ -1,4 +1,5 @@
 """Resource search is progressive, token-gated, and advertised under its new name."""
+import json
 from types import SimpleNamespace
 
 from test_exact_route_scalability import gateway_context, invoke
@@ -34,6 +35,8 @@ async def test_search_resources_paginates_metadata_and_rejects_removed_name(db_a
     assert not first.is_error, first
     body = first.structured_content
     assert body["total"] == 2 and body["items"][0]["name"] == "health"
+    assert json.loads(first.content[0].text) == body
+    assert "semantic_hash" not in body["items"][0]
     assert body["next_cursor"]
     assert body["items"][0]["read_with"]["tool"] == "gateway_read_resource"
     assert "text" not in body["items"][0] and "contents" not in body["items"][0]
@@ -46,7 +49,10 @@ async def test_search_resources_paginates_metadata_and_rejects_removed_name(db_a
     })
     assert not exact.is_error
     assert len(exact.structured_content["items"]) == 1
-    assert exact.structured_content["items"][0]["kind"] == "prompt"
+    prompt = exact.structured_content["items"][0]
+    assert prompt["kind"] == "prompt" and "semantic_hash" not in prompt
+    assert prompt["read_with"]["arguments"]["uri"] == prompt["uri"]
+    assert prompt["get_with"]["method"] == "prompts/get"
     invalid = await invoke(db_app, ctx, "gateway_search_resources", {"kind": "tools"})
     assert invalid.is_error
     assert invalid.structured_content["error"]["code"] == "invalid_arguments"

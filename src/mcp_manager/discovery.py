@@ -128,6 +128,26 @@ def service_description(configured, tools):
     return "", "missing"
 
 
+SERVICE_ERROR_FIELDS = (
+    "cache_error", "cache_error_code", "last_refresh_error", "last_refresh_error_code",
+    "last_refresh_failure_at", "last_startup_error", "last_startup_error_code", "last_startup_failure_at",
+)
+SERVICE_DIAGNOSTICS = frozenset({
+    *SERVICE_ERROR_FIELDS, "failure_reason", "failure_scope", "recovery", "startup_failure_count", "cache_stale",
+})
+
+
+def compact_service(item):
+    # A ready catalog may still be stale, even with zero startup failures.
+    count = item["startup_failure_count"]
+    if (item["catalog_status"] == "ready" and item["status"] in {"stopped", "ready", "running"}
+            and type(count) is int and count == 0 and item["cache_stale"] is False
+            and item["failure_reason"] is None and item["recovery"] is None
+            and all(item[key] is None for key in SERVICE_ERROR_FIELDS)):
+        return {key: value for key, value in item.items() if key not in SERVICE_DIAGNOSTICS}
+    return item
+
+
 def schema_needs_template(value, *, nested=False):
     if isinstance(value, bool):
         return nested
@@ -144,6 +164,9 @@ def schema_needs_template(value, *, nested=False):
             if any(schema_needs_template(item, nested=True) for item in child.values()):
                 return True
         elif key in {"items", "additionalProperties", "prefixItems"}:
+            # A policy on extra keys doesn't add an argument to fill in.
+            if key == "additionalProperties" and isinstance(child, bool):
+                continue
             values = child if isinstance(child, list) else [child]
             if any(schema_needs_template(item, nested=True) for item in values):
                 return True
@@ -363,12 +386,10 @@ class Discovery:
                 "id": row.id, "mcp": row.id, "name": row.name, "slug": row.slug,
                 "description": description, "description_source": description_source,
                 "tags": list(row.tags), "tool_count": count, "tools_list": names,
-                "catalog_status": status, "status": runtime_status,
+                "mode": row.mode, "catalog_status": status, "status": runtime_status,
                 "startup_failure_count": cache["startup_failure_count"], "failure_reason": reason,
-                **{key: cache.get(key) for key in (
-                    "cache_error", "cache_error_code", "cache_stale", "last_refresh_error",
-                    "last_refresh_error_code", "last_refresh_failure_at", "last_startup_error",
-                    "last_startup_error_code", "last_startup_failure_at")},
+                "cache_stale": cache.get("cache_stale"),
+                **{key: cache.get(key) for key in SERVICE_ERROR_FIELDS},
                 "failure_scope": "user" if row.isolation == "user" else "global",
                 "recovery": "Ask an administrator to repair or refresh this MCP service." if reason else None,
                 "revision": row.revision,
@@ -426,16 +447,17 @@ class Discovery:
         if name == "gateway_search_mcps":
             offset = decode_cursor(arguments.get("cursor"), version, state.config.jwt_secret)
             def envelope(page):
-                return result_json(page | {
-                    "search": {"services": service_search},
-                    "next_step": "Call gateway_search_tools with a returned mcp id.",
-                })
+                next_step = "Call gateway_search_tools with a returned mcp id."
+                if any(item["mode"] == "lazy" and item["status"] == "stopped" and "cache_stale" not in item
+                       for item in page["items"]):
+                    next_step += " For lazy + stopped + ready catalog, gateway_call can start the service on demand."
+                return result_json(page | {"search": {"services": service_search}, "next_step": next_step})
             builder = await asyncio.to_thread(
                 McpPageBuilder, total=len(selected), offset=offset, limit=arguments.get("limit", 50),
                 version=version, signing_key=state.config.jwt_secret, envelope=envelope,
             )
             for item in selected[offset:offset + builder.limit]:
-                if not await asyncio.to_thread(builder.add, item):
+                if not await asyncio.to_thread(builder.add, compact_service(item)):
                     break
             await authorize()
             return builder.finish()

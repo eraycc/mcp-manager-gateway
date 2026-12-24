@@ -16,7 +16,7 @@ description: Use MCP Manager Gateway (MMG) to discover and call tools, read reso
 
 1. **定位服务**：不确定用哪个服务时，先调 `gateway_search_mcps`（`query` 传任务关键词，`*` 浏览全部）。
 2. **搜索工具**：已知服务时用 `gateway_search_tools` 并传 `mcp` 缩小范围；只有关键词时直接搜工具。需要输出契约时传 `include_output_schema: true`。
-3. **获取精确名称和 Schema**：从搜索结果取完整 `inputSchema` 和精确 `gateway_name`。
+3. **获取精确名称和 Schema**：从搜索结果取完整 `inputSchema` 和精确 `gateway_name`。简单参数可能没有 `invocation.template`，始终按 Schema 构造参数。
 4. **构造参数并调用**：严格按 Schema 构造参数，用精确 `gateway_name` 作为 `gateway_call.name`。
 5. **分页**：保持原查询不变，跟随 `next_cursor`。
 
@@ -170,6 +170,8 @@ description: Use MCP Manager Gateway (MMG) to discover and call tools, read reso
 
 - `mode`：`lazy`、`eager`、`disabled`；
 - `status`：`stopped`、`ready`、`running`、`failed`。
+
+在 `gateway_search_mcps` 中同时检查 `catalog_status`。当 `mode=lazy`、`catalog_status=ready`、`status=stopped` 且没有故障诊断时，可以继续查找工具，`gateway_call` 可按需启动服务。健康条目省略整组诊断字段。若 `cache_stale=true`，即使 `startup_failure_count=0` 也要说明当前使用旧目录并检查失败详情。
 
 失败处理原则：
 

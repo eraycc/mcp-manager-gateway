@@ -68,6 +68,8 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 让 Agent 在刚添加的服务里找一个工具，试一次只读调用。在发现模式下，Agent 用 `gateway_search_tools` 获取参数定义，再用 `gateway_call` 调用。 [首次使用指南](wiki/getting-started/quick-start.md)
 
+在 `gateway_search_mcps` 中，`lazy` 服务的目录可以是 `ready`，进程仍为 `stopped`，调用工具时可按需启动。健康条目省略故障诊断字段。使用缓存工具前请留意 `cache_stale`。简单工具可能没有调用模板，请按完整 `inputSchema` 构造参数。详见[网关返回字段](wiki/reference/gateway-tools.md)。
+
 ### Skills over MCP（Beta）
 
 MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 [MMG 使用指南](SKILL/mmg/SKILL.md)。升级后请刷新发现缓存。客户端可用 `skills/list` 发现技能，启用资源工具后也可用 `gateway_search_resources` 检索 `{"kind":"skill"}`。详见[来源标签、配置和客户端排障](wiki/guides/skills-over-mcp.md)。

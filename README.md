@@ -68,6 +68,8 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 Ask the agent to find a tool on the server you added and try a read-only call. In discovery mode, it uses `gateway_search_tools` to fetch the schema and `gateway_call` to run the tool. [First-run guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/getting-started/quick-start.md)
 
+In `gateway_search_mcps`, a `lazy` service can be `stopped` with a `ready` catalog. Calling a tool can start it on demand. Healthy entries omit failure details. Check `cache_stale` before relying on cached tools. Simple tools may omit the call template, so use the full `inputSchema`. [Gateway response fields](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/reference/gateway-tools.md)
+
 ### Skills over MCP (Beta)
 
 MMG publishes native skills, eligible resource-based skills and its built-in [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md). Refresh discovery after upgrading. Clients can use `skills/list` or search with `gateway_search_resources` and `{"kind":"skill"}` when resource tools are enabled. [Source labels, setup and client troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/skills-over-mcp.md)

@@ -15,6 +15,7 @@ MAX_CANDIDATES = 200
 
 def public_summary(row, kind, value):
     item = dict(value, kind=kind, mcp={"id": row.id, "name": row.name, "slug": row.slug})
+    item.pop("semantic_hash", None)  # Internal embedding metadata, not a resource content digest.
     if kind == "skill" and value.get("resource_only"):
         # Resource entries have no upstream file manifest. Keep the ordinary read route.
         return dict(public_summary(row, "resource", value), kind="skill", resource_only=True)

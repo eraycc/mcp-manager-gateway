@@ -27,6 +27,10 @@ discovery Token 默认提供三个核心工具。资源与提议工具按 Token 
 
 结果包括服务 ID、名称、slug、描述、标签、工具数量、目录状态和下一步可用的 `mcp` 值。不会返回连接配置或凭据。
 
+- `mode` 表示启动策略，`catalog_status` 表示目录状态，`status` 表示进程状态。`lazy` 服务的目录为 `ready`、进程为 `stopped` 且无故障时，可以继续查找工具，`gateway_call` 可按需启动服务。
+- 目录就绪且进程处于 `stopped`、`ready` 或 `running` 时，若无过期标志、失败计数或错误记录，响应省略整组诊断字段。此时可将缺失的 `startup_failure_count` 视为 0、`cache_stale` 视为 false，不要从缺失的 `failure_scope` 推断隔离方式。
+- 有异常或目录未就绪时，保留 `failure_reason`、`failure_scope`、`recovery`、启动失败计数、缓存和刷新诊断。即使计数为 0，`cache_stale: true` 仍表示当前使用上次成功的目录。
+
 `tools_list` 是最多 50 个名称的有界预览，不等于完整目录。出现 `tools_list_truncated` 时，使用该服务 ID 调用 `gateway_search_tools` 并跟随 cursor 枚举完整定义。空缓存返回明确状态，搜索不会为它启动下游。
 
 ## `gateway_search_tools`
@@ -40,7 +44,7 @@ discovery Token 默认提供三个核心工具。资源与提议工具按 Token 
 | 空或 `*` | 查询词 | 跨授权服务搜索 |
 | 空或 `*` | 空或 `*` | 分页遍历完整授权目录 |
 
-工具项提供精确 `gateway_name`、完整 `inputSchema`，并保留原有的描述、注解、示例和调用模板。提供方在响应的 `mcps` 中。用 `tools` 按原始工具名或网关名精确批量查询，`tool` 与 `tools` 互斥。
+工具项提供精确 `gateway_name`、完整 `inputSchema`，并保留原有的描述、注解和有效示例。`invocation.template` 是可选指引。布尔型 `additionalProperties` 单独出现时不会触发模板，嵌套对象、数组、引用、组合和条件等复杂结构仍可获得模板。提供方在响应的 `mcps` 中。用 `tools` 按原始工具名或网关名精确批量查询，`tool` 与 `tools` 互斥。
 
 - `include_output_schema: true` 返回完整定义，包括上游声明的 `outputSchema`。
 - `names_only: true` 返回名称摘要，同时忽略 `include_output_schema`。
@@ -87,6 +91,8 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 创建或编辑 Token 时，勾选“启用资源工具”会同时开放 `gateway_search_resources` 和 `gateway_read_resource`；未勾选时两者均不披露。已勾选的 Token 无需重建。升级后客户端应重启或重连，刷新工具目录后使用新名称。
 
 不传参数（`{}`）时，仅返回授权目录的第一页，默认最多 **20 条**元数据，涵盖资源、提示词和模板；`limit` 范围为 **1–100**，没有一次性返回全部条目的选项。响应提供 `total`、`returned` 与 `next_cursor`。继续读取时保持筛选条件与 `limit` 不变，仅追加返回的 `cursor`；空参数首查可用 `{"cursor": "<next_cursor>"}` 续页。目录、权限或查询条件变化后游标失效，客户端应重新搜索，不能沿用旧游标。
+
+搜索结果省略内部语义索引字段 `semantic_hash`。读取时使用条目提供的精确 URI，提示词保留 `get_with`，技能文件校验信息不变。
 
 搜索仅返回当前页元数据与 `read_with` 等读取提示，不预加载资源正文；需要内容时再调用读取工具，保持渐进式披露。单页还受响应字节上限约束，实际数量可能少于 `limit`，应以 `next_cursor` 判断是否还有下一页。
 

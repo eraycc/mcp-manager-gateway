@@ -10,6 +10,13 @@ from mcp import types
 from starlette.requests import Request
 from test_bug1_catalog import console
 
+SERVICE_DIAGNOSTICS = {
+    "startup_failure_count", "failure_reason", "failure_scope", "recovery",
+    "cache_error", "cache_error_code", "cache_stale",
+    "last_refresh_error", "last_refresh_error_code", "last_refresh_failure_at",
+    "last_startup_error", "last_startup_error_code", "last_startup_failure_at",
+}
+
 SCHEMA = {
     "type": "object",
     "$defs": {"options": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1}},
@@ -106,6 +113,10 @@ async def test_services_are_separate_from_tools_and_wildcard_is_complete(discove
     assert {x["slug"] for x in body["items"]} == {"files", "archive", "empty"}
     assert body["total"] == 3 and body["next_cursor"] is None
     by_slug = {item["slug"]: item for item in body["items"]}
+    assert by_slug["files"]["mode"] == "lazy"
+    assert by_slug["files"]["status"] == "stopped" and by_slug["files"]["catalog_status"] == "ready"
+    assert body["next_step"].count("gateway_call") == 1 and "gateway_search_tools" in body["next_step"]
+    assert not SERVICE_DIAGNOSTICS.intersection(by_slug["files"])
     assert by_slug["files"]["tools_list"] == ["read_file", "send_message"]
     assert by_slug["files"]["tool_count"] == len(by_slug["files"]["tools_list"])
     assert by_slug["files"]["description"] == "File storage"
@@ -122,6 +133,37 @@ async def test_services_are_separate_from_tools_and_wildcard_is_complete(discove
     assert (await app.state.catalog.get(rows["archive"].id)).description == ""
     assert calls == []
     assert app.state.runtime.status() == []
+
+
+async def test_service_diagnostics_and_on_demand_hint_are_page_local(discovery_env, monkeypatch):
+    app, _rows, _calls, _ctx, invoke, _web = discovery_env
+    discovery = app.state.gateway.discovery
+    snapshot = discovery.summary_snapshot
+    overrides = {}
+
+    async def with_states(request):
+        result = await snapshot(request)
+        for service in result[3]:
+            service.update(overrides.get(service["slug"], {}))
+        return result
+
+    monkeypatch.setattr(discovery, "summary_snapshot", with_states)
+    overrides.update(archive={"mode": "eager"}, empty={"cache_stale": True, "failure_scope": "user"})
+    first = payload(await invoke("gateway_search_mcps", {"limit": 2}))
+    archive, empty = first["items"]
+    assert archive["mode"] == "eager" and not SERVICE_DIAGNOSTICS.intersection(archive)
+    assert SERVICE_DIAGNOSTICS <= empty.keys()
+    assert empty["cache_stale"] and empty["startup_failure_count"] == 0 and empty["failure_scope"] == "user"
+    assert "gateway_call" not in first["next_step"]
+    last = payload(await invoke("gateway_search_mcps", {"limit": 2, "cursor": first["next_cursor"]}))
+    assert "gateway_call" in last["next_step"]
+
+    for signal in ({"last_refresh_error_code": "timeout"}, {"last_startup_failure_at": "2026-01-01"},
+                   {"startup_failure_count": 1}, {"status": "failed"}, {"catalog_status": "empty"}):
+        overrides["files"] = signal
+        page = payload(await invoke("gateway_search_mcps", {"query": "files"}))
+        item = next(item for item in page["items"] if item["slug"] == "files")
+        assert SERVICE_DIAGNOSTICS <= item.keys() and signal.items() <= item.items()
 
 
 async def test_search_tools_declares_projection_and_exact_multi_selector(discovery_env):
@@ -226,6 +268,24 @@ async def test_empty_schema_is_preserved_without_empty_metadata(discovery_env):
         "gateway_name": "files__status",
         "inputSchema": {},
     }]
+
+
+async def test_boolean_additional_properties_alone_needs_no_template(discovery_env):
+    app, rows, _calls, _ctx, invoke, _web = discovery_env
+    schemas = {
+        "closed": {"type": "object", "additionalProperties": False},
+        "open": {"type": "object", "properties": {"name": {"type": "string"}},
+                 "required": ["name"], "additionalProperties": True},
+        "nested": {"type": "object", "additionalProperties": False,
+                   "properties": {"payload": True}, "required": ["payload"]},
+    }
+    await publish_tools(app, rows["files"], [{"name": k, "inputSchema": v} for k, v in schemas.items()])
+    body = payload(await invoke("gateway_search_tools", {"mcp": "files"}))
+    tools = {item["gateway_name"]: item for item in body["tools"]}
+    for name, schema in schemas.items():
+        assert tools["files__" + name]["inputSchema"] == schema
+    assert "invocation" not in tools["files__closed"] and "invocation" not in tools["files__open"]
+    assert tools["files__nested"]["invocation"]["template"]["arguments"] == {"payload": "<value>"}
 
 
 async def test_complex_schema_keeps_examples_and_required_only_template(discovery_env):
