@@ -1,10 +1,10 @@
 """Deleted identities release cache roots; disabled live identities keep their directory."""
 from sqlalchemy import select
 
-from mcp_manager.proposals.catalog_control import CatalogControl
-from mcp_manager.catalog.catalog_models import CatalogHead, CatalogManifest
+from mcp_manager.persistence.catalog_control import CatalogControl
+from mcp_manager.persistence.catalog_models import CatalogHead, CatalogManifest
 from mcp_manager.database import McpServer, User, now
-from mcp_manager.storage.owner_cleanup import prune_orphan_scopes
+from mcp_manager.maintenance.owner_cleanup import prune_orphan_scopes
 
 
 async def personal_scope(db_app):
@@ -58,8 +58,8 @@ async def test_disabled_live_user_and_disabled_server_do_not_lose_current_cache(
 
 
 async def test_deleted_service_parent_is_removed_after_bounded_generation_gc(db_app):
-    from mcp_manager.storage.derived_models import CatalogServer
-    from mcp_manager.storage.retention import run_storage_retention
+    from mcp_manager.persistence.derived_models import CatalogServer
+    from mcp_manager.maintenance.retention import run_storage_retention
 
     _owner, row = await personal_scope(db_app)
     state = db_app.app.state

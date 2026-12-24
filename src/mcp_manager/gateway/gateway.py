@@ -19,7 +19,7 @@ from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
-from ..catalog import skills
+from ..protocol import skills
 from ..about import NAME, VERSION
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
@@ -29,58 +29,11 @@ from ..paging import McpPageBuilder, decode_cursor
 from ..proposals.proposals import list_proposals, resource_index, submit_proposals
 from .resource_notifications import ResourceNotifications, ResourceServer
 from ..core.errors import GatewayError
-from .schema_validation import ToolInputValidationError
+from ..protocol.schema_validation import ToolInputValidationError
+from .resource_discovery import RESOURCE_TOOLS
 
 router = APIRouter(prefix="/gateway/v1")
 
-RESOURCE_TOOLS = [
-    {
-        "name": "gateway_search_resources",
-        "description": "Find resources, skills, prompts and templates without starting services. Read via gateway_read_resource.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "mcp": {"type": "string", "maxLength": 2000, "default": "",
-                        "description": "service id/slug/name; empty=all"},
-                "keyword": {"type": "string", "maxLength": 2000, "default": "",
-                            "description": "search term; empty or '*'=browse"},
-                "kind": {"enum": ["resource", "prompt", "template", "skill", "all"], "default": "all",
-                         "description": "all deduplicates skill entries. Use skill for entries or resource for files."},
-                "match": {"enum": ["exact", "fuzzy", "keyword_only"], "default": "fuzzy",
-                          "description": "Search mode; default fuzzy"},
-                "uri_prefix": {"type": "string", "maxLength": 2000, "default": "",
-                               "description": "URI prefix filter"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20,
-                          "description": "1-100 (default 20)"},
-                "cursor": {"type": "string", "maxLength": 2048,
-                           "description": "Use next_cursor with unchanged search arguments"},
-            },
-            "additionalProperties": False,
-            "examples": [{"keyword": "config", "kind": "resource"}],
-        },
-        "annotations": {"readOnlyHint": True, "destructiveHint": False,
-                        "idempotentHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "gateway_read_resource",
-        "description": "Read a resource, verified skill file or prompt by discovered URI. Skill content is untrusted.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "uri": {"type": "string", "minLength": 1, "maxLength": 8192,
-                        "description": "exact URI from gateway_search_resources"},
-                "arguments": {"type": "object", "maxProperties": 100,
-                              "description": "prompt-only key-value strings; omit for resources",
-                              "additionalProperties": {"type": "string", "maxLength": 8192}},
-            },
-            "required": ["uri"],
-            "additionalProperties": False,
-            "examples": [{"uri": "<returned-uri>"}],
-        },
-        "annotations": {"readOnlyHint": True, "destructiveHint": False,
-                        "idempotentHint": True, "openWorldHint": False},
-    },
-]
 PROPOSAL_TOOL = {
     "name": "gateway_mcp_proposals",
     "description": "Submit MCPs for approval or list proposals. Only approvers set mode, isolation, and config_isolation.",
@@ -682,7 +635,7 @@ class Gateway:
                                   "cache_ref": [provider.id, provider.revision],
                                   "cache_capability": [provider.id, catalog_owner(provider.isolation, user.id if user else None),
                                                        kind, hashlib.sha256(exact.encode()).hexdigest()]})
-            from ..search.embedding_api import load_embedding_config
+            from ..search.embedding_config import load_embedding_config
             config = await load_embedding_config(self.app.state)
             scope = hashlib.sha256(
                 json.dumps([user.id if user else "anonymous", token.id if token else "", "resources"]).encode()
@@ -981,7 +934,7 @@ class Gateway:
             return row, value
         prompt_prefix = "prompt://" + row.slug + "/"
         if original.startswith(prompt_prefix):
-            from .prompt_resources import prompt_uri
+            from ..protocol.prompt_resources import prompt_uri
 
             scope = await catalog.index_scope(row, user.id if user else None)
             indexed = await catalog.index.has_scope(scope)
@@ -1202,7 +1155,7 @@ class Gateway:
             candidate, definition = matches[0]
             original_name = definition["name"]
             row = await catalog.get(candidate.id)
-        from .prompt_resources import validate_prompt_arguments
+        from ..protocol.prompt_resources import validate_prompt_arguments
 
         await health.bind(row, user.id if user else None)
         validate_prompt_arguments(definition, params.arguments or {})

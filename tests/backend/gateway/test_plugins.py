@@ -4,7 +4,7 @@ import pytest
 
 from mcp_manager.gateway.runtime import Runtime
 from mcp_manager.core.services import ServerSpec
-from mcp_manager.gateway.transports import PLUGINS, connect, register_transport, validate_config
+from mcp_manager.protocol.transports import PLUGINS, connect, register_transport, validate_config
 
 
 async def test_plugin_uses_shared_lifecycle():

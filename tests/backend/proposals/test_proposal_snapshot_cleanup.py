@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from backend.catalog.test_bug1_catalog import Connection
 from backend.proposals.test_proposal_atomicity import propose
 
-from mcp_manager.catalog.catalog_models import ProposalTestEntry
+from mcp_manager.persistence.catalog_models import ProposalTestEntry
 
 
 @pytest.mark.parametrize("batch", [False, True])

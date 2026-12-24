@@ -1,7 +1,7 @@
 """Explicit cleanup keeps live catalog/durable roots and protects backup boundaries."""
 from mcp_manager.database import SystemSetting
 from mcp_manager.core.blocking import run_blocking
-from mcp_manager.storage.storage_migration import LAYOUT_KEY
+from mcp_manager.maintenance.storage_migration import LAYOUT_KEY
 
 
 async def test_manual_query_cache_clear_keeps_primary_and_durable_objects(db_app):

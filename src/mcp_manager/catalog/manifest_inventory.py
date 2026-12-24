@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
-from .catalog_models import ArtifactObject, CatalogManifest, CatalogObjectRef
+from ..persistence.catalog_models import ArtifactObject, CatalogManifest, CatalogObjectRef
 from ..core.artifacts import ArtifactRef
 from ..database import now
 from ..core.errors import GatewayError

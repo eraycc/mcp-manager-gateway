@@ -8,8 +8,10 @@ from sqlalchemy import select
 
 from mcp_manager.catalog.catalog import Catalog
 from mcp_manager.config import Settings
-from mcp_manager.database import Database, SystemSetting, User
-from mcp_manager.search.embedding_api import load_embedding_config, router
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import SystemSetting, User
+from mcp_manager.search.embedding_config import load_embedding_config
+from mcp_manager.api.embedding_api import router
 from mcp_manager.search.embeddings import EmbeddingIndex
 from mcp_manager.identity.access import admin_user
 from mcp_manager.identity.identity import router as identity_router

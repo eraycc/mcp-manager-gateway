@@ -51,7 +51,7 @@ def test_compaction_lock_keeps_durable_append_and_cleans_staging(tmp_path, monke
 
 async def test_legacy_caches_consolidate_latest_revision_and_archive_json(tmp_path):
     from mcp_manager.config import Settings
-    from mcp_manager.storage.home_migration import reconcile_data
+    from mcp_manager.bootstrap.home_migration import reconcile_data
     async with console(tmp_path) as (app, _web, _actor):
         row = await app.state.catalog.create(
             {"name": "service", "config": {"command": "fake"}}, discover=False)
@@ -74,9 +74,9 @@ async def test_legacy_caches_consolidate_latest_revision_and_archive_json(tmp_pa
 
 async def test_reconciliation_never_reads_or_removes_legacy_jobs(tmp_path, monkeypatch):
     from mcp_manager.config import Settings
-    from mcp_manager.database import Database
-    from mcp_manager.storage.home_migration import reconcile_data
-    from mcp_manager.jobs.job_models import JobRecord
+    from mcp_manager.bootstrap.database import Database
+    from mcp_manager.bootstrap.home_migration import reconcile_data
+    from mcp_manager.persistence.job_models import JobRecord
 
     directory = tmp_path / "jobs"
     directory.mkdir()

@@ -17,7 +17,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from ..about import NAME, VERSION
 from .protocol_errors import is_request_error
 from .resource_notifications import ResourceNotifications, ResourceServer
-from .tool_headers import single_dispatch_method
+from ..protocol.tool_headers import single_dispatch_method
 
 logger = logging.getLogger(__name__)
 

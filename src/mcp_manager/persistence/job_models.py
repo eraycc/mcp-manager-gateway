@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import JSON, BigInteger, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..database import Base, now, uid
+from .base import Base, now, uid
 from ..db_types import UTCDateTime
 
 

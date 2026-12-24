@@ -1,6 +1,6 @@
 import pytest
 
-from mcp_manager.gateway import posix_transport
+from mcp_manager.protocol import posix_transport
 
 
 def test_build_env_inherits_arbitrary_upstream_variable(monkeypatch):

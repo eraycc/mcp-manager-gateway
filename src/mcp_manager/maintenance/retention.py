@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from ..catalog.catalog_manifests import manifest_pointer
-from ..catalog.catalog_models import (
+from ..persistence.catalog_models import (
     ArtifactObject,
     CatalogEntry,
     CatalogGeneration,
@@ -21,9 +21,9 @@ from ..catalog.catalog_models import (
 )
 from ..core.artifacts import ArtifactRef
 from ..database import McpProposal
-from ..search.embedding_models import EmbeddingVector
+from ..persistence.embedding_models import EmbeddingVector
 from ..search.embeddings import prune_stale_vectors
-from ..jobs.job_models import JobResult
+from ..persistence.job_models import JobResult
 from ..core.blocking import run_blocking
 
 

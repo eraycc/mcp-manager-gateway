@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 
 from mcp_manager.config import Settings
-from mcp_manager.database import Database
+from mcp_manager.bootstrap.database import Database
 
 
 async def test_derived_schema_ddl_is_rolled_back_before_retry(tmp_path, monkeypatch):

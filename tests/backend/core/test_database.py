@@ -1,7 +1,8 @@
 from sqlalchemy import text
 
 from mcp_manager.config import Settings
-from mcp_manager.database import Database, get_setting, set_setting
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import get_setting, set_setting
 
 
 async def test_migration_and_setting_restart(tmp_path):

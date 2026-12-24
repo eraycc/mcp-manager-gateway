@@ -7,10 +7,11 @@ from sqlalchemy import select
 from backend.storage.test_storage_migration import legacy_store
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.proposals.catalog_control import CatalogControl
+from mcp_manager.persistence.catalog_control import CatalogControl
 from mcp_manager.catalog.catalog_store import CatalogStore
-from mcp_manager.catalog.catalog_types import CatalogScope
-from mcp_manager.database import Database, McpServer, SystemSetting
+from mcp_manager.persistence.catalog_types import CatalogScope
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer, SystemSetting
 
 
 async def test_first_upgrade_imports_latest_json_snapshot_and_archives_sources(db_settings):

@@ -158,7 +158,7 @@ async def test_error_body_timeout_keeps_the_already_known_registration_failure(m
 @pytest.mark.parametrize("path", ["https://other.test/callback", "//other.test/callback", "/other", "/callback?x=1",
                                    "/callback#fragment", "callback", None, []])
 def test_unhandled_or_external_callback_paths_are_rejected(mode, path):
-    from mcp_manager.gateway.transports import validate_config
+    from mcp_manager.protocol.transports import validate_config
 
     auth = {"type": "oauth", "client_id": "registered", "authorization_url": "https://auth.test/a",
             "token_url": "https://auth.test/t", "callback_path": path}

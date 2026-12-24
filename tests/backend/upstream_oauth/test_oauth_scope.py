@@ -7,7 +7,7 @@ from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import set_setting
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import auth_headers, validate_config
+from mcp_manager.protocol.transports import auth_headers, validate_config
 
 
 @pytest.mark.parametrize("owner_scope", ["user"])

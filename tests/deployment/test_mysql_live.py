@@ -6,7 +6,8 @@ from sqlalchemy import select
 from mcp_manager.app import create_app
 from mcp_manager.cli import migrate_database
 from mcp_manager.config import Settings
-from mcp_manager.database import Database, User
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import User
 
 
 async def test_sqlite_database_round_trip_and_first_admin_race(tmp_path, db_settings, db_backend):

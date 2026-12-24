@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from mcp_manager.config import Settings
-from mcp_manager.database import Database
+from mcp_manager.bootstrap.database import Database
 from mcp_manager.storage.storage_runtime import warn_sqlite_runtime
 
 

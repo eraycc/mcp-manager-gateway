@@ -13,7 +13,8 @@ from sqlalchemy import text
 from backend.identity.test_identity import login, signup
 
 from mcp_manager.config import PACKAGE_ROOT, Settings
-from mcp_manager.database import AuthSession, Database, now
+from mcp_manager.database import AuthSession, now
+from mcp_manager.bootstrap.database import Database
 
 clients = test_identity.clients
 

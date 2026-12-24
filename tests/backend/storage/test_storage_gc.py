@@ -5,17 +5,17 @@ from types import SimpleNamespace
 from sqlalchemy import func, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog.catalog_models import CatalogEntry
+from mcp_manager.persistence.catalog_models import CatalogEntry
 from mcp_manager.catalog.catalog_store import CatalogStore
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.database import McpServer, now
 from mcp_manager.jobs.job_store import JobStore
 
 
 async def test_historical_manifests_have_two_item_limit_without_historical_postings(dual_db, db_settings):
-    from mcp_manager.catalog import catalog_models
+    from mcp_manager.persistence import catalog_models
     assert hasattr(catalog_models, "CatalogManifest"), "Need bounded manifest history"
-    from mcp_manager.storage.retention import _prune_capability_rows
+    from mcp_manager.maintenance.retention import _prune_capability_rows
     async with dual_db.locked() as session:
         row = McpServer(name="History", slug="history", transport="stdio", config={})
         session.add(row)
@@ -42,7 +42,7 @@ async def test_historical_manifests_have_two_item_limit_without_historical_posti
 
 
 async def test_collector_preserves_persistent_main_roots_when_cache_registry_is_empty(dual_db, db_settings):
-    from mcp_manager.storage.retention import collect_objects
+    from mcp_manager.maintenance.retention import collect_objects
     cache = ArtifactStore(db_settings.data_dir, gc_grace_seconds=0)
     jobs = JobStore(dual_db, cache)
     job = await jobs.create_job("evidence", 1)

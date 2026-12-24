@@ -1,7 +1,7 @@
 """Credential, cache, and transport ownership follows McpServer.isolation."""
 import pytest
 
-from mcp_manager.gateway import transports
+from mcp_manager.protocol import transports
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 

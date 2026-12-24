@@ -139,7 +139,8 @@ async def test_legacy_zero_interval_is_normalized_and_can_reenable_detection(db_
 @pytest.mark.parametrize("interval", [0, 60])
 async def test_startup_preserves_disabled_detection_for_legacy_zero_interval(db_settings, interval):
     from mcp_manager.app import create_app
-    from mcp_manager.database import Database, set_setting
+    from mcp_manager.bootstrap.database import Database
+    from mcp_manager.database import set_setting
 
     db = Database(db_settings)
     try:

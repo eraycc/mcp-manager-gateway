@@ -4,7 +4,7 @@ import os
 import pytest
 from backend.gateway.test_progressive_discovery import SCHEMA, discovery_context, payload
 
-from mcp_manager.search.embedding_api import load_embedding_config
+from mcp_manager.search.embedding_config import load_embedding_config
 from mcp_manager.search.tool_index import document, rank
 
 pytestmark = pytest.mark.skipif(not os.getenv("MCP_LIVE_EMBEDDING_KEY"), reason="Live embedding key not supplied")

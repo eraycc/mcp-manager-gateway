@@ -1,7 +1,7 @@
 """Explicit OAuth modes validate active fields while legacy credentials remain compatible."""
 import pytest
 
-from mcp_manager.gateway.transports import validate_config
+from mcp_manager.protocol.transports import validate_config
 
 
 def remote(auth, transport="streamable-http"):
@@ -35,7 +35,7 @@ def test_dcr_is_not_available_for_stdio_or_rest():
 
 
 def test_proposals_accept_public_or_automatic_clients_without_secret():
-    from mcp_manager.proposals.proposals import validate_proposal_oauth
+    from mcp_manager.proposals.proposal_service import validate_proposal_oauth
 
     for config in ({"type": "oauth", "auth_mode": "manual", "client_id": "public"},
                    {"type": "oauth", "auth_mode": "auto", "allow_dcr": False},

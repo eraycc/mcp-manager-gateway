@@ -35,7 +35,7 @@ async def test_manual_test_cold_connection_mirrors_headers(db_app, monkeypatch, 
         return await call_next(request)
     application.add_middleware(BaseHTTPMiddleware, dispatch=record)
     if not mirror:
-        import mcp_manager.gateway.tool_headers as header_module
+        import mcp_manager.protocol.tool_headers as header_module
         async def noop(request):
             pass
         monkeypatch.setattr(header_module, "mirror_tool_headers", noop)

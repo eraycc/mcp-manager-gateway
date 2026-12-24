@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from .audit_events import ACTIONS, AUDIT_CONTEXT, clean
-from .audit_store import COLUMNS, FILTERS
+from ..audit.audit_events import ACTIONS, AUDIT_CONTEXT, clean
+from ..audit.audit_store import COLUMNS, FILTERS
 from ..identity.access import admin_user, web_authorizer
 from ..database import McpServer, get_setting
 

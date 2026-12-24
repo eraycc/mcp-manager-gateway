@@ -3,7 +3,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import METHOD_NOT_FOUND
 
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import SdkConnection
+from mcp_manager.protocol.transports import SdkConnection
 
 
 class PartialClient:

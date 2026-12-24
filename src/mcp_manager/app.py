@@ -13,22 +13,23 @@ from filelock import FileLock, Timeout
 from jsonschema import ValidationError
 from sqlalchemy import select
 
-from .audit import audit_api
+from .api import audit_api
 from .catalog import catalog_api
-from .upstream_oauth import credentials_api
-from .search import embedding_api
+from .api import credentials_api
+from .api import embedding_api
 from .identity import identity
 from .gateway import leases_api
 from .upstream_oauth import oauth_metadata
 from .operations import operations_api
 from .network import outbound_api
 from .proposals import proposals
-from .storage import storage_api
+from .api import storage_api
 from .audit.audit_context import AuditContextMiddleware
 from .catalog.catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .upstream_oauth.credentials import CredentialStore
-from .database import ApiToken, Database, McpServer, User, get_setting, now
+from .database import ApiToken, McpServer, User, get_setting, now
+from .bootstrap.database import Database
 from .search.embeddings import EmbeddingIndex
 from .jobs.job_store import JobStore
 from .jobs.jobs import Jobs
@@ -39,7 +40,7 @@ from .upstream_oauth.oauth import router as oauth_router
 from .core.errors import GatewayError
 from .gateway.runtime import Lease, Runtime, RuntimeCapacity
 from .storage.storage_maintenance import StorageMaintenance
-from .gateway.transports import connect, load_transport_plugins
+from .protocol.transports import connect, load_transport_plugins
 
 
 async def _reap_runtime(app):
@@ -258,7 +259,7 @@ async def _scheduled_refresh(app):
 
 
 async def _build_embeddings(app):
-    from .search.embedding_api import load_embedding_config
+    from .search.embedding_config import load_embedding_config
 
     app.state.embeddings.schedule_pending_build(await load_embedding_config(app.state))
 
@@ -280,7 +281,7 @@ async def _log_retention(app):
         audit_days = await get_setting(state.db, "audit_log_retention_days", 0)
         if audit_days:
             await state.logs.audits.retain(audit_days, at=now())
-        from .storage.retention import run_startup_cache_cleanup
+        from .maintenance.retention import run_startup_cache_cleanup
 
         if not state.cache_cleanup_done:
             await run_startup_cache_cleanup(state)
@@ -412,7 +413,7 @@ def create_app(config=None):
             state.refresh_next = None
             state.retention_next = 0
             state.cache_cleanup_done = False
-            from .storage.retention import cache_changed
+            from .maintenance.retention import cache_changed
 
             state.catalog.on_cache_change = lambda server_id: cache_changed(state, server_id)
             state.catalog.index.on_publish = state.catalog.on_cache_change
@@ -422,7 +423,7 @@ def create_app(config=None):
             workers.push_async_callback(state.storage_governance.close)
             await state.storage_governance.refresh()
             await state.storage.startup()
-            from .storage.storage_governor import StorageGovernor
+            from .maintenance.storage_governor import StorageGovernor
 
             state.storage_governor = StorageGovernor(state)
             workers.push_async_callback(state.storage_governor.close)

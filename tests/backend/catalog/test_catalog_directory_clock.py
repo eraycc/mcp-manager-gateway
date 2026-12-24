@@ -1,9 +1,9 @@
 """The primary change clock covers external SQL mutations without counting healthy calls."""
 from sqlalchemy import select
 
-from mcp_manager.proposals.catalog_control import CatalogControl, CatalogDirectoryClock
-from mcp_manager.catalog.catalog_store import scope_key
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_control import CatalogControl, CatalogDirectoryClock
+from mcp_manager.persistence.catalog_types import scope_key
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.database import McpServer, SystemSetting
 
 

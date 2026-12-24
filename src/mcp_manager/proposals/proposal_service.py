@@ -5,14 +5,21 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 
-from ..catalog.catalog_models import ProposalTestEntry
+from ..upstream_oauth.oauth_config import registration_policy
+from ..persistence.catalog_models import ProposalTestEntry
 from ..database import McpProposal, McpServer, now
 
 
-async def approve_proposal(session, proposal_id, *, actor, expected_revision, catalog, values=None):
-    # Import lazily to keep the workflow validation shared without a module cycle.
-    from .proposals import validate_proposal_oauth
+def validate_proposal_oauth(auth):
+    if auth.get("type") != "oauth":
+        return
+    fields = ("client_id",) if registration_policy(auth) == "pre_registration" else ()
+    for field in fields:
+        if not isinstance(auth.get(field), str) or not auth[field].strip():
+            raise HTTPException(422, "OAuth " + field + " is required")
 
+
+async def approve_proposal(session, proposal_id, *, actor, expected_revision, catalog, values=None):
     row = await session.get(McpProposal, proposal_id, populate_existing=True)
     if not row:
         raise HTTPException(404, "Proposal not found")

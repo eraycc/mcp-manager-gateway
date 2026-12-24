@@ -17,7 +17,7 @@ def migration_config():
 
 
 async def test_upgrade_preserves_legacy_identity_and_payload(db_settings):
-    from mcp_manager.database import Database
+    from mcp_manager.bootstrap.database import Database
     db = Database(db_settings)
     try:
         assert hasattr(McpProposal, "revision"), "Proposal edits and tests need a persisted revision"

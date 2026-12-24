@@ -31,19 +31,26 @@ uv run mmg --version
 | `core/` | 只依赖标准库的异常、服务定义、文件引用和支持取消的阻塞调用 |
 | `identity/` | 用户、会话和访问令牌 |
 | `upstream_oauth/` | MMG 作为客户端连接上游 MCP 时的授权与凭据 |
-| `gateway/` | MCP 入口、运行时、租约、传输与资源发现 |
-| `catalog/` | 能力目录、清单、导入与内置技能 |
+| `gateway/` | MCP 入口、运行时、租约与资源发现 |
+| `protocol/` | 传输插件、工具请求头、模式验证、提示词和技能协议 |
+| `catalog/` | 能力目录、清单、导入与操作回执 |
 | `network/` | 出站网络、代理与证书 |
 | `search/` | 向量检索与工具索引 |
-| `storage/` | 持久化、派生数据、备份与保留策略 |
+| `storage/` | 文件、派生索引、备份与存储策略 |
+| `persistence/` | ORM 注册基类、领域表映射、目录标识与查询预算 |
+| `maintenance/` | 跨领域迁移、保留、清理和空间治理 |
+| `bootstrap/` | 数据库初始化与工作目录迁移 |
+| `api/` | 连接审计、凭据、向量与存储服务的 HTTP 路由 |
 | `audit/` | 审计与日志 |
-| `proposals/` | 提议、审批和操作回执 |
+| `proposals/` | 提议、测试和审批 |
 | `jobs/` | 后台任务 |
 | `operations/` | 系统设置、更新与翻译 |
 
-从定义模块直接导入符号。共享异常 `GatewayError` 位于 `core/errors.py`，服务规格 `ServerSpec` 位于 `core/services.py`。会话、令牌鉴权及写入前的授权复核由 `identity/access.py` 提供，业务模块无需导入登录路由。代理连接实现位于 `network/pinned_proxy.py`。传输实现位于 `gateway/transports.py`，插件注册组名仍为 `mcp_manager.transports`。
+从定义模块直接导入符号。共享异常 `GatewayError` 位于 `core/errors.py`，服务规格 `ServerSpec` 位于 `core/services.py`。会话、令牌鉴权及写入前的授权复核由 `identity/access.py` 提供，业务模块无需导入登录路由。代理连接实现位于 `network/pinned_proxy.py`。传输实现位于 `protocol/transports.py`，插件注册组名仍为 `mcp_manager.transports`。
 
-`tests/test_import_boundaries.py` 使用 Python 语法树检查包间导入。组合入口可以引用所有模块。领域包可以引用核心模块，禁止反向引用入口。跨领域引用和核心、迁移中的历史例外按模块对登记在 `tests/import_boundaries.txt`。例如目录和存储、目录和网关已有双向引用。删除依赖时同步移除记录，避免新增环。
+`tests/test_import_boundaries.py` 使用 Python 语法树检查包间导入。组合入口可以引用所有模块。领域包可以引用核心模块，禁止反向引用入口。跨领域引用和核心、迁移中的历史例外按模块对登记在 `tests/import_boundaries.txt`。删除依赖时同步移除记录。模块和包两层都必须保持单向依赖，函数内的延迟导入也会接受检查。
+
+数据库连接由 `bootstrap/database.py` 的 `Database` 初始化。底层会话和设置读取位于 `database.py`，模型共享 `persistence/base.py` 的注册表。存储模块只操作数据，跨目录、向量和任务的清理流程由 `maintenance/` 调用。业务模块读取向量设置时使用 `search/embedding_config.py`，无需导入管理路由。
 
 ## 常用验证
 

@@ -5,7 +5,7 @@ from typing import ClassVar
 import httpx
 import pytest
 
-from mcp_manager.gateway import transports
+from mcp_manager.protocol import transports
 from mcp_manager.core.errors import GatewayError
 
 
@@ -64,7 +64,7 @@ async def test_iteration_never_yields_more_than_a_staging_batch():
 
 
 def test_no_newline_message_is_bounded_and_utf8_split_is_preserved():
-    from mcp_manager.gateway import posix_transport
+    from mcp_manager.protocol import posix_transport
     assert hasattr(posix_transport, "BoundedMessageBuffer"), "Unterminated stdio messages must not grow forever"
     buffer = posix_transport.BoundedMessageBuffer(max_bytes=10)
     with pytest.raises(GatewayError):
@@ -108,7 +108,7 @@ async def test_rest_probe_concurrency_and_fixed_healthcheck():
 async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
     from mcp_manager.storage.artifact_store import ArtifactStore
     from mcp_manager.catalog.catalog_store import CatalogStore
-    from mcp_manager.catalog.catalog_types import CatalogScope
+    from mcp_manager.persistence.catalog_types import CatalogScope
     from mcp_manager.database import McpServer
 
     assert hasattr(transports, "ingest_capabilities"), "Discovery needs staged ingestion before publish"
@@ -137,7 +137,7 @@ async def test_cancelled_index_refresh_is_not_published(dual_db, db_settings):
 async def test_mid_capability_failure_discards_its_partial_entries(dual_db, db_settings):
     from mcp_manager.storage.artifact_store import ArtifactStore
     from mcp_manager.catalog.catalog_store import CatalogStore
-    from mcp_manager.catalog.catalog_types import CatalogScope
+    from mcp_manager.persistence.catalog_types import CatalogScope
     from mcp_manager.database import McpServer
 
     assert hasattr(transports, "ingest_capabilities")
@@ -232,7 +232,7 @@ async def test_credential_change_during_index_refresh_cannot_publish(db_app, mon
 def test_trickled_message_memory_is_proportional_to_its_byte_budget():
     import tracemalloc
 
-    from mcp_manager.gateway.posix_transport import BoundedMessageBuffer
+    from mcp_manager.protocol.posix_transport import BoundedMessageBuffer
 
     buffer = BoundedMessageBuffer(max_bytes=100001)
     tracemalloc.start()
@@ -283,7 +283,7 @@ async def test_skill_refresh_batches_reads_and_staging_without_reusing_content(m
 
 
 async def test_skill_parallel_failure_cancels_siblings_and_does_not_issue_more_requests():
-    from mcp_manager.catalog.skills import resource_manifests
+    from mcp_manager.protocol.skills import resource_manifests
 
     active = 0
     calls = []

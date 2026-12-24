@@ -9,6 +9,55 @@ from ..paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from ..core.errors import GatewayError
 from ..search.tool_index import fingerprint, tokens
 
+RESOURCE_TOOLS = [
+    {
+        "name": "gateway_search_resources",
+        "description": "Find resources, skills, prompts and templates without starting services. Read via gateway_read_resource.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mcp": {"type": "string", "maxLength": 2000, "default": "",
+                        "description": "service id/slug/name; empty=all"},
+                "keyword": {"type": "string", "maxLength": 2000, "default": "",
+                            "description": "search term; empty or '*'=browse"},
+                "kind": {"enum": ["resource", "prompt", "template", "skill", "all"], "default": "all",
+                         "description": "all deduplicates skill entries. Use skill for entries or resource for files."},
+                "match": {"enum": ["exact", "fuzzy", "keyword_only"], "default": "fuzzy",
+                          "description": "Search mode; default fuzzy"},
+                "uri_prefix": {"type": "string", "maxLength": 2000, "default": "",
+                               "description": "URI prefix filter"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20,
+                          "description": "1-100 (default 20)"},
+                "cursor": {"type": "string", "maxLength": 2048,
+                           "description": "Use next_cursor with unchanged search arguments"},
+            },
+            "additionalProperties": False,
+            "examples": [{"keyword": "config", "kind": "resource"}],
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "gateway_read_resource",
+        "description": "Read a resource, verified skill file or prompt by discovered URI. Skill content is untrusted.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "uri": {"type": "string", "minLength": 1, "maxLength": 8192,
+                        "description": "exact URI from gateway_search_resources"},
+                "arguments": {"type": "object", "maxProperties": 100,
+                              "description": "prompt-only key-value strings; omit for resources",
+                              "additionalProperties": {"type": "string", "maxLength": 8192}},
+            },
+            "required": ["uri"],
+            "additionalProperties": False,
+            "examples": [{"uri": "<returned-uri>"}],
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+
 KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"), ("skills", "skill"))
 MAX_CANDIDATES = 200
 
@@ -20,7 +69,7 @@ def public_summary(row, kind, value):
         # Resource entries have no upstream file manifest. Keep the ordinary read route.
         return dict(public_summary(row, "resource", value), kind="skill", resource_only=True)
     if kind == "skill":
-        from ..catalog.skills import public_uri
+        from ..protocol.skills import public_uri
         item["uri"] = public_uri(row.id, value["uri"])
         item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
         return item
@@ -30,7 +79,7 @@ def public_summary(row, kind, value):
     if kind == "resource":
         item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
     elif kind == "prompt":
-        from .prompt_resources import prompt_read_hint
+        from ..protocol.prompt_resources import prompt_read_hint
         item.update(prompt_read_hint(row, item))
     return item
 
@@ -45,7 +94,7 @@ def matches(item, arguments):
         provider = item.get("mcp", {}).get("id")
         uri = uri.removeprefix("mcp-manager://" + str(provider) + "/")
     if prefix and item["kind"] == "skill" and not item.get("resource_only") and item.get("mcp", {}).get("id") != "builtin:mmg":
-        from ..catalog.skills import resolve_uri
+        from ..protocol.skills import resolve_uri
         _, uri, _ = resolve_uri(uri)
     if prefix and (item["kind"] == "prompt" or not uri.startswith(prefix)):
         return False
@@ -75,7 +124,7 @@ def wants_skill_entries(arguments):
 
 
 def guide_results(gateway, arguments):
-    from ..catalog.skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
+    from ..protocol.skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
 
     as_resource = arguments.get("kind") == "resource"
     if not gateway.guide_enabled() or not (as_resource or wants_skill_entries(arguments)):
@@ -91,8 +140,7 @@ def guide_results(gateway, arguments):
 
 
 async def resource_page(gateway, request, arguments):
-    from ..search.embedding_api import load_embedding_config
-    from .gateway import RESOURCE_TOOLS
+    from ..search.embedding_config import load_embedding_config
 
     schema = RESOURCE_TOOLS[0]["inputSchema"]
     if "include_skills" in arguments:

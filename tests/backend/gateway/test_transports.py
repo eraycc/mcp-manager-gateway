@@ -8,7 +8,7 @@ import pytest
 
 from mcp_manager.gateway.runtime import Runtime
 from mcp_manager.core.services import ServerSpec
-from mcp_manager.gateway.transports import RestConnection, connect
+from mcp_manager.protocol.transports import RestConnection, connect
 
 
 @pytest.mark.asyncio
@@ -37,7 +37,7 @@ async def test_rest_http_error_is_tool_error():
 
 @pytest.mark.asyncio
 async def test_android_stdio_uses_posix_transport(monkeypatch):
-    from mcp_manager.gateway import posix_transport, transports
+    from mcp_manager.protocol import posix_transport, transports
 
     wrapped_source = object()
     client_sources = []

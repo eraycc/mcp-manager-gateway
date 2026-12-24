@@ -7,7 +7,7 @@ from backend.catalog.test_catalog_store import catalog_store
 from backend.proposals.test_proposal_atomicity import propose
 
 from mcp_manager.catalog.catalog_store import MAX_METADATA_BYTES, metadata_summary
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.db_types import strict_json_dumps
 
 
@@ -179,7 +179,7 @@ def test_arbitrary_oversized_metadata_produces_a_bounded_summary(case):
 @pytest.mark.parametrize("streaming", [False, True])
 async def test_raw_metadata_still_obeys_the_discovery_message_budget(streaming):
     from mcp_manager.core.errors import GatewayError
-    from mcp_manager.gateway.transports import DiscoveryBudget, iter_capabilities
+    from mcp_manager.protocol.transports import DiscoveryBudget, iter_capabilities
 
     data = metadata()
     class Peer:
@@ -199,7 +199,7 @@ async def test_raw_metadata_still_obeys_the_discovery_message_budget(streaming):
 async def test_streamed_metadata_counts_bytes_once_without_consuming_a_listing_page():
     import json
 
-    from mcp_manager.gateway.transports import DiscoveryBudget, iter_capabilities
+    from mcp_manager.protocol.transports import DiscoveryBudget, iter_capabilities
 
     data, tools = metadata(large=False), {"tools": []}
     class Peer:
@@ -217,7 +217,7 @@ async def test_streamed_metadata_counts_bytes_once_without_consuming_a_listing_p
 async def test_legacy_metadata_is_not_counted_twice():
     import json
 
-    from mcp_manager.gateway.transports import DiscoveryBudget, iter_capabilities
+    from mcp_manager.protocol.transports import DiscoveryBudget, iter_capabilities
 
     data = metadata(large=False)
     class Peer:

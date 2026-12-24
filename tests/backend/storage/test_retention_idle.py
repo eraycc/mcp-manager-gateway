@@ -10,7 +10,8 @@ from backend.gateway.test_runtime_lifecycle import Connection
 
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.config import Settings
-from mcp_manager.database import Database, set_setting
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import set_setting
 from mcp_manager.search.embeddings import EmbeddingIndex
 from mcp_manager.gateway.gateway import Gateway
 from mcp_manager.jobs.job_store import JobStore

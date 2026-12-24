@@ -112,7 +112,8 @@ async def reconcile_data(config, *, batch_size=250):
 
     from sqlalchemy import select
 
-    from ..database import Database, McpProposal
+    from .database import Database
+    from ..database import McpProposal
     from ..catalog.legacy_catalog_import import import_legacy_catalog
     from ..core.blocking import run_blocking
 

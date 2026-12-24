@@ -118,7 +118,7 @@ async def test_resource_vectors_include_descriptions_without_uris(db_app, monkey
         "min_similarity": 0.5,
     })
     assert configured.status_code == 200
-    from mcp_manager.search.embedding_api import load_embedding_config
+    from mcp_manager.search.embedding_config import load_embedding_config
     config = await load_embedding_config(state)
     inputs = []
     async def embed(endpoint, model, key, timeout, texts, **kwargs):
@@ -198,7 +198,7 @@ async def test_resource_cold_search_starts_one_background_build_and_recovers(db_
 def test_embedded_cache_binary_expiry_and_capacity():
     from mcp import types
 
-    from mcp_manager.catalog.catalog_types import CatalogScope
+    from mcp_manager.persistence.catalog_types import CatalogScope
     from mcp_manager.gateway.embedded_resources import EmbeddedResources
 
     cache = EmbeddedResources()

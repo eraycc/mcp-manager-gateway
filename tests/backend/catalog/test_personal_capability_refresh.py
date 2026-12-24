@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from starlette.requests import Request
 from backend.upstream_oauth.test_personal_credentials_api import credential_console
 
-from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogGeneration, CatalogHead
+from mcp_manager.persistence.catalog_models import CatalogEntry, CatalogGeneration, CatalogHead
 from mcp_manager.database import McpServer, User
 from mcp_manager.core.errors import GatewayError
 
@@ -207,7 +207,7 @@ async def test_disable_preserves_credentials_and_delete_removes_every_users_cata
         # Physical index retirement is bounded; it cannot cascade through every
         # posting while the administrator's delete request holds the writer lock.
         from mcp_manager.database import now
-        from mcp_manager.storage.retention import run_storage_retention
+        from mcp_manager.maintenance.retention import run_storage_retention
         for _ in range(60):
             await run_storage_retention(app.state, at=now())
         async with app.state.db.session() as session:

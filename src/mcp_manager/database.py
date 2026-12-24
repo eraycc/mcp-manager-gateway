@@ -1,29 +1,17 @@
-"""Async database models and Alembic initialization."""
+"""Primary records, sessions, settings and auxiliary model registration."""
 import copy
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
-from uuid import uuid4
 
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, event, false, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .config import Settings
+from .persistence.base import Base, now, uid
 from .db_types import UTCDateTime, engine_options, exact_string
-
-
-def now():
-    return datetime.now(UTC)
-
-
-def uid():
-    return str(uuid4())
-
-
-class Base(DeclarativeBase):
-    pass
 
 
 class User(Base):
@@ -137,7 +125,7 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
-class Database:
+class SessionStore:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.engine = create_async_engine(settings.database_url, **engine_options(settings))
@@ -154,13 +142,6 @@ class Database:
                 cursor.close()
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)
         self.derived = None
-
-    async def initialize(self, *, allow_storage_migration=None, runtime_guard=None):
-        from .storage.storage_migration import initialize_storage
-        from .storage.storage_runtime import warn_sqlite_runtime
-
-        warn_sqlite_runtime()
-        await initialize_storage(self, allow_migration=allow_storage_migration, runtime_guard=runtime_guard)
 
     async def close(self):
         if self.derived is not None:
@@ -187,7 +168,7 @@ class Database:
 SETTING_CACHE_TTL = 60.0
 
 
-def invalidate_setting_cache(db: Database, keys=None) -> None:
+def invalidate_setting_cache(db: SessionStore, keys=None) -> None:
     cache = getattr(db, "_setting_cache", None)
     if not cache:
         return
@@ -198,7 +179,7 @@ def invalidate_setting_cache(db: Database, keys=None) -> None:
         cache.pop(key, None)
 
 
-async def get_setting(db: Database, key: str, default: Any = None) -> Any:
+async def get_setting(db: SessionStore, key: str, default: Any = None) -> Any:
     cache = getattr(db, "_setting_cache", None)
     if cache is None:
         cache = db._setting_cache = {}
@@ -216,7 +197,7 @@ async def get_setting(db: Database, key: str, default: Any = None) -> Any:
         return copy.deepcopy(value)
 
 
-async def set_setting(db: Database, key: str, value: Any) -> None:
+async def set_setting(db: SessionStore, key: str, value: Any) -> None:
     async with db.locked() as session:
         item = await session.get(SystemSetting, key)
         if item:
@@ -227,7 +208,7 @@ async def set_setting(db: Database, key: str, value: Any) -> None:
 
 
 # Register auxiliary models after Base and the identity models exist (shared Alembic metadata).
-from .proposals import catalog_control  # noqa: F401
-from .catalog import catalog_models  # noqa: F401
-from .search import embedding_models  # noqa: F401
-from .jobs import job_models  # noqa: F401
+from .persistence import catalog_control  # noqa: F401
+from .persistence import catalog_models  # noqa: F401
+from .persistence import embedding_models  # noqa: F401
+from .persistence import job_models  # noqa: F401

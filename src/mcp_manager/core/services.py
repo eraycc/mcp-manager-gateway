@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 FAILURE_DEFAULTS = {
     "runtime_status": "stopped",
@@ -56,3 +57,16 @@ def alias(slug, name):
         return result
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", result)
     return safe[:47] + "_" + hashlib.sha256(result.encode()).hexdigest()[:16]
+
+
+def check_url(url, *, template=False):
+    if not isinstance(url, str):
+        raise TypeError("URL must be a string")
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL must use http or https")
+    if parsed.username or parsed.password:
+        raise ValueError("Put credentials in authentication settings, not in the URL")
+    if template and ("{" in parsed.netloc or "}" in parsed.netloc):
+        raise ValueError("REST URL host cannot be supplied by tool arguments")
+    return parsed

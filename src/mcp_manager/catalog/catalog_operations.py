@@ -1,11 +1,9 @@
 """Count completed MCP operations without counting their internal preparation twice."""
 from contextlib import asynccontextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
 from uuid import uuid4
-
-current_operation = ContextVar("catalog_operation", default=None)
+from .control_results import current_operation
 
 
 @dataclass
@@ -29,7 +27,7 @@ class Operation:
         ):
             return
         self.row, self.user_id = row, user_id
-        from ..proposals.control_results import bind_operation
+        from .control_results import bind_operation
         self.scope, self.ticket = await bind_operation(self.catalog, row, user_id)
 
 

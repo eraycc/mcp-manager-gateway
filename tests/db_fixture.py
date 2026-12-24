@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from mcp_manager.database import Database
+from mcp_manager.bootstrap.database import Database
 
 
 def validate_test_url(value):

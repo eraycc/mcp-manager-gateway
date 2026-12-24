@@ -1,5 +1,8 @@
 """Credential-free, immutable catalog references shared across database backends."""
+import hashlib
 from dataclasses import dataclass
+
+from ..db_types import strict_json_dumps
 
 
 @dataclass(frozen=True)
@@ -33,3 +36,15 @@ class ToolRef:
     gateway_name: str
     schema_hash: str
     artifact_id: str
+
+
+def digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def scope_key(scope):
+    return digest(strict_json_dumps([scope.server_id, scope.owner]))
+
+
+def generation_scope(row):
+    return CatalogScope(row.server_id, row.owner, row.revision, row.credential_generation)

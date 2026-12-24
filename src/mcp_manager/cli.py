@@ -15,8 +15,9 @@ from sqlalchemy import func, select
 
 from .about import VERSION
 from .config import Settings, default_home
-from .database import Base, Database, SystemSetting
-from .storage.home_migration import initialize_home, migrate_home, reconcile_data
+from .database import Base, SystemSetting
+from .bootstrap.database import Database
+from .bootstrap.home_migration import initialize_home, migrate_home, reconcile_data
 from .server import serve as run_server
 
 
@@ -220,7 +221,7 @@ async def run_stdio(args):
 
 
 async def storage_command(config, action, *, dry_run=False):
-    from .storage.storage_migration import storage_status
+    from .maintenance.storage_migration import storage_status
     with FileLock(str(config.data_dir / "runtime.lock"), timeout=0) as runtime_guard:
         db = Database(config)
         try:

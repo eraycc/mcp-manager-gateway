@@ -7,8 +7,8 @@ from starlette.requests import Request
 from backend.catalog.test_bug1_catalog import console
 from backend.gateway.test_discovery_failure_policy import Upstream
 
-from mcp_manager.proposals.catalog_control import CatalogControl
-from mcp_manager.catalog.catalog_store import scope_key
+from mcp_manager.persistence.catalog_control import CatalogControl
+from mcp_manager.persistence.catalog_types import scope_key
 from mcp_manager.core.errors import GatewayError
 
 

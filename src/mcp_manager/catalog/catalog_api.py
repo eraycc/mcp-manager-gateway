@@ -14,7 +14,7 @@ from .imports import deduplicate, normalize_import, scan_sources
 from ..core.errors import GatewayError
 from ..core.services import ServerSpec
 from .service_order import move_service, service_positions, visible_services
-from ..gateway.transports import validate_service_config
+from ..protocol.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
 ADMIN = Depends(admin_user)
@@ -313,7 +313,7 @@ async def diagnose(data: dict, request: Request, user=ADMIN):
             from ..network.http_budget import ensure_json_budget
 
             if data.get("summary"):
-                from .skills import discovery_resource_counts
+                from ..protocol.skills import discovery_resource_counts
 
                 value = {
                     "tool_count": len(value.get("tools", [])),
@@ -464,7 +464,7 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
 
 @router.post("/mcps/{server_id}/skill-preview")
 async def preview_skill(server_id: str, data: dict, request: Request, user=USER):
-    from .skills import is_skill_resource, read_file
+    from ..protocol.skills import is_skill_resource, read_file
 
     uri = data.get("uri")
     if not isinstance(uri, str) or not 0 < len(uri) <= 8192:

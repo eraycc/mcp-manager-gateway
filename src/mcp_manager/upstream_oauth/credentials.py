@@ -176,7 +176,7 @@ class CredentialStore:
 
     async def configuration_summaries(self, rows, user_id: str) -> dict:
         """Aggregate personal credential readiness for an administrator's current page."""
-        from .oauth import token_expiry
+        from .oauth_tokens import token_expiry
         from .oauth_config import callback_uri, registration_matches
 
         eligible = {row.id: row for row in rows
@@ -272,7 +272,7 @@ class CredentialStore:
             )
             if not config_payload.get("auth_config"):
                 return result | {"state": "missing", "action": "configure_oauth"}
-            from .oauth import oauth_auth_status
+            from .oauth_tokens import oauth_auth_status
 
             auth_status = oauth_auth_status(personal)
             if personal.get("oauth_state", {}).get("status") == "needs_reauth":

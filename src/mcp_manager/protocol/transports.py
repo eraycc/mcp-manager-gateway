@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib.metadata import entry_points
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import anyio
 import httpx
@@ -27,6 +27,7 @@ from mcp.extensions.skills.types import GET_SKILL, LIST_SKILLS, GetSkillRequestP
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
+from ..core.services import check_url
 from ..environment import connection_config, environment_value, stdio_environment
 from ..network.outbound import get_outbound_client
 from ..core.errors import GatewayError
@@ -237,19 +238,6 @@ def validate_service_config(transport, isolation, config):
             raise ValueError("OAuth config_isolation must be shared outside user isolation")
 
 
-def check_url(url, *, template=False):
-    if not isinstance(url, str):
-        raise TypeError("URL must be a string")
-    parsed = urlsplit(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError("URL must use http or https")
-    if parsed.username or parsed.password:
-        raise ValueError("Put credentials in authentication settings, not in the URL")
-    if template and ("{" in parsed.netloc or "}" in parsed.netloc):
-        raise ValueError("REST URL host cannot be supplied by tool arguments")
-    return parsed
-
-
 def tool_allowed(config, name):
     allowed = config.get("enabled_tools")
     denied = config.get("disabled_tools", [])
@@ -326,7 +314,7 @@ async def _capability_pages(connection, *, budget):
 
 
 async def iter_capabilities(connection, *, budget, authorize=None):
-    from ..catalog.skills import resource_manifests
+    from .skills import resource_manifests
 
     files, native, failed = set(), set(), set()
     async for kind, entries in _capability_pages(connection, budget=budget):

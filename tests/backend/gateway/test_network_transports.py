@@ -11,7 +11,7 @@ from starlette.routing import Mount, Route
 
 from mcp_manager.gateway.runtime import Runtime
 from mcp_manager.core.services import ServerSpec
-from mcp_manager.gateway.transports import connect
+from mcp_manager.protocol.transports import connect
 
 
 @pytest.mark.parametrize("transport", ["streamable-http", "sse"])

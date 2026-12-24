@@ -7,7 +7,8 @@ import mcp_manager.app as app_module
 from mcp_manager.diagnostics import SECRET_KEYS
 from mcp_manager.config import Settings
 from mcp_manager.cors import GatewayCORSMiddleware
-from mcp_manager.database import Database, SystemSetting, get_setting, set_setting
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import SystemSetting, get_setting, set_setting
 from mcp_manager.audit.logs import LogStore, redact
 from mcp_manager.operations.operations_api import (
     DashboardEventBuffer,

@@ -4,10 +4,11 @@ from types import SimpleNamespace
 from sqlalchemy import func, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog.catalog_models import CatalogEntry
+from mcp_manager.persistence.catalog_models import CatalogEntry
 from mcp_manager.catalog.catalog_store import CatalogStore
-from mcp_manager.catalog.catalog_types import CatalogScope
-from mcp_manager.database import Database, McpServer
+from mcp_manager.persistence.catalog_types import CatalogScope
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer
 
 
 async def test_cache_inventory_rebuild_does_not_publish_unverified_historical_head(db_settings):

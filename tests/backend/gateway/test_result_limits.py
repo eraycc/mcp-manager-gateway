@@ -2,7 +2,7 @@
 import pytest
 
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import read_response_with_budget
+from mcp_manager.protocol.transports import read_response_with_budget
 
 
 class StreamResponse:

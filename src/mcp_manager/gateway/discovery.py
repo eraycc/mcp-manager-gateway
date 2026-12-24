@@ -9,7 +9,7 @@ from referencing.exceptions import Unresolvable
 
 from ..paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
 from ..core.errors import GatewayError
-from .schema_validation import LOCAL_SCHEMA_REGISTRY
+from ..protocol.schema_validation import LOCAL_SCHEMA_REGISTRY
 from ..search.tool_index import document, fingerprint, normalize, query_text, rank, schema_text
 
 PAGING = {
@@ -401,7 +401,7 @@ class Discovery:
         return user, token, rows, services, scopes, indexed, expected
 
     async def search(self, name, arguments, request):
-        from ..search.embedding_api import load_embedding_config
+        from ..search.embedding_config import load_embedding_config
 
         arguments = validate_meta(name, arguments)
         user, token, rows, services, scopes, indexed, expected = await self.summary_snapshot(request)

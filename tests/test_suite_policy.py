@@ -22,7 +22,9 @@ def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path
     assert affected_selection(["src/mcp_manager/identity/identity.py"]) is None
     assert affected_selection(["src/mcp_manager/identity/access.py"]) is None
     assert affected_selection(["src/mcp_manager/core/errors.py"]) is None
-    assert affected_selection(["src/mcp_manager/search/embedding_models.py"]) is None
+    for package in ("bootstrap", "persistence", "maintenance", "protocol", "api"):
+        assert affected_selection([f"src/mcp_manager/{package}/catalog_change.py"]) is None
+    assert affected_selection(["src/mcp_manager/persistence/embedding_models.py"]) is None
     assert affected_selection(["src/mcp_manager/upstream_oauth/oauth_config.py"]) is None
     assert affected_selection(["src/mcp_manager/new_module.py"]) is None
     assert affected_selection(["tests/conftest.py"]) is None

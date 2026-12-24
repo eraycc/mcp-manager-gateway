@@ -18,9 +18,11 @@ from sqlalchemy.exc import IntegrityError
 
 from ..storage.artifact_store import ArtifactStore
 from ..core.services import FAILURE_DEFAULTS, ServerSpec, catalog_owner, slug_base, validate_slug
-from .catalog_operations import current_operation, tracked
-from .catalog_store import CatalogStore, scope_key
-from .catalog_types import CatalogScope
+from .control_results import current_operation
+from .catalog_operations import tracked
+from .catalog_store import CatalogStore
+from ..persistence.catalog_types import scope_key
+from ..persistence.catalog_types import CatalogScope
 from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, credential_owner
 from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from ..db_types import strict_json_dumps
@@ -28,10 +30,10 @@ from ..storage.derived_cache import DerivedCache
 from ..diagnostics import masked, restore, safe_gateway_error
 from ..identity.access import public as public_model
 from ..core.errors import GatewayError
-from ..gateway.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
+from ..protocol.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position
 from ..core.blocking import run_blocking
-from ..gateway.transports import validate_service_config
+from ..protocol.transports import validate_service_config
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 
@@ -261,7 +263,7 @@ class Catalog:
         self._cache_failures.pop(key, None)
 
     async def begin_operation(self, scope):
-        from ..proposals.control_results import begin_operation
+        from .control_results import begin_operation
         return await begin_operation(self, scope)
 
     def _remember_health(self, scope, health):
@@ -272,7 +274,7 @@ class Catalog:
             self._health_views.popitem(last=False)
 
     async def record_operation_result(self, row, user_id=None, **kwargs):
-        from ..proposals.control_results import record_result
+        from .control_results import record_result
         return await record_result(self, row, user_id, **kwargs)
 
     def invalidate_authorization_cache(self, row, error, user_id=None):
@@ -782,7 +784,7 @@ class Catalog:
     async def directory_version(self):
         from sqlalchemy import text
 
-        from ..proposals.catalog_control import CatalogDirectoryClock
+        from ..persistence.catalog_control import CatalogDirectoryClock
 
         async def primary():
             async with self.db.session() as session:
@@ -801,7 +803,7 @@ class Catalog:
         """Batch primary authority and credentials; no oversized SQLite IN lists."""
         from sqlalchemy.orm import load_only
 
-        from ..proposals.catalog_control import CatalogControl
+        from ..persistence.catalog_control import CatalogControl
 
         result = {}
         for offset in range(0, len(rows), 250):
@@ -835,7 +837,7 @@ class Catalog:
     async def index_scope(self, row, user_id=None):
         from sqlalchemy.orm import load_only
 
-        from ..proposals.catalog_control import CatalogControl
+        from ..persistence.catalog_control import CatalogControl
         async with self.db.session() as session:
             current = await session.get(McpServer, row.id, populate_existing=True, options=[load_only(
                 McpServer.id, McpServer.revision, McpServer.isolation)])
@@ -1050,7 +1052,7 @@ class Catalog:
             if authorize:
                 await authorize()
             spec, _scope = await self.prepare_scope(row, user.id if user else None, authorize=authorize)
-            from ..gateway.tool_headers import tool_context, validate_header_schema
+            from ..protocol.tool_headers import tool_context, validate_header_schema
 
             context = {"name": name, "tool": tool}
             async def before_dispatch():

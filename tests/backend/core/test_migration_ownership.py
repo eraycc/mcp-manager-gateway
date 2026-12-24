@@ -3,7 +3,7 @@ import pytest
 from filelock import FileLock
 from backend.storage.test_storage_migration import CACHE_TABLES, legacy_store, table_names
 
-from mcp_manager.database import Database
+from mcp_manager.bootstrap.database import Database
 
 
 async def test_implicit_migration_refuses_a_live_owner_before_changing_old_schema(db_settings):

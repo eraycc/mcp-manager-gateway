@@ -6,20 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..identity.access import admin_user, web_authorizer
 from ..database import SystemSetting
+from ..search.embedding_config import DEFAULTS, SETTING_KEY, load_embedding_config
 
+REDACTED = "[REDACTED]"
 router = APIRouter(prefix="/api/v1/settings/embedding")
 ADMIN = Depends(admin_user)
-SETTING_KEY = "discovery_embedding"
-REDACTED = "[REDACTED]"
-DEFAULTS = {
-    "enabled": False,
-    "base_url": "",
-    "model": "",
-    "api_key": "",
-    "timeout_seconds": 2,
-    "build_timeout_seconds": 30,
-    "min_similarity": 0.5,
-}
 
 
 def _valid_number(value) -> bool:
@@ -68,17 +59,6 @@ def _validate(value: dict, *, updated) -> dict:
     }
 
 
-async def load_embedding_config(state) -> dict:
-    async with state.db.session() as session:
-        row = await session.get(SystemSetting, SETTING_KEY)
-    if row is None:
-        return dict(DEFAULTS)
-    value = state.catalog.unseal(row.value)
-    if not isinstance(value, dict):
-        return dict(DEFAULTS)
-    return dict(DEFAULTS) | {key: value[key] for key in DEFAULTS if key in value}
-
-
 def _public(value: dict) -> dict:
     result = dict(value)
     result["api_key"] = REDACTED if result.get("api_key") else ""
@@ -113,7 +93,7 @@ async def update_embedding_settings(data: dict, request: Request, user=ADMIN):
             row.value = sealed
     if ((previous.get("base_url"), previous.get("model")) != (candidate["base_url"], candidate["model"])
             or (candidate["enabled"] and not previous.get("enabled"))):
-        from ..storage.retention import cache_changed
+        from ..maintenance.retention import cache_changed
 
         await cache_changed(request.app.state)
     return _public(candidate)

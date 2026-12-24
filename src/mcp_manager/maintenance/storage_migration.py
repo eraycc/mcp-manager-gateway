@@ -155,7 +155,7 @@ async def _backup(db, receipt, tables):
                         target.close()
                 os.replace(temporary, destination)
         return (relative / "main.sqlite").as_posix()
-    from .storage_backup import write_logical_backup
+    from ..storage.storage_backup import write_logical_backup
     destination = folder / "main.jsonl"
     evidence = await write_logical_backup(db.engine, tables, destination, run_id=receipt["run_id"])
     receipt["backup_sha256"] = evidence["sha256"]
@@ -163,9 +163,9 @@ async def _backup(db, receipt, tables):
 
 
 async def _copy_legacy_tables(db, tables, receipt):
-    from ..catalog.catalog_models import CatalogEntry, CatalogGeneration
+    from ..persistence.catalog_models import CatalogEntry, CatalogGeneration
     from ..catalog.catalog_terms import insert_term_rows
-    from .derived_models import CatalogServer, DerivedBase
+    from ..persistence.derived_models import CatalogServer, DerivedBase
 
     server_table = tables["mcp_servers"]
     async for rows in _batches(db.engine, server_table):
@@ -242,7 +242,7 @@ async def _copy_object(db, identity, size, namespace):
 
 async def _copy_objects(db, tables):
     from ..core.artifacts import ArtifactRef
-    from .object_inventory import ObjectInventory
+    from ..storage.object_inventory import ObjectInventory
     inventory = await asyncio.to_thread(ObjectInventory, db.settings.data_dir)
     for name in ("job_results", "proposal_test_entries", "catalog_entries", "embedding_vectors"):
         table = tables[name]
@@ -260,8 +260,8 @@ async def _copy_objects(db, tables):
 
 
 def _target_query(name):
-    from ..catalog.catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
-    from .derived_models import DerivedBase
+    from ..persistence.catalog_models import CatalogEntry, CatalogGeneration, CatalogTerm, CatalogWord
+    from ..persistence.derived_models import DerivedBase
 
     if name != "catalog_terms":
         return DerivedBase.metadata.tables[name]
@@ -302,9 +302,9 @@ async def _controls(db, receipt):
     """Spool bounded control-only evidence; never put all scopes in the main receipt."""
     from sqlalchemy import text
 
-    from ..catalog.catalog_models import CatalogGeneration, CatalogHead
-    from ..catalog.catalog_store import scope_key
-    from ..catalog.catalog_types import CatalogScope
+    from ..persistence.catalog_models import CatalogGeneration, CatalogHead
+    from ..persistence.catalog_types import scope_key
+    from ..persistence.catalog_types import CatalogScope
     from ..database import McpServer, SystemSetting, User
 
     async with db.derived.locked() as session:
@@ -406,8 +406,8 @@ async def _controls(db, receipt):
 
 
 async def initialize_storage(db, *, allow_migration=None, runtime_guard=None):
-    from .derived_index import DerivedIndex
-    from .derived_models import DerivedBase
+    from ..storage.derived_index import DerivedIndex
+    from ..persistence.derived_models import DerivedBase
 
     settings = db.settings
     lock = FileLock(str(settings.data_dir / "storage-upgrade.lock"), timeout=0, thread_local=False)

@@ -85,7 +85,7 @@ async def test_large_exact_hit_set_keeps_all_generations_beyond_probe_limit(db_a
     from sqlalchemy import insert, select
     from backend.catalog.test_catalog_paged_api import indexed_catalog
 
-    from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogGeneration
+    from mcp_manager.persistence.catalog_models import CatalogEntry, CatalogGeneration
 
     _row, tools = await indexed_catalog(db_app, 1)
     index = db_app.app.state.catalog.index

@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 
-from .catalog_models import ArtifactObject, CatalogEntry, CatalogManifest, CatalogObjectRef
+from ..persistence.catalog_models import ArtifactObject, CatalogEntry, CatalogManifest, CatalogObjectRef
 from ..core.artifacts import ArtifactRef
 from ..database import now
 from ..db_types import strict_json_dumps
@@ -97,7 +97,7 @@ async def _build_reserved_manifest(store, generation, counts, digest, reservatio
                 first = False
                 await run_blocking(write, stream, raw)
                 async with store.db.locked() as session:
-                    from .catalog_sql_budget import check_sql_budget
+                    from ..persistence.catalog_sql_budget import check_sql_budget
                     await check_sql_budget(session, len(rows) * 160)
                     await session.execute(insert(CatalogObjectRef).on_conflict_do_nothing(),
                         [{"manifest_id": generation.id, "artifact_id": row.artifact_id} for row in rows])

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy import BigInteger, String, column, table, text
 
-from .derived_models import index_key
+from ..persistence.derived_models import index_key
 
 ALLOWED = table("mmg_query_generations", column("id", String), column("index_id", BigInteger))
 HASHES = table("mmg_query_hashes", column("hash"))

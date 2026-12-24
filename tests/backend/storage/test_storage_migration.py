@@ -11,11 +11,13 @@ from alembic.config import Config
 from sqlalchemy import MetaData, Table, inspect, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog.catalog_store import CatalogStore, scope_key
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.catalog.catalog_store import CatalogStore
+from mcp_manager.persistence.catalog_types import scope_key
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.config import PACKAGE_ROOT, Settings
-from mcp_manager.database import Database, McpServer, SystemSetting
-from mcp_manager.jobs.job_models import JobRecord, JobResult
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer, SystemSetting
+from mcp_manager.persistence.job_models import JobRecord, JobResult
 from mcp_manager.jobs.job_store import JobStore
 
 CACHE_TABLES = {"artifact_objects", "catalog_heads", "catalog_generations",
@@ -98,7 +100,7 @@ async def table_names(database):
 
 
 async def test_legacy_upgrade_preserves_head_and_durable_results_and_drops_only_cache(db_settings):
-    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
+    assert importlib.util.find_spec("mcp_manager.maintenance.storage_migration"), "Need one-time storage migration"
     scope, definition, _ = await legacy_store(db_settings)
     database = Database(db_settings)
     try:
@@ -126,8 +128,8 @@ async def test_legacy_upgrade_preserves_head_and_durable_results_and_drops_only_
 
 
 async def test_manual_mode_requires_command_and_completed_restart_skips_copy(db_settings, monkeypatch):
-    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
-    from mcp_manager.storage import storage_migration
+    assert importlib.util.find_spec("mcp_manager.maintenance.storage_migration"), "Need one-time storage migration"
+    from mcp_manager.maintenance import storage_migration
 
     await legacy_store(db_settings)
     manual = Settings(data_dir=db_settings.data_dir, database_url=db_settings.database_url,
@@ -156,8 +158,8 @@ async def test_manual_mode_requires_command_and_completed_restart_skips_copy(db_
 
 
 async def test_copy_failure_keeps_source_and_resume_does_not_duplicate(db_settings, monkeypatch):
-    assert importlib.util.find_spec("mcp_manager.storage.storage_migration"), "Need one-time storage migration"
-    from mcp_manager.storage import storage_migration
+    assert importlib.util.find_spec("mcp_manager.maintenance.storage_migration"), "Need one-time storage migration"
+    from mcp_manager.maintenance import storage_migration
 
     await legacy_store(db_settings)
     original = storage_migration._copy_legacy_tables
@@ -179,7 +181,7 @@ async def test_copy_failure_keeps_source_and_resume_does_not_duplicate(db_settin
     try:
         await database.initialize()
         assert CACHE_TABLES.isdisjoint(await table_names(database))
-        from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogTerm
+        from mcp_manager.persistence.catalog_models import CatalogEntry, CatalogTerm
         async with database.derived.session() as session:
             assert len(list((await session.scalars(select(CatalogEntry))).all())) == 1
             assert len(list((await session.scalars(select(CatalogTerm))).all())) == 1
@@ -199,7 +201,7 @@ async def test_legacy_failure_control_survives_migration_and_blank_journal_lines
     database = Database(db_settings)
     try:
         await database.initialize()
-        from mcp_manager.proposals.catalog_control import CatalogControl
+        from mcp_manager.persistence.catalog_control import CatalogControl
         async with database.session() as session:
             control = await session.get(CatalogControl, scope_key(scope))
             assert control.health["startup_failure_count"] == 2

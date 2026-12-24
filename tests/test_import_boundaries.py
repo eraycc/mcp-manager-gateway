@@ -1,14 +1,19 @@
 """Keep the existing dependency graph from growing across package boundaries."""
 import ast
 import sys
+from collections import defaultdict
+from graphlib import CycleError, TopologicalSorter
 from importlib.util import resolve_name
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "mcp_manager"
 BASELINE = Path(__file__).with_name("import_boundaries.txt")
 ENTRY = {"app", "cli", "server"}
 CORE = {"about", "config", "cors", "database", "db_types", "diagnostics", "environment", "paging"}
 PACKAGES = {
+    "api", "bootstrap", "maintenance", "persistence", "protocol",
     "audit", "catalog", "core", "gateway", "identity", "jobs", "network", "operations",
     "proposals", "search", "storage", "upstream_oauth", "migrations",
     "mcp_oauth", "identity_providers",
@@ -41,6 +46,22 @@ def dependencies(tree, package, modules):
                 yield target, node.lineno
 
 
+def check_acyclic(graph, kind):
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        chain = " -> ".join(exc.args[1])
+        raise AssertionError(f"{kind} import cycle: {chain}") from exc
+
+
+def test_cycle_detection_catches_indirect_imports():
+    graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
+    with pytest.raises(AssertionError, match="module import cycle"):
+        check_acyclic(graph, "module")
+    graph["c"].clear()
+    check_acyclic(graph, "module")
+
+
 def test_import_boundaries():
     allowed = set()
     for line in BASELINE.read_text(encoding="utf-8").splitlines():
@@ -49,6 +70,8 @@ def test_import_boundaries():
 
     paths = sorted(ROOT.rglob("*.py"))
     modules = {module_name(path) for path in paths}
+    module_graph = defaultdict(set)
+    package_graph = defaultdict(set)
     observed = {}
     for path in paths:
         source = module_name(path)
@@ -72,11 +95,18 @@ def test_import_boundaries():
                 )
         for target, lineno in dependencies(tree, package, modules):
             target_domain = target.partition(".")[0]
+            module_graph[source].add(target)
+            if domain != target_domain:
+                package_graph[domain].add(target_domain)
+            if source not in ENTRY:
+                assert target_domain not in ENTRY, f"{path}:{lineno}: cannot import {target}"
             if source in ENTRY or target in CORE or target_domain in {"core", domain}:
                 continue
             observed[source, target] = f"{path.relative_to(ROOT)}:{lineno}"
 
-    # Exact module-pair equality also prevents new cycles between domains.
+    # Even an explicitly approved baseline update must never introduce a cycle.
+    check_acyclic(module_graph, "module")
+    check_acyclic(package_graph, "package")
     errors = [
         f"{observed[a, b]}: {a} -> {b} (remove the import or review the boundary)"
         for a, b in sorted(observed.keys() - allowed)

@@ -39,7 +39,7 @@ from starlette.requests import Request
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog.catalog import Catalog
 from mcp_manager.core.services import alias
-from mcp_manager.catalog.catalog_models import (
+from mcp_manager.persistence.catalog_models import (
     ArtifactObject,
     CatalogEntry,
     CatalogGeneration,
@@ -47,12 +47,14 @@ from mcp_manager.catalog.catalog_models import (
     CatalogTerm,
 )
 from mcp_manager.catalog.catalog_retrieval import index_document
-from mcp_manager.catalog.catalog_store import digest, scope_key, searchable_text
+from mcp_manager.persistence.catalog_types import digest, scope_key
+from mcp_manager.catalog.catalog_store import searchable_text
 from mcp_manager.core.artifacts import ArtifactRef
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.config import Settings
 from mcp_manager.upstream_oauth.credentials import CredentialStore
-from mcp_manager.database import Database, McpServer, now
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer, now
 from mcp_manager.db_types import strict_json_dumps
 from mcp_manager.search.embeddings import EmbeddingIndex
 from mcp_manager.gateway.gateway import Gateway
@@ -115,8 +117,8 @@ async def seed(db, artifacts):
     derived = getattr(db, "derived", None)
     index = derived or db
     if derived:
-        from mcp_manager.proposals.catalog_control import CatalogControl
-        from mcp_manager.storage.derived_models import CatalogServer
+        from mcp_manager.persistence.catalog_control import CatalogControl
+        from mcp_manager.persistence.derived_models import CatalogServer
         for start in range(0, len(servers), 250):
             async with derived.locked() as session:
                 await session.execute(insert(CatalogServer), [{

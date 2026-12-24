@@ -9,7 +9,7 @@ from backend.upstream_oauth.test_oauth_registration import server
 
 from mcp_manager.upstream_oauth import oauth_discovery
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import validate_config
+from mcp_manager.protocol.transports import validate_config
 
 
 @pytest.mark.parametrize("method", ["none", "client_secret_basic", "client_secret_post"])

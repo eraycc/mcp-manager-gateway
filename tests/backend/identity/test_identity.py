@@ -9,7 +9,8 @@ from fastapi import FastAPI
 
 from mcp_manager import cli
 from mcp_manager.config import Settings
-from mcp_manager.database import Database, McpServer, get_setting, set_setting
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer, get_setting, set_setting
 from mcp_manager.identity.access import authenticate_token
 from mcp_manager.identity.identity import router
 

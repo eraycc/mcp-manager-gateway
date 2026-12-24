@@ -16,23 +16,15 @@ from ..diagnostics import masked, restore, safe_gateway_error
 from ..core.services import ServerSpec, validate_slug
 from ..identity.access import admin_user, expired, web_authorizer
 from ..database import ApiToken, McpProposal, McpServer, User, now
-from ..upstream_oauth.oauth_config import normalize_registration, registration_policy
+from ..upstream_oauth.oauth_config import normalize_registration
+from .proposal_service import validate_proposal_oauth
 from ..core.errors import GatewayError
-from ..gateway.transports import validate_service_config
+from ..protocol.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1/mcp-proposals")
 ADMIN = Depends(admin_user)
 APPROVAL_FIELDS = {"mode", "isolation", "config_isolation"}
 OAUTH_TEST_MESSAGE = "OAuth 类型需要在审批通过并授权后验证"
-
-
-def validate_proposal_oauth(auth):
-    if auth.get("type") != "oauth":
-        return
-    fields = ("client_id",) if registration_policy(auth) == "pre_registration" else ()
-    for field in fields:
-        if not isinstance(auth.get(field), str) or not auth[field].strip():
-            raise HTTPException(422, "OAuth " + field + " is required")
 
 
 class ProposedMcp(BaseModel):
@@ -158,7 +150,7 @@ def resource_index(rows, cached, *, mcp="", keyword=""):
                     }
                 elif kind == "prompt":
                     from ..core.services import alias
-                    from ..gateway.prompt_resources import prompt_read_hint
+                    from ..protocol.prompt_resources import prompt_read_hint
 
                     item["gateway_name"] = alias(row.slug, item["name"])
                     item.update(prompt_read_hint(row, item))
@@ -416,7 +408,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             payload["transport"], payload["config"], "lazy", isolation,
         )
         if summary:
-            from ..catalog.catalog_types import CatalogScope
+            from ..persistence.catalog_types import CatalogScope
             from .proposal_snapshots import ProposalSnapshotStore
 
             scope = CatalogScope(proposal_id, actor.id, tested_revision, run_id)
@@ -429,7 +421,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
             )
             discovered = None
         else:
-            from ..catalog.skills import discovery_resource_counts
+            from ..protocol.skills import discovery_resource_counts
 
             discovered = await runtime.discover(spec, lease.id)
             result = {
@@ -471,7 +463,7 @@ async def run_proposal_test(request, proposal_id, user, *, summary=False):
 
 
 async def snapshot_store(request, proposal_id):
-    from ..catalog.catalog_types import CatalogScope
+    from ..persistence.catalog_types import CatalogScope
     from .proposal_snapshots import ProposalSnapshotStore
 
     actor = await web_authorizer(request)()

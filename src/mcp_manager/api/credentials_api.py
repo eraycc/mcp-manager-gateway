@@ -7,11 +7,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from ..diagnostics import masked, restore
-from .credentials import PERSONAL_AUTH_TYPES, STATIC_AUTH_FIELDS, config_isolation, static_auth_configured
+from ..upstream_oauth.credentials import (
+    PERSONAL_AUTH_TYPES,
+    STATIC_AUTH_FIELDS,
+    config_isolation,
+    static_auth_configured,
+)
 from ..database import McpServer
 from ..identity.access import current_user, permitted, revalidate_user
 from ..core.errors import GatewayError
-from ..gateway.transports import validate_service_config
+from ..protocol.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
 USER = Depends(current_user)
@@ -52,7 +57,7 @@ async def personal_credential_status(state, row, user_id, *, session=None):
     elif status["state"] == "pending_authorization":
         reason = "请先完成本人 OAuth 授权"
     elif status["auth_type"] == "oauth":
-        from .oauth import token_expiry
+        from ..upstream_oauth.oauth_tokens import token_expiry
 
         personal = await state.credentials.load(row.id, user_id, session=session)
         token = personal.get("oauth_token", {})
@@ -131,7 +136,7 @@ async def credential_status(server_id: str, request: Request, user=USER):
             payload = await state.credentials.load(row.id, user.id)
             status["oauth_config"] = masked(payload.get("auth_config", {}))
         else:
-            from .oauth_discovery import resource_log_value
+            from ..upstream_oauth.oauth_discovery import resource_log_value
 
             payload = await state.credentials.load(row.id, "service")
             config = payload.get("auth_config") or state.catalog.unseal(row.config).get("auth", {})
@@ -186,7 +191,7 @@ async def save_credentials(server_id: str, data: dict, request: Request, user=US
         await state.credentials.persist_config(
             session, row, full, row.isolation, actor.id
         )
-        from .oauth_config import comparable_settings
+        from ..upstream_oauth.oauth_config import comparable_settings
 
         oauth_changed = saved_type == "oauth" and (
             comparable_settings(previous.get("auth", {})) != comparable_settings(resolved_auth))

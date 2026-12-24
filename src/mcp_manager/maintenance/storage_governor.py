@@ -49,7 +49,7 @@ class StorageGovernor:
                     await run_blocking(cache.prune, limit=250)
                 from .owner_cleanup import prune_orphan_scopes
                 orphaned = await prune_orphan_scopes(self.state, at=now(), limit=100)
-            from .call_cleanup import collect_call_orphans
+            from ..storage.call_cleanup import collect_call_orphans
             call_sweep = await run_blocking(collect_call_orphans, self.state.logs, limit=100)
             ready = await recover_cache_inventory(self.state, limit=250)
             deleted, batches, idle = call_sweep["deleted"] + orphaned, 0, 0

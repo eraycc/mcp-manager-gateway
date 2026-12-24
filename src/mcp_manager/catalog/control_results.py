@@ -1,17 +1,19 @@
 """Bounded authoritative completion receipts for owner-scoped logical operations."""
 import asyncio
 import time
+from contextvars import ContextVar
 
 from fastapi import HTTPException
 from jsonschema import ValidationError
 from sqlalchemy.orm import load_only
 
-from ..catalog.catalog_operations import current_operation
 from ..core.services import catalog_owner
 from ..database import McpServer, now
 from ..diagnostics import safe_gateway_error
 from ..core.errors import GatewayError
 from ..core.blocking import run_blocking
+
+current_operation = ContextVar("catalog_operation", default=None)
 
 
 def clean_health(value):

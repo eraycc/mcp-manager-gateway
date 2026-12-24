@@ -12,13 +12,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, load_only
 
 from ..storage.artifact_store import ArtifactStore
-from ..proposals.catalog_control import CatalogControl
-from .catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
+from ..persistence.catalog_control import CatalogControl
+from ..persistence.catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
 from ..core.artifacts import ArtifactRef
-from .catalog_types import CatalogPage, CatalogScope, GenerationRef, ToolRef
+from ..persistence.catalog_types import (
+    CatalogPage,
+    CatalogScope,
+    GenerationRef,
+    ToolRef,
+    digest,
+    generation_scope,
+    scope_key,
+)
 from ..database import McpServer, now, uid
 from ..db_types import strict_json_dumps
-from ..storage.derived_models import CatalogServer
+from ..persistence.derived_models import CatalogServer
 from ..storage.derived_queries import ALLOWED, query_generations
 from ..core.errors import GatewayError
 
@@ -62,7 +70,7 @@ def resource_group_counts(uri, native_match):
 
 
 def mark_skill_files(rows):
-    from .skills import is_skill_resource
+    from ..protocol.skills import is_skill_resource
 
     for row in rows:
         # A gateway-generated manifest keeps the source of the upstream file.
@@ -198,18 +206,6 @@ def searchable_text(entry):
     return normalize(text).encode("utf-8")[:32768].decode("utf-8", errors="ignore")
 
 
-def digest(value):
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def scope_key(scope):
-    return digest(strict_json_dumps([scope.server_id, scope.owner]))
-
-
-def generation_scope(row):
-    return CatalogScope(row.server_id, row.owner, row.revision, row.credential_generation)
-
-
 def generation_ref(row):
     return GenerationRef(row.id, generation_scope(row), row.digest, row.status)
 
@@ -310,7 +306,7 @@ class CatalogStore:
                     return False
                 from datetime import timedelta
 
-                from .catalog_models import CatalogManifest
+                from ..persistence.catalog_models import CatalogManifest
                 old = (await session.scalars(select(CatalogManifest).where(
                     CatalogManifest.scope_key == generation.scope_key,
                     CatalogManifest.current.is_(True), CatalogManifest.id != identity))).all()
@@ -323,7 +319,7 @@ class CatalogStore:
                 generation.status = "ready"
                 generation.published_at = generation.published_at or now()
                 head.generation_id, head.status, head.pending_id = identity, "ready", None
-                from ..search.embedding_models import EmbeddingVector
+                from ..persistence.embedding_models import EmbeddingVector
                 await session.execute(delete(EmbeddingVector).where(
                     EmbeddingVector.scope_key == generation.scope_key,
                     EmbeddingVector.generation_id != identity))
@@ -352,7 +348,7 @@ class CatalogStore:
             receipt["refresh"] = {"ticket": ticket, "state": "issued", "epoch": epoch,
                                   "fence": fence, "expires_at": time.time() + 3600}
             control.receipt, control.updated_at = receipt, now()
-            from .catalog_operations import current_operation
+            from .control_results import current_operation
             operation = current_operation.get()
             if operation and operation.scope == scope and operation.ticket:
                 operation.ticket.update(epoch=epoch, fence=fence)
@@ -431,7 +427,7 @@ class CatalogStore:
                 if annotations:
                     summary["annotations"] = annotations
             if kind == "skills":
-                from .skills import summary as skill_summary
+                from ..protocol.skills import summary as skill_summary
                 summary.update(skill_summary(entry))
             if kind != "tools":
                 from ..search.embeddings import resource_vector_hash
@@ -473,7 +469,7 @@ class CatalogStore:
         try:
             async with self.artifacts.hold([ref for ref, _, _ in prepared]), self.db.locked() as session:
                 await self._staging(session, identity)
-                from .catalog_sql_budget import check_sql_budget
+                from ..persistence.catalog_sql_budget import check_sql_budget
                 estimated = sum(1024 + len(strict_json_dumps(values["summary"]).encode())
                                 + len(values["search_text"].encode()) + len(values["original_name"].encode())
                                 for _, values, _ in prepared)
@@ -600,7 +596,7 @@ class CatalogStore:
                 raise GatewayError("generation_superseded", "Refresh ticket was superseded before receipt commit")
             receipt = dict(control.receipt or {})
             if refresh.get("state") == "issued":
-                from .catalog_operations import current_operation
+                from .control_results import current_operation
                 operation = current_operation.get()
                 receipt["refresh"] = dict(refresh, state="committed",
                                           operation_id=operation.identity if operation else None)
@@ -1092,7 +1088,7 @@ class CatalogStore:
             if (head and head.status == "ready" and generation and generation.status == "ready"
                     and generation_scope(generation) == before and generation.control_epoch == control.epoch):
                 generation.credential_generation = after.credential_generation
-        from .catalog_operations import current_operation
+        from .control_results import current_operation
         operation = current_operation.get()
         if operation and operation.scope == before and operation.ticket:
             operation.ticket.update(epoch=control.epoch, fence=control.refresh_fence,
@@ -1101,7 +1097,7 @@ class CatalogStore:
 
     async def detach_server(self, server_id):
         """Retire cache roots after authoritative deletion; never cascade a large index."""
-        from .catalog_models import CatalogManifest
+        from ..persistence.catalog_models import CatalogManifest
         async with self.db.locked() as session:
             heads = (await session.scalars(select(CatalogHead).where(CatalogHead.server_id == server_id))).all()
             for head in heads:

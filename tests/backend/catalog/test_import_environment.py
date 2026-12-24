@@ -2,7 +2,7 @@ import pytest
 
 from mcp_manager.environment import connection_config, stdio_environment
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import SdkConnection, auth_headers
+from mcp_manager.protocol.transports import SdkConnection, auth_headers
 
 
 def test_windows_stdio_receives_system_install_paths_without_unrelated_secrets(monkeypatch):

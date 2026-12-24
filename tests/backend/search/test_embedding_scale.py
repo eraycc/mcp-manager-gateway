@@ -6,9 +6,9 @@ from sqlalchemy import select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.catalog.catalog_store import CatalogStore
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.search.embedding_models import EmbeddingVector
+from mcp_manager.persistence.embedding_models import EmbeddingVector
 
 
 CONFIG = {

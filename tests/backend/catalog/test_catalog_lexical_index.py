@@ -3,11 +3,11 @@ import pytest
 from sqlalchemy import func, select
 
 from mcp_manager.storage.artifact_store import ArtifactStore
-from mcp_manager.catalog.catalog_models import CatalogTerm
+from mcp_manager.persistence.catalog_models import CatalogTerm
 from mcp_manager.catalog.catalog_store import CatalogStore
-from mcp_manager.catalog.catalog_types import CatalogScope
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.database import McpServer
-from mcp_manager.storage.derived_models import index_key
+from mcp_manager.persistence.derived_models import index_key
 
 
 async def make_store(dual_db, db_settings):

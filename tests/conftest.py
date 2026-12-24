@@ -86,7 +86,7 @@ async def db_settings(db_backend, tmp_path, pytestconfig, managed_mysql_targets)
 
 @pytest.fixture
 async def dual_db(db_settings):
-    from mcp_manager.database import Database
+    from mcp_manager.bootstrap.database import Database
 
     db = Database(db_settings)
     try:

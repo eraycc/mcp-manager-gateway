@@ -1,9 +1,7 @@
 """Static CIMD documents, public-only verification and server-owned evidence."""
 import asyncio
 import hashlib
-import ipaddress
 import json
-import math
 import time
 from urllib.parse import unquote, urlsplit
 
@@ -13,49 +11,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..database import SystemSetting
 from ..identity.access import current_user, revalidate_user
-from .oauth_config import CALLBACK_PATHS, callback_uri, client_metadata, oauth_url
+from .oauth_config import (
+    CALLBACK_PATHS,
+    MAX_BYTES,
+    MetadataError,
+    callback_uri,
+    client_metadata,
+    metadata_url,
+    oauth_url,
+    validate_cimd_metadata,
+)
 from .oauth_http import OAuthHTTPTransport
 from ..core.errors import GatewayError
 
 router = APIRouter(prefix="/api/v1/oauth/client-metadata")
 USER = Depends(current_user)
 VERIFICATION_TTL = 86400
-MAX_BYTES = 65536
 MAX_RECORDS = 32
-
-
-class MetadataError(ValueError):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-
-
-def metadata_url(url):
-    if not isinstance(url, str) or len(url) > 4096:
-        raise MetadataError("invalid_url", "元数据 URL 格式不正确或过长")
-    try:
-        parsed = urlsplit(url)
-        if parsed.scheme != "https":
-            raise MetadataError("not_https", "客户端元数据 URL 必须使用 HTTPS")
-        if not parsed.path:
-            raise MetadataError("no_path", "元数据 URL 必须包含路径，例如 /mmg.json")
-        oauth_url(url)
-        if "#" in url or any(part in {".", ".."} for part in unquote(parsed.path).split("/")):
-            raise ValueError()
-        host = parsed.hostname.lower()
-        if host == "localhost" or host.endswith(".localhost"):
-            raise MetadataError("unsafe_address", "元数据必须托管在公网 HTTPS 地址")
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            address = None
-        if address is not None and not address.is_global:
-            raise MetadataError("unsafe_address", "元数据地址不能指向回环、内网或链路本地网络")
-        return parsed
-    except MetadataError:
-        raise
-    except (ValueError, TypeError, AttributeError):
-        raise MetadataError("invalid_url", "元数据 URL 不能包含凭据、fragment、点路径或非法字符") from None
 
 
 def expected_callback(public_url, path):
@@ -85,56 +57,6 @@ def generate_client_metadata(public_url, hosting_url, path, client_name="Codex")
 def document_hash(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
                                      separators=(",", ":"), allow_nan=False).encode()).hexdigest()
-
-
-def validate_cimd_metadata(value, url, redirect_uri):
-    metadata_url(url)
-    if not isinstance(value, dict):
-        raise MetadataError("invalid_metadata", "元数据必须是 JSON 对象")
-    # Never accept shared secrets, tokens or private key material in a public document.
-    forbidden = {"client_secret", "client_secret_expires_at", "access_token", "refresh_token",
-                 "id_token", "registration_access_token", "private_key",
-                 "d", "p", "q", "dp", "dq", "qi", "oth", "k"}
-    def inspect(item):
-        if isinstance(item, dict):
-            for key, child in item.items():
-                if key.lower() in forbidden:
-                    raise MetadataError("sensitive_metadata", "公开元数据不能包含 Secret、Token 或私钥")
-                inspect(child)
-        elif isinstance(item, list):
-            for child in item:
-                inspect(child)
-        elif isinstance(item, float) and not math.isfinite(item):
-            raise MetadataError("invalid_metadata", "元数据数值必须为有限 JSON 数字")
-    inspect(value)
-    if value.get("client_id") != url:
-        raise MetadataError("client_id_mismatch", "文档内 client_id 必须与托管 URL 逐字符一致")
-    if not isinstance(value.get("client_name"), str) or not value["client_name"].strip():
-        raise MetadataError("invalid_metadata", "元数据必须包含非空 client_name")
-    redirects = value.get("redirect_uris")
-    if not isinstance(redirects, list) or not redirects or len(redirects) > 100:
-        raise MetadataError("invalid_redirect_uris", "redirect_uris 必须是非空回调地址数组")
-    try:
-        for uri in redirects:
-            oauth_url(uri)
-    except (TypeError, ValueError):
-        raise MetadataError("invalid_redirect_uris", "回调必须为合法 HTTPS URL；HTTP 仅允许回环地址") from None
-    if redirect_uri not in redirects:
-        raise MetadataError("redirect_uri_mismatch",
-            "文档未包含 MMG 实际使用的完整回调地址；主机、端口、协议和路径必须一致")
-    if value.get("token_endpoint_auth_method", "none") != "none":
-        raise MetadataError("unsupported_auth_method", "当前 MMG 的 CIMD 仅支持 none + PKCE")
-    for key, required in (("grant_types", "authorization_code"), ("response_types", "code")):
-        if key in value and (not isinstance(value[key], list) or required not in value[key]
-                             or not all(isinstance(x, str) for x in value[key])):
-            raise MetadataError("invalid_metadata", key + " 与授权码流程不兼容")
-    for key in ("client_uri", "logo_uri"):
-        if key in value:
-            try:
-                oauth_url(value[key])
-            except (TypeError, ValueError):
-                raise MetadataError("invalid_metadata", key + " 必须为合法 HTTP(S) URL") from None
-    return value
 
 
 def http_client():

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..identity.access import admin_user, web_authorizer
 from ..database import SystemSetting, invalidate_setting_cache
-from .storage_maintenance import SETTING_KEY, normalize_policy, normalize_target
+from ..storage.storage_maintenance import SETTING_KEY, normalize_policy, normalize_target
 
 router = APIRouter(prefix="/api/v1/settings/storage")
 ADMIN = Depends(admin_user)
@@ -56,7 +56,7 @@ async def storage_governance(request: Request, user=ADMIN):
 
 @router.patch("/governance")
 async def update_governance(data: dict, request: Request, user=ADMIN):
-    from .storage_policy import STORAGE_POLICY_KEY, normalize_storage_policy
+    from ..storage.storage_policy import STORAGE_POLICY_KEY, normalize_storage_policy
     state = request.app.state
     async with state.db.locked() as session:
         user = await web_authorizer(request)(session)
@@ -113,7 +113,7 @@ async def compact_database(target: str, request: Request, user=ADMIN):
 
 @router.post("/governance/query-cache/clear")
 async def clear_query_cache(request: Request, user=ADMIN):
-    from .storage_manual import clear_query_caches
+    from ..maintenance.storage_manual import clear_query_caches
     state = request.app.state
     user = await web_authorizer(request)()
     async def operation(_):
@@ -123,13 +123,13 @@ async def clear_query_cache(request: Request, user=ADMIN):
 
 @router.get("/governance/backup")
 async def migration_backup(request: Request, user=ADMIN):
-    from .storage_manual import current_backup
+    from ..maintenance.storage_manual import current_backup
     return {"backup": await current_backup(request.app.state)}
 
 
 @router.post("/governance/backup/{identity}/delete")
 async def delete_migration_backup(identity: str, data: dict, request: Request, user=ADMIN):
-    from .storage_manual import current_backup, delete_backup
+    from ..maintenance.storage_manual import current_backup, delete_backup
     state = request.app.state
     user = await web_authorizer(request)()
     backup = await current_backup(state)

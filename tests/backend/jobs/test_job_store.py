@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 
 async def test_progress_is_bounded_results_append_once_and_restart_never_replays(db_app):
-    from mcp_manager.jobs.job_models import JobResult
+    from mcp_manager.persistence.job_models import JobResult
     from mcp_manager.jobs.job_store import JobStore
     store = JobStore(db_app.db, db_app.app.state.catalog.artifacts)
     job = await store.create_job("fixture", 50, user_id=db_app.actor["id"])

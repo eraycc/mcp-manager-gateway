@@ -14,12 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 
+from .oauth_tokens import oauth_auth_status, token_expiry
 from .credentials import config_isolation, credential_owner
 from ..database import McpServer, SystemSetting
 from ..identity.access import current_user, revalidate_user
 from .oauth_states import STATE_TTL, OAuthFlows, state_error
 from ..core.errors import GatewayError
-from ..gateway.transports import check_url
+from ..core.services import check_url
 
 
 class OAuthCallbackAuditRoute(APIRoute):
@@ -44,18 +45,6 @@ router = APIRouter(prefix="/api/v1", route_class=OAuthCallbackAuditRoute)
 public_router = APIRouter(route_class=OAuthCallbackAuditRoute)
 TOKEN_REQUEST_TIMEOUT = 30
 CIMD_REJECTIONS = {"invalid_client", "invalid_client_metadata", "unauthorized_client"}
-
-
-def token_expiry(value: dict) -> float:
-    """JSON null means no expiry; accept historical sealed positive Infinity."""
-    expiry = value.get("expires_at")
-    if expiry is None:
-        return float("inf")
-    try:
-        number = float(expiry)
-    except (TypeError, ValueError, OverflowError):
-        return 0.0
-    return number if not math.isnan(number) else 0.0
 
 
 def token_from_auth(auth: dict) -> dict:
@@ -90,13 +79,6 @@ def configuration_fingerprint(auth: dict) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
-
-
-def oauth_auth_status(payload):
-    token = payload.get("oauth_token", {})
-    if payload.get("oauth_state", {}).get("status") == "needs_reauth" or not token.get("access_token"):
-        return "needs_reauth"
-    return "valid" if token_expiry(token) > time.time() + 60 else "expired"
 
 
 def token_http_client():

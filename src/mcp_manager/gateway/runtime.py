@@ -615,7 +615,7 @@ class Runtime:
             lease.in_flight += 1
             method = getattr(instance.connection, operation, None)
             if method is None and operation == "ingest_catalog":
-                from .transports import DiscoveryBudget, ingest_capabilities
+                from ..protocol.transports import DiscoveryBudget, ingest_capabilities
 
                 async def method(store, scope, operation_authorize=None):
                     return await ingest_capabilities(

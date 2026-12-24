@@ -9,7 +9,7 @@ from backend.catalog.test_bug1_catalog import console
 
 from mcp_manager.database import McpServer, set_setting
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.transports import auth_headers, validate_config
+from mcp_manager.protocol.transports import auth_headers, validate_config
 
 
 def configuration(scope=None):

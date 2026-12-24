@@ -9,7 +9,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select
 
 from ..audit.audit_context import bind_actor
-from ..database import ApiToken, AuthSession, Database, McpServer, User, get_setting, now
+from ..database import ApiToken, AuthSession, McpServer, SessionStore, User, get_setting, now
 
 ISSUER = "mcp-manager"
 AUDIENCE = "mcp-manager-console"
@@ -107,7 +107,7 @@ async def admin_user(request: Request) -> User:
     return user
 
 
-async def effective_mcp_ids(db: Database, user: User, token: ApiToken | None = None,
+async def effective_mcp_ids(db: SessionStore, user: User, token: ApiToken | None = None,
                             *, target_id: str | None = None) -> set[str]:
     if user.disabled:
         return set()

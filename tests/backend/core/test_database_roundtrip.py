@@ -4,7 +4,8 @@ from sqlalchemy import func, select
 
 from mcp_manager.cli import migrate_database
 from mcp_manager.config import Settings
-from mcp_manager.database import ApiToken, Database, User
+from mcp_manager.database import ApiToken, User
+from mcp_manager.bootstrap.database import Database
 from mcp_manager.identity.token_secrets import decrypt_token_secret, encrypt_token_secret
 
 

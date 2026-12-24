@@ -5,19 +5,19 @@ from datetime import timedelta
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from ..catalog.catalog_models import ProposalTestEntry
+from ..persistence.catalog_models import ProposalTestEntry
 from ..catalog.catalog_store import (
     CatalogStore,
     bounded_summary_rows,
-    digest,
     grouped_kind,
     mark_skill_files,
     metadata_summary,
     resource_group_counts,
     tool_annotation_summary,
 )
+from ..persistence.catalog_types import digest
 from ..core.artifacts import ArtifactRef
-from ..catalog.catalog_types import CatalogPage, GenerationRef
+from ..persistence.catalog_types import CatalogPage, GenerationRef
 from ..database import McpProposal, now
 from ..db_types import strict_json_dumps
 from ..core.errors import GatewayError
@@ -82,7 +82,7 @@ class ProposalSnapshotStore(CatalogStore):
                 if annotations:
                     summary["annotations"] = annotations
             if kind == "skills":
-                from ..catalog.skills import summary as skill_summary
+                from ..protocol.skills import summary as skill_summary
                 summary.update(skill_summary(entry))
             if kind in {"resources", "templates"}:
                 summary["uri" if kind == "resources" else "uriTemplate"] = name

@@ -4,10 +4,10 @@ from uuid import UUID
 
 from sqlalchemy import delete, exists, select, text, update
 
-from ..proposals.catalog_control import CatalogControl
-from ..catalog.catalog_models import CatalogGeneration, CatalogHead, CatalogManifest
+from ..persistence.catalog_control import CatalogControl
+from ..persistence.catalog_models import CatalogGeneration, CatalogHead, CatalogManifest
 from ..database import McpServer, User
-from .derived_models import CatalogServer
+from ..persistence.derived_models import CatalogServer
 
 
 def _user_owner(owner):

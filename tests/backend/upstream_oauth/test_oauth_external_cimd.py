@@ -316,7 +316,7 @@ async def test_auth_config_change_during_external_fetch_cannot_commit(db_app, mo
 
 @pytest.mark.parametrize("mode", [[], {}])
 def test_malformed_registration_mode_remains_a_validation_error(mode):
-    from mcp_manager.gateway.transports import validate_config
+    from mcp_manager.protocol.transports import validate_config
 
     with pytest.raises(ValueError):
         validate_config("streamable-http", {"url": "https://mcp.test/mcp",
@@ -360,7 +360,8 @@ async def test_external_template_omitted_client_name_defaults_to_codex(db_app):
 
 
 async def test_edited_template_without_refresh_grant_is_preserved(db_app, monkeypatch):
-    from mcp_manager.upstream_oauth.oauth_metadata import generate_client_metadata, validate_cimd_metadata
+    from mcp_manager.upstream_oauth.oauth_metadata import generate_client_metadata
+    from mcp_manager.upstream_oauth.oauth_config import validate_cimd_metadata
 
     edited = generate_client_metadata("http://127.0.0.1:8765", URL, "/api/v1/oauth/callback")
     edited["grant_types"] = ["authorization_code"]

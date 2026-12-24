@@ -7,11 +7,11 @@ from sqlalchemy import insert, select
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 from backend.search.test_embedding_scale import CONFIG
 
-from mcp_manager.catalog.catalog_models import CatalogEntry, CatalogHead
+from mcp_manager.persistence.catalog_models import CatalogEntry, CatalogHead
 from mcp_manager.database import McpServer
-from mcp_manager.search.embedding_models import EmbeddingVector
+from mcp_manager.persistence.embedding_models import EmbeddingVector
 from mcp_manager.search.embeddings import _settings, prune_stale_vectors
-from mcp_manager.storage.retention import collect_objects, run_startup_cache_cleanup
+from mcp_manager.maintenance.retention import collect_objects, run_startup_cache_cleanup
 
 
 @pytest.fixture

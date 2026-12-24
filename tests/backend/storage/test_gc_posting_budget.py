@@ -2,12 +2,12 @@
 from sqlalchemy import func, select
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 
-from mcp_manager.catalog.catalog_models import CatalogTerm
+from mcp_manager.persistence.catalog_models import CatalogTerm
 from mcp_manager.database import now
 
 
 async def test_retired_postings_use_bulk_budget_and_never_remove_current_search(db_app):
-    from mcp_manager.storage.retention import drain_retired_postings
+    from mcp_manager.maintenance.retention import drain_retired_postings
 
     state = db_app.app.state
     await state.storage_governor.close()
@@ -15,7 +15,7 @@ async def test_retired_postings_use_bulk_budget_and_never_remove_current_search(
     scope = await state.catalog.index_scope(row)
     old = (await state.catalog.index.get_summary(scope))["generation"]
     async with state.db.derived.session() as session:
-        from mcp_manager.catalog.catalog_models import CatalogGeneration
+        from mcp_manager.persistence.catalog_models import CatalogGeneration
         key = (await session.get(CatalogGeneration, old)).index_id
         before = await session.scalar(select(func.count()).select_from(CatalogTerm).where(CatalogTerm.generation_id == key))
     new = await state.catalog.index.begin_refresh(scope)
