@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..catalog import web_authorizer
 from ..database import SystemSetting
-from ..identity import admin_user
+from ..identity.identity import admin_user
 
 router = APIRouter(prefix="/api/v1/settings/embedding")
 ADMIN = Depends(admin_user)

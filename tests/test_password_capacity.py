@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from mcp_manager import identity
+from mcp_manager.identity import identity
 from mcp_manager.database import User
 
 

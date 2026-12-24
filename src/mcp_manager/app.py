@@ -17,7 +17,8 @@ from .audit import audit_api
 from . import catalog_api
 from .upstream_oauth import credentials_api
 from .search import embedding_api
-from . import identity, leases_api
+from .identity import identity
+from . import leases_api
 from .upstream_oauth import oauth_metadata
 from . import operations_api
 from .network import outbound_api

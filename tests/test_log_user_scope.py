@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from mcp_manager.config import Settings
 from mcp_manager.database import Database
-from mcp_manager.identity import router as identity_router
+from mcp_manager.identity.identity import router as identity_router
 from mcp_manager.audit.logs import LogStore
 from mcp_manager.operations_api import router as operations_router
 

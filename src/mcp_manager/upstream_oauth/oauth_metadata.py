@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..database import SystemSetting
-from ..identity import current_user, revalidate_user
+from ..identity.identity import current_user, revalidate_user
 from .oauth_config import CALLBACK_PATHS, callback_uri, client_metadata, oauth_url
 from .oauth_http import OAuthHTTPTransport
 from ..runtime import GatewayError

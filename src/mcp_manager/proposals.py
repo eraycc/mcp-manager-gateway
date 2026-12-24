@@ -15,7 +15,7 @@ from .audit.audit_context import audited
 from .catalog import masked, restore, validate_slug, web_authorizer
 from .database import ApiToken, McpProposal, McpServer, User, now
 from .diagnostics import safe_gateway_error
-from .identity import admin_user, expired
+from .identity.identity import admin_user, expired
 from .upstream_oauth.oauth_config import normalize_registration, registration_policy
 from .runtime import GatewayError, ServerSpec
 from .transports import validate_service_config

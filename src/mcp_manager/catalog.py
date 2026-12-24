@@ -26,8 +26,8 @@ from .database import ApiToken, McpServer, SystemSetting, User, invalidate_setti
 from .db_types import strict_json_dumps
 from .derived_cache import DerivedCache
 from .diagnostics import SECRET_KEYS, safe_gateway_error
-from .identity import public as public_model
-from .identity import revalidate_user
+from .identity.identity import public as public_model
+from .identity.identity import revalidate_user
 from .runtime import GatewayError, ServerSpec
 from .schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position

@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from .catalog import web_authorizer
 from .database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
-from .identity import admin_user, current_user, effective_mcp_ids
+from .identity.identity import admin_user, current_user, effective_mcp_ids
 from .translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
 from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, ignore_update, update_status
 

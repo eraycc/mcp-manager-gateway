@@ -104,7 +104,7 @@ async def seed(harness):
 @asynccontextmanager
 async def login_as(harness, user_id):
     # Use a real session, with a fixture-only password hash update.
-    from mcp_manager.identity import hasher
+    from mcp_manager.identity.identity import hasher
     async with harness.db.locked() as s:
         user = await s.get(User, user_id)
         user.password_hash = hasher.hash("password12345")

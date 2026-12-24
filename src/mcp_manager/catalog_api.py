@@ -10,7 +10,7 @@ from .catalog import restore, web_authorizer
 from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES
 from .database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
 from .diagnostics import diagnostic_secrets, sanitize_diagnostic_error
-from .identity import admin_user, current_user, effective_mcp_ids
+from .identity.identity import admin_user, current_user, effective_mcp_ids
 from .imports import deduplicate, normalize_import, scan_sources
 from .runtime import GatewayError, ServerSpec
 from .service_order import move_service, service_positions, visible_services

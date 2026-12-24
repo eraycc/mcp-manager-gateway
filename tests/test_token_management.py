@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 
 from mcp_manager.config import PACKAGE_ROOT, Settings
 from mcp_manager.database import ApiToken, AuthSession, Database
-from mcp_manager.identity import authenticate_token, router
+from mcp_manager.identity.identity import authenticate_token, router
 from mcp_manager.audit.logs import LogStore
 
 
