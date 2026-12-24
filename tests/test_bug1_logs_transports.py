@@ -1,7 +1,7 @@
 import pytest
 
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.transports import substitute, validate_config
+from mcp_manager.gateway.transports import substitute, validate_config
 
 
 async def test_log_time_filters_and_day_groups_use_configured_timezone(tmp_path):

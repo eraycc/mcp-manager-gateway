@@ -38,7 +38,7 @@ class StorageGate:
                     with self.admission.acquire(poll_interval=0.001):
                         self.activity.acquire()
                 except Timeout as exc:
-                    from ..runtime import GatewayError
+                    from ..gateway.runtime import GatewayError
                     raise GatewayError("storage_busy", "Storage maintenance is active; retry later") from exc
             self.count += 1
 

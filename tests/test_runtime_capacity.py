@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from mcp_manager.runtime import GatewayError, Runtime, RuntimeCapacity, ServerSpec
+from mcp_manager.gateway.runtime import GatewayError, Runtime, RuntimeCapacity, ServerSpec
 
 
 class CapacityFixture:
@@ -46,7 +46,7 @@ def spec(server_id, *, concurrency=1, mode="eager"):
 
 @pytest.mark.asyncio
 async def test_bridge_pending_dispatch_is_bounded():
-    from mcp_manager.bridge import BridgeUpstream
+    from mcp_manager.gateway.bridge import BridgeUpstream
 
     upstream = BridgeUpstream("http://gateway.invalid", "")
     upstream.task = asyncio.get_running_loop().create_future()

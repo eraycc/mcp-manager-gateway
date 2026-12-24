@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from test_oauth_reauth import save_token
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize("style,reference", [("claude", "${MMG_OAUTH_RESOURCE}"), ("dsh", "$MMG_OAUTH_RESOURCE")])

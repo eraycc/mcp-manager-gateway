@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from mcp_manager import bridge
+from mcp_manager.gateway import bridge
 
 
 async def test_heartbeat_survives_transient_failure_without_premature_reconnect(monkeypatch):

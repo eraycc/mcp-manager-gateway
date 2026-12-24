@@ -90,7 +90,7 @@ async def test_summary_test_response_excludes_large_tool_json(db_app, monkeypatc
     from test_discovery_ingestion import PagedClient
     from test_proposal_atomicity import propose
 
-    from mcp_manager.transports import SdkConnection
+    from mcp_manager.gateway.transports import SdkConnection
 
     identity = await propose(db_app)
     tools = oversized_tool_definitions()
@@ -135,7 +135,7 @@ async def test_test_snapshot_is_paged_and_invalidated_by_edit(db_app, monkeypatc
     from test_discovery_ingestion import PagedClient
     from test_proposal_atomicity import propose
 
-    from mcp_manager.transports import SdkConnection
+    from mcp_manager.gateway.transports import SdkConnection
 
     identity = await propose(db_app)
     @asynccontextmanager
@@ -306,7 +306,7 @@ async def test_snapshot_queries_search_descriptions_and_escape_literals(db_app, 
     from test_discovery_ingestion import PagedClient
     from test_proposal_atomicity import propose
 
-    from mcp_manager.transports import SdkConnection
+    from mcp_manager.gateway.transports import SdkConnection
 
     identity = await propose(db_app)
     @asynccontextmanager
@@ -332,7 +332,7 @@ async def test_snapshot_expires_and_is_not_shared_between_administrators(db_app,
     from test_proposal_atomicity import propose
 
     from mcp_manager.database import McpProposal, now
-    from mcp_manager.transports import SdkConnection
+    from mcp_manager.gateway.transports import SdkConnection
 
     identity = await propose(db_app)
     @asynccontextmanager

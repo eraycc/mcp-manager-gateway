@@ -324,7 +324,7 @@ async def test_schema_validation_never_fetches_network_references(monkeypatch):
     from io import BytesIO
 
     from mcp_manager.catalog.catalog import Catalog
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     catalog = object.__new__(Catalog)
     catalog._validators, catalog._validator_bytes = OrderedDict(), 0

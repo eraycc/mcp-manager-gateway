@@ -316,7 +316,7 @@ async def test_auth_config_change_during_external_fetch_cannot_commit(db_app, mo
 
 @pytest.mark.parametrize("mode", [[], {}])
 def test_malformed_registration_mode_remains_a_validation_error(mode):
-    from mcp_manager.transports import validate_config
+    from mcp_manager.gateway.transports import validate_config
 
     with pytest.raises(ValueError):
         validate_config("streamable-http", {"url": "https://mcp.test/mcp",

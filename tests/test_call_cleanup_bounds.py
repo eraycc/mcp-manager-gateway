@@ -125,7 +125,7 @@ async def test_failed_sql_cutover_repairs_offsets_and_retains_recoverable_decisi
 
 
 async def test_legacy_tombstone_limit_fails_before_new_durable_deletion(tmp_path):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
     from mcp_manager.storage.storage_admission import StorageAdmission
 
     logs, peer = LogStore(tmp_path), LogStore(tmp_path)

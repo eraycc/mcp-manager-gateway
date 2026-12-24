@@ -5,9 +5,9 @@ from difflib import SequenceMatcher
 from jsonschema import Draft202012Validator, ValidationError
 
 from .discovery import result_json, validation_error
-from .paging import McpPageBuilder, bounded_mcp_page, decode_cursor
+from ..paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from .runtime import GatewayError
-from .search.tool_index import fingerprint, tokens
+from ..search.tool_index import fingerprint, tokens
 
 KINDS = (("resources", "resource"), ("templates", "template"), ("prompts", "prompt"), ("skills", "skill"))
 MAX_CANDIDATES = 200
@@ -20,7 +20,7 @@ def public_summary(row, kind, value):
         # Resource entries have no upstream file manifest. Keep the ordinary read route.
         return dict(public_summary(row, "resource", value), kind="skill", resource_only=True)
     if kind == "skill":
-        from .catalog.skills import public_uri
+        from ..catalog.skills import public_uri
         item["uri"] = public_uri(row.id, value["uri"])
         item["read_with"] = {"tool": "gateway_read_resource", "arguments": {"uri": item["uri"]}}
         return item
@@ -45,7 +45,7 @@ def matches(item, arguments):
         provider = item.get("mcp", {}).get("id")
         uri = uri.removeprefix("mcp-manager://" + str(provider) + "/")
     if prefix and item["kind"] == "skill" and not item.get("resource_only") and item.get("mcp", {}).get("id") != "builtin:mmg":
-        from .catalog.skills import resolve_uri
+        from ..catalog.skills import resolve_uri
         _, uri, _ = resolve_uri(uri)
     if prefix and (item["kind"] == "prompt" or not uri.startswith(prefix)):
         return False
@@ -75,7 +75,7 @@ def wants_skill_entries(arguments):
 
 
 def guide_results(gateway, arguments):
-    from .catalog.skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
+    from ..catalog.skills import GUIDE_PROVIDER, GUIDE_URI, guide_entry, guide_resource, summary
 
     as_resource = arguments.get("kind") == "resource"
     if not gateway.guide_enabled() or not (as_resource or wants_skill_entries(arguments)):
@@ -91,7 +91,7 @@ def guide_results(gateway, arguments):
 
 
 async def resource_page(gateway, request, arguments):
-    from .search.embedding_api import load_embedding_config
+    from ..search.embedding_api import load_embedding_config
     from .gateway import RESOURCE_TOOLS
 
     schema = RESOURCE_TOOLS[0]["inputSchema"]

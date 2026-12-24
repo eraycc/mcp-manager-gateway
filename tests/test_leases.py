@@ -9,8 +9,8 @@ import pytest
 from test_runtime import Fake
 
 from mcp_manager.database import ApiToken, User
-from mcp_manager.gateway import Gateway
-from mcp_manager.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.gateway import Gateway
+from mcp_manager.gateway.runtime import Runtime, ServerSpec
 
 
 async def test_snapshot_has_multiple_instances_and_lease_activity():
@@ -146,7 +146,7 @@ async def test_list_detail_and_disconnect_enforce_scope_and_hide_anonymous_ident
 
 
 async def test_filters_paging_expiry_and_details_do_not_leak_shared_users(db_app):
-    from mcp_manager.runtime import Instance
+    from mcp_manager.gateway.runtime import Instance
     h = db_app
     ids, one, two, _anon, maintenance = await seed(h)
     runtime = h.app.state.runtime
@@ -218,7 +218,7 @@ async def test_batch_revalidates_permissions_between_items(db_app, monkeypatch):
 
 async def test_quick_calls_keep_history_per_lease_and_ignore_heartbeats_and_discovery(monkeypatch):
     ticks = [10.]
-    monkeypatch.setattr("mcp_manager.runtime.time.time", lambda: 1000.)
+    monkeypatch.setattr("mcp_manager.gateway.runtime.time.time", lambda: 1000.)
     fake = Fake()
     runtime = Runtime(fake.connect, clock=lambda: ticks[0])
     a, b = runtime.create_lease("alice", "one"), runtime.create_lease("alice", "two")
@@ -275,7 +275,7 @@ async def test_waiting_call_is_active_but_cancelled_before_dispatch_does_not_cou
 
 
 async def test_failed_dispatched_call_counts_once_without_replay():
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     fake = Fake()
     fake.fail = True

@@ -2,8 +2,8 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from mcp_manager.runtime import Runtime, ServerSpec
-from mcp_manager.transports import PLUGINS, connect, register_transport, validate_config
+from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.transports import PLUGINS, connect, register_transport, validate_config
 
 
 async def test_plugin_uses_shared_lifecycle():

@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import text
 from test_catalog_paged_api import indexed_catalog
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 from mcp_manager.storage.storage_policy import MIB
 
 

@@ -8,8 +8,8 @@ from starlette.requests import Request
 from test_bug1_catalog import console
 
 from mcp_manager.database import McpServer, set_setting
-from mcp_manager.runtime import GatewayError
-from mcp_manager.transports import auth_headers, validate_config
+from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.gateway.transports import auth_headers, validate_config
 
 
 def configuration(scope=None):

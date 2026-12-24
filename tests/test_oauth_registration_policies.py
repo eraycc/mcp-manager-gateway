@@ -5,7 +5,7 @@ import pytest
 from test_oauth_registration import discovery, server
 
 from mcp_manager.upstream_oauth.oauth_config import comparable_settings
-from mcp_manager.transports import validate_config
+from mcp_manager.gateway.transports import validate_config
 
 
 def params(response):

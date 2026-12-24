@@ -12,7 +12,7 @@ from ..diagnostics import safe_diagnostic_error
 from .job_models import JobRecord, JobResult
 from ..audit.logs import redact
 from ..paging import decode_cursor, encode_cursor
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 
 TERMINAL = {"completed", "completed_with_errors", "cancelled", "interrupted", "failed"}
 STATUSES = TERMINAL | {"queued", "running"}

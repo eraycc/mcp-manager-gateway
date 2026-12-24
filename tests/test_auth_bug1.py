@@ -81,7 +81,7 @@ async def test_oauth_status_and_personal_refresh(auth_app, monkeypatch):
 async def test_oauth_callback_redirects_after_authorization_when_discovery_fails(auth_app, monkeypatch):
     from urllib.parse import parse_qs, urlsplit
 
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     app, web, user = auth_app
     row = await app.state.catalog.create({"name": "Callback", "transport": "rest", "config": {

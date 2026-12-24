@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from ..diagnostics import safe_diagnostic_error
 from ..paging import envelope_bytes
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 
 LOGGER = logging.getLogger(__name__)
 MAX_QUEUED_ITEMS = 1000

@@ -32,7 +32,7 @@ async def test_attachment_rejects_missing_body_before_root_commit(tmp_path):
     await store.discard([ref.id])
     import pytest
 
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
     with pytest.raises(GatewayError, match="missing"):
         async with store.hold([ref]):
             raise AssertionError("Must not commit a dangling root")

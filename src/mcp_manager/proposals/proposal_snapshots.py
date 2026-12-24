@@ -19,7 +19,7 @@ from ..catalog.catalog_store import (
 from ..catalog.catalog_types import ArtifactRef, CatalogPage, GenerationRef
 from ..database import McpProposal, now
 from ..db_types import strict_json_dumps
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 
 
 class ProposalSnapshotStore(CatalogStore):

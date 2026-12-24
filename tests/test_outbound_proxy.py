@@ -374,7 +374,7 @@ async def test_diagnostics_and_real_rest_requests_share_live_policy(db_app):
             proxied_count = len(requests)
             disabled = await web.patch("/api/v1/settings/outbound-proxy", json={"enabled": False})
             assert disabled.status_code == 200
-            from mcp_manager.runtime import GatewayError
+            from mcp_manager.gateway.runtime import GatewayError
             with pytest.raises(GatewayError):
                 await state.runtime.call(spec, lease.id, "ping", {})
             assert len(requests) == proxied_count

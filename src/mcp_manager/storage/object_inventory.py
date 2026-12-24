@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .derived_index import prepare_index_path
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 
 
 def migrate_object_schema(connection):

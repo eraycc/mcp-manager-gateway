@@ -8,7 +8,7 @@ import pytest
 
 from mcp_manager.upstream_oauth import oauth_discovery
 from mcp_manager.upstream_oauth.oauth_config import callback_uri
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize("public_url,mode,path", [
@@ -158,7 +158,7 @@ async def test_error_body_timeout_keeps_the_already_known_registration_failure(m
 @pytest.mark.parametrize("path", ["https://other.test/callback", "//other.test/callback", "/other", "/callback?x=1",
                                    "/callback#fragment", "callback", None, []])
 def test_unhandled_or_external_callback_paths_are_rejected(mode, path):
-    from mcp_manager.transports import validate_config
+    from mcp_manager.gateway.transports import validate_config
 
     auth = {"type": "oauth", "client_id": "registered", "authorization_url": "https://auth.test/a",
             "token_url": "https://auth.test/t", "callback_path": path}

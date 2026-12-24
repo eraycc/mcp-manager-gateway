@@ -6,7 +6,7 @@ import pytest
 from mcp_manager.app import create_app
 from mcp_manager.config import Settings
 from mcp_manager.database import McpServer, get_setting, set_setting
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 async def disabled_row(app, *, isolation="user"):

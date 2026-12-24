@@ -2,8 +2,8 @@
 import httpx
 import pytest
 
-from mcp_manager.runtime import GatewayError
-from mcp_manager.transports import RestConnection
+from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.gateway.transports import RestConnection
 
 
 @pytest.mark.parametrize("status", [200, 204, 405])

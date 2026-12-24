@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_manager import bridge
-from mcp_manager.runtime import Runtime
+from mcp_manager.gateway import bridge
+from mcp_manager.gateway.runtime import Runtime
 
 
 @pytest.mark.parametrize("existing", [False, True])

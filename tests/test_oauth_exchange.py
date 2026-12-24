@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from mcp_manager.upstream_oauth.oauth import OAuth
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize(("method", "secret"), [("none", ""), ("client_secret_basic", "secret:with+symbols"), ("client_secret_post", "secret")])

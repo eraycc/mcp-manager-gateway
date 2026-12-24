@@ -11,8 +11,8 @@ from ..catalog.catalog_api import permitted
 from .credentials import PERSONAL_AUTH_TYPES, STATIC_AUTH_FIELDS, config_isolation, static_auth_configured
 from ..database import McpServer
 from ..identity.identity import current_user, revalidate_user
-from ..runtime import GatewayError
-from ..transports import validate_service_config
+from ..gateway.runtime import GatewayError
+from ..gateway.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
 USER = Depends(current_user)

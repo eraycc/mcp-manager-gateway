@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from mcp_manager.runtime import GatewayError, Runtime, ServerSpec
+from mcp_manager.gateway.runtime import GatewayError, Runtime, ServerSpec
 
 
 class Connection:

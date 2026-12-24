@@ -17,8 +17,8 @@ from ..database import ApiToken, McpProposal, McpServer, User, now
 from ..diagnostics import safe_gateway_error
 from ..identity.identity import admin_user, expired
 from ..upstream_oauth.oauth_config import normalize_registration, registration_policy
-from ..runtime import GatewayError, ServerSpec
-from ..transports import validate_service_config
+from ..gateway.runtime import GatewayError, ServerSpec
+from ..gateway.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1/mcp-proposals")
 ADMIN = Depends(admin_user)
@@ -158,7 +158,7 @@ def resource_index(rows, cached, *, mcp="", keyword=""):
                     }
                 elif kind == "prompt":
                     from ..catalog.catalog import alias
-                    from ..prompt_resources import prompt_read_hint
+                    from ..gateway.prompt_resources import prompt_read_hint
 
                     item["gateway_name"] = alias(row.slug, item["name"])
                     item.update(prompt_read_hint(row, item))

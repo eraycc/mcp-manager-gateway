@@ -14,7 +14,7 @@ from mcp.server import apply_extensions
 from mcp.server.stdio import stdio_server
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
-from .about import NAME, VERSION
+from ..about import NAME, VERSION
 from .protocol_errors import is_request_error
 from .resource_notifications import ResourceNotifications, ResourceServer
 from .tool_headers import single_dispatch_method

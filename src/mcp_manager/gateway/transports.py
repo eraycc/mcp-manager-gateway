@@ -27,8 +27,8 @@ from mcp.extensions.skills.types import GET_SKILL, LIST_SKILLS, GetSkillRequestP
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
-from .environment import connection_config, environment_value, stdio_environment
-from .network.outbound import get_outbound_client
+from ..environment import connection_config, environment_value, stdio_environment
+from ..network.outbound import get_outbound_client
 from .runtime import GatewayError, ServerSpec
 
 BUILTIN_TRANSPORTS = {"stdio", "streamable-http", "sse", "rest"}
@@ -155,7 +155,7 @@ def validate_config(transport, config):
         raise ValueError("Unsupported authentication type")
     auth = config.get("auth", {})
     if auth.get("type") == "oauth":
-        from .upstream_oauth.oauth_config import validate_oauth
+        from ..upstream_oauth.oauth_config import validate_oauth
 
         validate_oauth(auth, transport)
     auth_header = (auth.get("header", "X-API-Key") if auth.get("type") == "api_key" else
@@ -325,7 +325,7 @@ async def _capability_pages(connection, *, budget):
 
 
 async def iter_capabilities(connection, *, budget, authorize=None):
-    from .catalog.skills import resource_manifests
+    from ..catalog.skills import resource_manifests
 
     files, native, failed = set(), set(), set()
     async for kind, entries in _capability_pages(connection, budget=budget):
@@ -611,7 +611,7 @@ class SdkConnection(CapabilityConnection):
 
                 if oauth_http_401(exc) or exc.code in {"insufficient_scope", "discovery_budget_exceeded"}:
                     raise
-                from .diagnostics import safe_diagnostic_error
+                from ..diagnostics import safe_diagnostic_error
                 error = {"capability": capability, "error": safe_diagnostic_error(exc, config=self.config)["message"]}
                 errors.append(error)
                 yield "_error", [error]
@@ -620,7 +620,7 @@ class SdkConnection(CapabilityConnection):
 
                 if oauth_http_401(exc):
                     raise
-                from .diagnostics import safe_diagnostic_error
+                from ..diagnostics import safe_diagnostic_error
                 error = {"capability": capability, "error": safe_diagnostic_error(exc, config=self.config)["message"]}
                 errors.append(error)
                 yield "_error", [error]
@@ -762,7 +762,7 @@ async def connect(spec: ServerSpec):
 
         async def oauth_response(response):
             if response.status_code == 403:
-                from .upstream_oauth.oauth_discovery import challenge_values
+                from ..upstream_oauth.oauth_discovery import challenge_values
                 challenge = challenge_values(response.headers)
                 if challenge.get("error") == "insufficient_scope":
                     scopes = challenge.get("scope", "")[:512]

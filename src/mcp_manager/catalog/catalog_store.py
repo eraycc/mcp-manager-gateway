@@ -19,7 +19,7 @@ from ..database import McpServer, now, uid
 from ..db_types import strict_json_dumps
 from ..storage.derived_models import CatalogServer
 from ..storage.derived_queries import ALLOWED, query_generations
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 
 
 def catalog_counts(summary):

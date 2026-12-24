@@ -1,7 +1,7 @@
 """Explicit OAuth modes validate active fields while legacy credentials remain compatible."""
 import pytest
 
-from mcp_manager.transports import validate_config
+from mcp_manager.gateway.transports import validate_config
 
 
 def remote(auth, transport="streamable-http"):

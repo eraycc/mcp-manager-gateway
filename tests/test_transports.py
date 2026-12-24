@@ -6,8 +6,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mcp_manager.runtime import Runtime, ServerSpec
-from mcp_manager.transports import RestConnection, connect
+from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.transports import RestConnection, connect
 
 
 @pytest.mark.asyncio
@@ -36,7 +36,7 @@ async def test_rest_http_error_is_tool_error():
 
 @pytest.mark.asyncio
 async def test_android_stdio_uses_posix_transport(monkeypatch):
-    from mcp_manager import posix_transport, transports
+    from mcp_manager.gateway import posix_transport, transports
 
     wrapped_source = object()
     client_sources = []

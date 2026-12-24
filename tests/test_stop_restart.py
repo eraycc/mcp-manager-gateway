@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import pytest
 from test_bug1_catalog import Connection, console
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize("mode", ["lazy", "eager"])

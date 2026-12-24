@@ -1,7 +1,7 @@
 """Downstream failures must not leak configured secrets in HTTP, jobs or cache."""
 from test_proposal_atomicity import propose
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 MARKER = "SYNTHETIC_SECRET_MARKER_NOT_A_REAL_CREDENTIAL"
 
@@ -97,7 +97,7 @@ async def test_runtime_status_never_exposes_unredacted_startup_error():
     import json
     from contextlib import asynccontextmanager
 
-    from mcp_manager.runtime import Runtime, ServerSpec
+    from mcp_manager.gateway.runtime import Runtime, ServerSpec
 
     entered, release = asyncio.Event(), asyncio.Event()
     @asynccontextmanager

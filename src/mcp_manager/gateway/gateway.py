@@ -19,14 +19,14 @@ from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
-from .catalog import skills
-from .about import NAME, VERSION
-from .catalog.catalog import alias, catalog_owner
-from .database import ApiToken, User
+from ..catalog import skills
+from ..about import NAME, VERSION
+from ..catalog.catalog import alias, catalog_owner
+from ..database import ApiToken, User
 from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
-from .identity.identity import authenticate_token, expired
-from .paging import McpPageBuilder, decode_cursor
-from .proposals.proposals import list_proposals, resource_index, submit_proposals
+from ..identity.identity import authenticate_token, expired
+from ..paging import McpPageBuilder, decode_cursor
+from ..proposals.proposals import list_proposals, resource_index, submit_proposals
 from .resource_notifications import ResourceNotifications, ResourceServer
 from .runtime import GatewayError
 from .schema_validation import ToolInputValidationError
@@ -466,7 +466,7 @@ class Gateway:
         return None
 
     async def embedded_injection_enabled(self):
-        from .database import get_setting
+        from ..database import get_setting
         enabled = await get_setting(self.app.state.db, "embedded_resource.inject", False) is True
         if not enabled and self.embedded.items:
             self.embedded.clear()
@@ -682,7 +682,7 @@ class Gateway:
                                   "cache_ref": [provider.id, provider.revision],
                                   "cache_capability": [provider.id, catalog_owner(provider.isolation, user.id if user else None),
                                                        kind, hashlib.sha256(exact.encode()).hexdigest()]})
-            from .search.embedding_api import load_embedding_config
+            from ..search.embedding_api import load_embedding_config
             config = await load_embedding_config(self.app.state)
             scope = hashlib.sha256(
                 json.dumps([user.id if user else "anonymous", token.id if token else "", "resources"]).encode()
@@ -709,8 +709,8 @@ class Gateway:
         snapshots = [item for server, value in temporary
                      if matches(item := public_summary(providers[server], "resource", value), arguments)]
         await authorize_search()
-        from .paging import bounded_mcp_page
-        from .search.tool_index import fingerprint
+        from ..paging import bounded_mcp_page
+        from ..search.tool_index import fingerprint
         guides = guide_results(self, arguments)
         items = snapshots + guides + items
         # Cursor is not itself part of the query binding.
@@ -734,7 +734,7 @@ class Gateway:
         )
 
     async def execute_exact(self, request, user, token, name, arguments, *, discovery=False):
-        from .catalog.catalog_operations import operation
+        from ..catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._execute_exact(request, user, token, name, arguments,
@@ -942,7 +942,7 @@ class Gateway:
             if arguments:
                 raise GatewayError("invalid_arguments", "Skill files do not take prompt arguments")
             return await self._skill(request, user, token, rows, uri, read=True)
-        from .catalog.catalog_operations import operation
+        from ..catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._resource_value(request, user, token, rows, uri, arguments, health=health)
@@ -1030,12 +1030,12 @@ class Gateway:
         })
 
     async def native_resources_exposed(self):
-        from .database import get_setting
+        from ..database import get_setting
 
         return await get_setting(self.app.state.db, "exposeNativeResources", True) is True
 
     async def native_page(self, ctx, params, *, kind):
-        from .search.tool_index import fingerprint
+        from ..search.tool_index import fingerprint
 
         user, token, allowed = await self.principal(ctx.request)
         factories = {
@@ -1165,7 +1165,7 @@ class Gateway:
         return await self.native_page(ctx, params, kind="prompts")
 
     async def get_prompt(self, ctx, params):
-        from .catalog.catalog_operations import operation
+        from ..catalog.catalog_operations import operation
 
         async with operation(self.app.state.catalog, kind="call") as health:
             return await self._get_prompt(ctx, params, health=health)

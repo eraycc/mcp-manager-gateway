@@ -220,7 +220,7 @@ def test_page_builder_rejects_impossible_empty_cursor_and_no_progress():
     import pytest
 
     from mcp_manager.paging import McpPageBuilder
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
     kwargs = {"limit": 20, "version": "fixed", "signing_key": "test-only", "envelope": lambda page: page}
     with pytest.raises(GatewayError, match="outside"):
         McpPageBuilder(total=0, offset=1, **kwargs)

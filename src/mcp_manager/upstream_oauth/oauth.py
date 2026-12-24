@@ -18,8 +18,8 @@ from .credentials import config_isolation, credential_owner
 from ..database import McpServer, SystemSetting
 from ..identity.identity import current_user, revalidate_user
 from .oauth_states import STATE_TTL, OAuthFlows, state_error
-from ..runtime import GatewayError
-from ..transports import check_url
+from ..gateway.runtime import GatewayError
+from ..gateway.transports import check_url
 
 
 class OAuthCallbackAuditRoute(APIRoute):

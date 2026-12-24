@@ -18,9 +18,9 @@ from mcp_types import (
     REQUEST_TIMEOUT,
 )
 
-from mcp_manager.bridge import BridgeUpstream
-from mcp_manager.runtime import GatewayError, Runtime, ServerSpec
-from mcp_manager.transports import connect
+from mcp_manager.gateway.bridge import BridgeUpstream
+from mcp_manager.gateway.runtime import GatewayError, Runtime, ServerSpec
+from mcp_manager.gateway.transports import connect
 
 REQUEST_CODES = [INVALID_PARAMS, METHOD_NOT_FOUND, -32010, -32042, 1001]
 RECOVERY_CODES = [CONNECTION_CLOSED, REQUEST_TIMEOUT, INVALID_REQUEST, INTERNAL_ERROR, PARSE_ERROR]

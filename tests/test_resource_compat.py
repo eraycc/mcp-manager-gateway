@@ -199,7 +199,7 @@ def test_embedded_cache_binary_expiry_and_capacity():
     from mcp import types
 
     from mcp_manager.catalog.catalog_types import CatalogScope
-    from mcp_manager.embedded_resources import EmbeddedResources
+    from mcp_manager.gateway.embedded_resources import EmbeddedResources
 
     cache = EmbeddedResources()
     cache.max_session_items = 2

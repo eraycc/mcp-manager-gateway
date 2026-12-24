@@ -416,7 +416,7 @@ class Runtime:
                 if isinstance(exc, GatewayError)
                 else GatewayError(code, startup_failure_reason(exc))
             )
-            from .diagnostics import safe_gateway_error
+            from ..diagnostics import safe_gateway_error
 
             failure = safe_gateway_error(failure, config=instance.spec.config)
             instance.error = str(failure)

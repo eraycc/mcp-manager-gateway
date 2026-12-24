@@ -28,11 +28,11 @@ from ..storage.derived_cache import DerivedCache
 from ..diagnostics import SECRET_KEYS, safe_gateway_error
 from ..identity.identity import public as public_model
 from ..identity.identity import revalidate_user
-from ..runtime import GatewayError, ServerSpec
-from ..schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
+from ..gateway.runtime import GatewayError, ServerSpec
+from ..gateway.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
 from .service_order import prepend_service, remove_global_position
 from ..storage.storage_async import run_blocking
-from ..transports import validate_service_config
+from ..gateway.transports import validate_service_config
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 FAILURE_DEFAULTS = {
@@ -1115,7 +1115,7 @@ class Catalog:
             if authorize:
                 await authorize()
             spec, _scope = await self.prepare_scope(row, user.id if user else None, authorize=authorize)
-            from ..tool_headers import tool_context, validate_header_schema
+            from ..gateway.tool_headers import tool_context, validate_header_schema
 
             context = {"name": name, "tool": tool}
             async def before_dispatch():

@@ -4,7 +4,7 @@ from test_catalog_paged_api import indexed_catalog
 from test_exact_route_scalability import downstream, gateway_context, invoke
 
 from mcp_manager.catalog.catalog import alias
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize("code", ["cache_capacity", "staging_capacity", "storage_low_space"])

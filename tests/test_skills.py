@@ -20,8 +20,8 @@ from test_gateway import running_gateway  # noqa: F401
 from test_resource_compat import enabled_context
 
 from mcp_manager.catalog import skills
-from mcp_manager.runtime import GatewayError
-from mcp_manager.transports import SdkConnection
+from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.gateway.transports import SdkConnection
 
 
 @asynccontextmanager
@@ -699,7 +699,7 @@ async def test_dynamic_skill_checks_metadata_without_claiming_integrity(db_app, 
 
 
 async def test_resource_conversion_keeps_failures_out_of_the_skill_directory():
-    from mcp_manager.transports import DiscoveryBudget
+    from mcp_manager.gateway.transports import DiscoveryBudget
 
     main = "skill://example/SKILL.md"
     files = {main, "skill://example/notes.md"}

@@ -8,7 +8,7 @@ from test_oauth_discovery import harness
 from test_oauth_registration import discovery, server
 
 from mcp_manager.upstream_oauth.oauth_config import oauth_url
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 @pytest.mark.parametrize("value", [" https://auth.test", "https://auth.test/\npath", "https://auth.test/#fragment",

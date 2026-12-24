@@ -2,7 +2,7 @@
 import re
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlsplit
 
-from .runtime import GatewayError
+from .gateway.runtime import GatewayError
 
 SECRET_KEYS = {
     "password", "current_password", "secret", "secret_key", "database_url",

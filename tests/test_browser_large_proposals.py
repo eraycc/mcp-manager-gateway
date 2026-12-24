@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from catalog_fixture import oversized_tool_definitions
 from test_discovery_ingestion import PagedClient
 
-from mcp_manager.transports import SdkConnection
+from mcp_manager.gateway.transports import SdkConnection
 
 
 async def test_large_diagnostic_response_is_summary_only(db_app, monkeypatch):

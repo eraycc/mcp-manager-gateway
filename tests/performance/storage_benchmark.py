@@ -53,8 +53,8 @@ from mcp_manager.upstream_oauth.credentials import CredentialStore
 from mcp_manager.database import Database, McpServer, now
 from mcp_manager.db_types import strict_json_dumps
 from mcp_manager.search.embeddings import EmbeddingIndex
-from mcp_manager.gateway import Gateway
-from mcp_manager.runtime import Runtime
+from mcp_manager.gateway.gateway import Gateway
+from mcp_manager.gateway.runtime import Runtime
 
 
 def stable(value):

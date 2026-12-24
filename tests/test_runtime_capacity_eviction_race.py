@@ -2,7 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from mcp_manager.runtime import Runtime, RuntimeCapacity, ServerSpec
+from mcp_manager.gateway.runtime import Runtime, RuntimeCapacity, ServerSpec
 
 
 async def test_concurrent_new_mcps_recheck_room_after_a_shared_idle_eviction(monkeypatch):

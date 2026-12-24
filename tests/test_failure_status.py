@@ -7,7 +7,7 @@ from starlette.requests import Request
 from test_bug1_catalog import console
 from test_discovery_failure_policy import Upstream
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 async def test_refresh_start_failures_retain_tools_until_threshold_and_keep_policy(tmp_path):

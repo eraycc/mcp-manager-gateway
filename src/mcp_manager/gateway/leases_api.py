@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from .database import ApiToken, McpServer, User
-from .identity.identity import current_user
+from ..database import ApiToken, McpServer, User
+from ..identity.identity import current_user
 
 router = APIRouter(prefix="/api/v1/leases", tags=["connections"])
 USER = Depends(current_user)

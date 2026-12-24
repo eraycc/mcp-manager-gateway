@@ -3,7 +3,7 @@ from sqlalchemy import event
 
 from mcp_manager.app import batch_authorization_state
 from mcp_manager.database import ApiToken, McpServer, User
-from mcp_manager.runtime import Lease
+from mcp_manager.gateway.runtime import Lease
 
 
 async def test_many_leases_share_bounded_identity_queries(dual_db):

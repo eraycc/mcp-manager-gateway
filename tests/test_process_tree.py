@@ -5,8 +5,8 @@ import os
 import sys
 from pathlib import Path
 
-from mcp_manager.runtime import Runtime, ServerSpec
-from mcp_manager.transports import connect
+from mcp_manager.gateway.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.transports import connect
 
 
 def alive(pid):

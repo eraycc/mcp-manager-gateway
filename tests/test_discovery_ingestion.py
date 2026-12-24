@@ -5,8 +5,8 @@ from typing import ClassVar
 import httpx
 import pytest
 
-from mcp_manager import transports
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway import transports
+from mcp_manager.gateway.runtime import GatewayError
 
 
 def budget(**values):
@@ -64,7 +64,7 @@ async def test_iteration_never_yields_more_than_a_staging_batch():
 
 
 def test_no_newline_message_is_bounded_and_utf8_split_is_preserved():
-    from mcp_manager import posix_transport
+    from mcp_manager.gateway import posix_transport
     assert hasattr(posix_transport, "BoundedMessageBuffer"), "Unterminated stdio messages must not grow forever"
     buffer = posix_transport.BoundedMessageBuffer(max_bytes=10)
     with pytest.raises(GatewayError):
@@ -232,7 +232,7 @@ async def test_credential_change_during_index_refresh_cannot_publish(db_app, mon
 def test_trickled_message_memory_is_proportional_to_its_byte_budget():
     import tracemalloc
 
-    from mcp_manager.posix_transport import BoundedMessageBuffer
+    from mcp_manager.gateway.posix_transport import BoundedMessageBuffer
 
     buffer = BoundedMessageBuffer(max_bytes=100001)
     tracemalloc.start()

@@ -18,7 +18,7 @@ from .catalog import catalog_api
 from .upstream_oauth import credentials_api
 from .search import embedding_api
 from .identity import identity
-from . import leases_api
+from .gateway import leases_api
 from .upstream_oauth import oauth_metadata
 from .operations import operations_api
 from .network import outbound_api
@@ -36,9 +36,9 @@ from .audit.logs import LogStore
 from .upstream_oauth.oauth import OAuth
 from .upstream_oauth.oauth import public_router as oauth_public_router
 from .upstream_oauth.oauth import router as oauth_router
-from .runtime import GatewayError, Lease, Runtime, RuntimeCapacity
+from .gateway.runtime import GatewayError, Lease, Runtime, RuntimeCapacity
 from .storage.storage_maintenance import StorageMaintenance
-from .transports import connect, load_transport_plugins
+from .gateway.transports import connect, load_transport_plugins
 
 
 async def _reap_runtime(app):
@@ -516,10 +516,10 @@ def create_app(config=None):
     ):
         app.include_router(router)
     try:
-        from .gateway import install_gateway
+        from .gateway.gateway import install_gateway
         install_gateway(app)
     except ModuleNotFoundError as exc:
-        if exc.name != "mcp_manager.gateway":
+        if exc.name != "mcp_manager.gateway.gateway":
             raise
     from .cors import GatewayCORSMiddleware
     app.add_middleware(GatewayCORSMiddleware, root_app=app)

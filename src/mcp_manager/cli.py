@@ -215,7 +215,7 @@ def main():
 
 
 async def run_stdio(args):
-    from .bridge import run_bridge
+    from .gateway.bridge import run_bridge
     await run_bridge(args.url, args.token)
 
 

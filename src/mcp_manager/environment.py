@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-from .runtime import GatewayError
+from .gateway.runtime import GatewayError
 
 
 def stdio_environment(configured, *, platform=None):

@@ -54,14 +54,14 @@ async def test_discovery_uses_prm_and_issuer_path_and_scope(monkeypatch):
     {"resource": "https://mcp.test/mcp", "authorization_servers": ["http://auth.test/tenant"]},
 ])
 async def test_unsafe_resource_metadata_cannot_fall_back_to_manual_endpoints(monkeypatch, bad):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
     discovery, _, resource = harness(monkeypatch, prm=bad)
     with pytest.raises(GatewayError):
         await discovery.discover(resource, {"authorization_url": "https://manual.test/a", "token_url": "https://manual.test/t"})
 
 
 async def test_issuer_mismatch_is_rejected(monkeypatch):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
     discovery, _, resource = harness(monkeypatch, metadata={
         "issuer": "https://wrong.test", "authorization_endpoint": "https://wrong.test/a", "token_endpoint": "https://wrong.test/t"})
     with pytest.raises(GatewayError):
@@ -70,7 +70,7 @@ async def test_issuer_mismatch_is_rejected(monkeypatch):
 
 async def test_cimd_metadata_is_public_information_and_requires_https_public_url():
     from mcp_manager.upstream_oauth.oauth_config import client_metadata
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     document = client_metadata("https://gateway.example.com")
     assert document["client_id"] == "https://gateway.example.com/oauth/client-metadata.json"
@@ -117,7 +117,7 @@ async def test_prm_resource_normalization_accepts_only_requested_equivalences(
 async def test_prm_resource_normalization_rejects_other_resources_and_logs_values(
     monkeypatch, caplog, advertised,
 ):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     resource = "HTTPS://MCP.TEST/Tools/"
     discovery, calls, _ = harness(monkeypatch, resource=resource, prm={
@@ -144,7 +144,7 @@ async def test_prm_resource_normalization_rejects_other_resources_and_logs_value
 async def test_prm_mismatch_log_redacts_credentials_without_changing_comparison(
     monkeypatch, caplog, advertised,
 ):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     resource = "https://mcp.test/Tools/?access_token=private-token"
     discovery, _, _ = harness(monkeypatch, resource=resource, prm={
@@ -160,7 +160,7 @@ async def test_prm_mismatch_log_redacts_credentials_without_changing_comparison(
 
 
 async def test_query_values_are_not_redacted_before_prm_comparison(monkeypatch, caplog):
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     resource = "https://mcp.test/Tools?access_token=first-secret"
     discovery, _, _ = harness(monkeypatch, resource=resource, prm={

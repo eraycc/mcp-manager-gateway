@@ -13,7 +13,7 @@ from mcp_manager.operations.operations_api import (
     DashboardEventBuffer,
     format_sse_heartbeat,
 )
-from mcp_manager.runtime import Instance, Runtime, ServerSpec
+from mcp_manager.gateway.runtime import Instance, Runtime, ServerSpec
 
 
 def test_secret_redaction_uses_one_shared_superset():

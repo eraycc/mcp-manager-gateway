@@ -186,7 +186,7 @@ async def test_scheduled_refresh_audit_shows_each_mcp_and_actual_result(running_
 
     from mcp_manager import app as app_module
     from mcp_manager.database import set_setting
-    from mcp_manager.runtime import GatewayError
+    from mcp_manager.gateway.runtime import GatewayError
 
     app, _web, url, _, _ = running_gateway
     class Connection:

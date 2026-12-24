@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 
-from mcp_manager.transports import RestConnection
+from mcp_manager.gateway.transports import RestConnection
 
 
 @asynccontextmanager

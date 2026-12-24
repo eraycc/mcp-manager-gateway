@@ -6,7 +6,8 @@ from pathlib import Path
 from mcp import Client
 from test_bug1_catalog import console
 
-from mcp_manager import about, bridge
+from mcp_manager import about
+from mcp_manager.gateway import bridge
 
 
 def _find_pyproject(start: Path) -> Path:

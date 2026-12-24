@@ -10,7 +10,7 @@ from ..catalog.catalog_operations import current_operation
 from ..upstream_oauth.credentials import catalog_owner
 from ..database import McpServer, now
 from ..diagnostics import safe_gateway_error
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 from ..storage.storage_async import run_blocking
 
 

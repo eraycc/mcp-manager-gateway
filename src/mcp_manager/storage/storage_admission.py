@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
-from ..runtime import GatewayError
+from ..gateway.runtime import GatewayError
 from .storage_async import join_task, run_blocking
 from .storage_gate import StorageGate
 from .storage_policy import DEFAULT_STORAGE_POLICY, normalize_storage_policy

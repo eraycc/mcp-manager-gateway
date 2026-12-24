@@ -12,11 +12,11 @@ from mcp_manager.storage.artifact_store import ArtifactStore
 from mcp_manager.config import Settings
 from mcp_manager.database import Database, set_setting
 from mcp_manager.search.embeddings import EmbeddingIndex
-from mcp_manager.gateway import Gateway
+from mcp_manager.gateway.gateway import Gateway
 from mcp_manager.jobs.job_store import JobStore
 from mcp_manager.storage.jsonl_store import JsonlStore
 from mcp_manager.audit.logs import LogStore
-from mcp_manager.runtime import GatewayError, Runtime, ServerSpec
+from mcp_manager.gateway.runtime import GatewayError, Runtime, ServerSpec
 
 app_module = importlib.import_module("mcp_manager.app")
 CURRENT = datetime(2026, 9, 12, 12, tzinfo=UTC)

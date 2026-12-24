@@ -227,7 +227,7 @@ async def test_batch_mode_changes_continue_without_observer_and_leave_console_us
 def test_network_evidence_in_both_http_clients_is_an_availability_failure(library):
     import importlib
 
-    from mcp_manager.protocol_errors import is_connection_failure
+    from mcp_manager.gateway.protocol_errors import is_connection_failure
 
     http = importlib.import_module(library)
     assert is_connection_failure(http.ConnectError("fixture"))

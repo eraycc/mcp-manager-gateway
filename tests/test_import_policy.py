@@ -3,8 +3,8 @@ import pytest
 
 from mcp_manager.environment import connection_config
 from mcp_manager.catalog.imports import fingerprint, normalize_import
-from mcp_manager.runtime import GatewayError
-from mcp_manager.transports import RestConnection, auth_headers
+from mcp_manager.gateway.runtime import GatewayError
+from mcp_manager.gateway.transports import RestConnection, auth_headers
 
 
 def test_dedup_retains_codex_tool_override_policy():

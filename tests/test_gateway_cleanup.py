@@ -7,8 +7,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from test_gateway import running_gateway  # noqa: F401
 
-from mcp_manager import bridge
-from mcp_manager.bridge import BridgeUpstream
+from mcp_manager.gateway import bridge
+from mcp_manager.gateway.bridge import BridgeUpstream
 
 
 async def test_idle_session_reap_uses_config_and_closes_sdk_session(running_gateway):  # noqa: F811
@@ -71,8 +71,8 @@ async def test_reap_does_not_revoke_session_created_during_permission_query(monk
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
 
-    from mcp_manager.gateway import Gateway
-    from mcp_manager.runtime import Runtime
+    from mcp_manager.gateway.gateway import Gateway
+    from mcp_manager.gateway.runtime import Runtime
 
     runtime = Runtime(None)
     state = SimpleNamespace(runtime=runtime)

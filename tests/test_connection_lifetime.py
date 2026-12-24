@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import pytest
 from test_runtime import Fake
 
-from mcp_manager.gateway import Gateway
-from mcp_manager.runtime import Runtime, ServerSpec
+from mcp_manager.gateway.gateway import Gateway
+from mcp_manager.gateway.runtime import Runtime, ServerSpec
 
 
 async def test_default_deadline_is_dynamic_stable_and_zero_disables_expiry(monkeypatch):
     ticks, wall = [10.], [1000.]
-    monkeypatch.setattr("mcp_manager.runtime.time.time", lambda: wall[0])
+    monkeypatch.setattr("mcp_manager.gateway.runtime.time.time", lambda: wall[0])
     runtime = Runtime(None, clock=lambda: ticks[0])
     assert runtime.connection_ttl_seconds == 43200
     lease = runtime.create_lease("alice", "token", kind="retention")
@@ -235,7 +235,7 @@ async def test_session_timeout_uses_connection_clock_not_instance_idle(monkeypat
 
 
 async def test_queued_business_request_is_not_expired_while_waiting_for_capacity():
-    from mcp_manager.runtime import RuntimeCapacity
+    from mcp_manager.gateway.runtime import RuntimeCapacity
     ticks = [0.]
     fake = Fake()
     fake.block = True
@@ -268,7 +268,7 @@ async def test_queued_business_request_is_not_expired_while_waiting_for_capacity
 
 
 async def test_capacity_does_not_automatically_evict_eager_instances():
-    from mcp_manager.runtime import GatewayError, RuntimeCapacity
+    from mcp_manager.gateway.runtime import GatewayError, RuntimeCapacity
     fake = Fake()
     runtime = Runtime(fake.connect, capacity=RuntimeCapacity(global_instances=1, user_instances=1))
     lease = runtime.create_lease("alice", "token")

@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from mcp_manager.runtime import GatewayError
+from mcp_manager.gateway.runtime import GatewayError
 
 
 def artifact_store(tmp_path, **kwargs):
