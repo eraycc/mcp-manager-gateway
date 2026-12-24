@@ -227,7 +227,7 @@ def pytest_collection_modifyitems(config, items):
             requested = (
                 config.getoption("run_" + layer) or marker_requested(config, layer)
                 or explicit_path(key, config.args, config.rootpath, item.nodeid.split("::", 1)[-1])
-                or (layer == "live" and config.getoption("require_mysql", default=False) and key == "test_mysql_live.py")
+                or (layer == "live" and config.getoption("require_mysql", default=False) and key == "deployment/test_mysql_live.py")
             )
             chosen = chosen or requested
             if layer == "live":

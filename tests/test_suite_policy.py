@@ -9,13 +9,13 @@ pytest_plugins = ["pytester"]
 
 
 def test_layers_keep_small_capacity_regressions_and_static_budgets_daily():
-    assert layer_for("test_runtime_capacity.py") == "unit"
-    assert layer_for("test_password_capacity.py", ["db_app"]) == "integration"
+    assert layer_for("backend/gateway/test_runtime_capacity.py") == "unit"
+    assert layer_for("backend/identity/test_password_capacity.py", ["db_app"]) == "integration"
     assert layer_for("performance/test_browser_budget.py") == "unit"
-    assert layer_for("test_browser_large_proposals.py", ["db_app"]) == "integration"
+    assert layer_for("browser/test_browser_large_proposals.py", ["db_app"]) == "integration"
     assert layer_for("performance/test_catalog_capacity.py") == "performance"
     assert layer_for("test_new_unclassified_regression.py") == "integration"
-    assert layer_for("test_mysql_live.py", ["db_settings", "db_backend"]) == "integration"
+    assert layer_for("deployment/test_mysql_live.py", ["db_settings", "db_backend"]) == "integration"
 
 
 def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path, monkeypatch):
@@ -26,9 +26,9 @@ def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path
     assert affected_selection(["tests/conftest.py"]) is None
     domains, tests = affected_selection(["src/mcp_manager/static/capability-browser.js"])
     assert domains == {"ui"} and not tests
-    domains, tests = affected_selection(["tests/test_gateway.py"])
-    assert "test_browser_capability_text_wrap.py" in tests
-    assert "test_gateway.py" in tests
+    domains, tests = affected_selection(["tests/backend/gateway/test_gateway.py"])
+    assert "browser/test_browser_capability_text_wrap.py" in tests
+    assert "backend/gateway/test_gateway.py" in tests
     assert affected_selection(["README.md"]) == (set(), set())
 
     responses = iter(["a" * 40 + "\n", "wiki/demo/示例 文件.svg\0", ""])
