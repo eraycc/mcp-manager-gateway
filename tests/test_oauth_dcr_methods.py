@@ -7,7 +7,7 @@ import httpx
 import pytest
 from test_oauth_registration import server
 
-from mcp_manager import oauth_discovery
+from mcp_manager.upstream_oauth import oauth_discovery
 from mcp_manager.runtime import GatewayError
 from mcp_manager.transports import validate_config
 
@@ -122,7 +122,7 @@ async def test_dcr_secret_survives_cache_callback_and_refresh_without_becoming_e
             assert request.headers["Authorization"].startswith("Basic ")
         return httpx.Response(200, json={"access_token": "new-access", "refresh_token": "refresh", "expires_in": 3600})
 
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
     monkeypatch.setattr(oauth, "token_http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(exchange)))
     state = parse_qs(urlsplit(response.json()["authorization_url"]).query)["state"][0]
     callback = await db_app.web.get("/api/v1/oauth/callback", params={"state": state, "code": "code"})

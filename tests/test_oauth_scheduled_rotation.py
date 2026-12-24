@@ -12,9 +12,9 @@ import pytest
 from test_exact_route_scalability import gateway_context, invoke
 
 from mcp_manager import app as app_module
-from mcp_manager import oauth as oauth_module
+from mcp_manager.upstream_oauth import oauth as oauth_module
 from mcp_manager.catalog import alias
-from mcp_manager.credentials import credential_owner
+from mcp_manager.upstream_oauth.credentials import credential_owner
 from mcp_manager.database import set_setting
 
 TOOL = {"name": "whoami", "inputSchema": {"type": "object"}}

@@ -4,7 +4,7 @@ import pytest
 
 
 def harness(monkeypatch, metadata=None, *, prm=None, registration_status=201, resource="https://mcp.test/mcp"):
-    from mcp_manager import oauth_discovery as discovery
+    from mcp_manager.upstream_oauth import oauth_discovery as discovery
 
     calls = []
     request_resource = str(httpx.URL(discovery.canonical_resource(resource)))
@@ -69,7 +69,7 @@ async def test_issuer_mismatch_is_rejected(monkeypatch):
 
 
 async def test_cimd_metadata_is_public_information_and_requires_https_public_url():
-    from mcp_manager.oauth_config import client_metadata
+    from mcp_manager.upstream_oauth.oauth_config import client_metadata
     from mcp_manager.runtime import GatewayError
 
     document = client_metadata("https://gateway.example.com")
@@ -122,7 +122,7 @@ async def test_prm_resource_normalization_rejects_other_resources_and_logs_value
     resource = "HTTPS://MCP.TEST/Tools/"
     discovery, calls, _ = harness(monkeypatch, resource=resource, prm={
         "resource": advertised, "authorization_servers": ["https://auth.test/tenant"]})
-    with caplog.at_level("WARNING", logger="mcp_manager.oauth_discovery"), pytest.raises(GatewayError) as failure:
+    with caplog.at_level("WARNING", logger="mcp_manager.upstream_oauth.oauth_discovery"), pytest.raises(GatewayError) as failure:
         await discovery.discover(resource, {
             "authorization_url": "https://manual.test/a", "token_url": "https://manual.test/t"})
     assert failure.value.code == "oauth_metadata_invalid"
@@ -149,7 +149,7 @@ async def test_prm_mismatch_log_redacts_credentials_without_changing_comparison(
     resource = "https://mcp.test/Tools/?access_token=private-token"
     discovery, _, _ = harness(monkeypatch, resource=resource, prm={
         "resource": advertised, "authorization_servers": ["https://auth.test/tenant"]})
-    with caplog.at_level("WARNING", logger="mcp_manager.oauth_discovery"), pytest.raises(GatewayError) as failure:
+    with caplog.at_level("WARNING", logger="mcp_manager.upstream_oauth.oauth_discovery"), pytest.raises(GatewayError) as failure:
         await discovery.discover(resource, {})
     assert failure.value.code == "oauth_metadata_invalid"
     assert "PRM resource mismatch" in caplog.text

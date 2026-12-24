@@ -7,7 +7,7 @@ from jsonschema import ValidationError
 from sqlalchemy.orm import load_only
 
 from .catalog_operations import current_operation
-from .credentials import catalog_owner
+from .upstream_oauth.credentials import catalog_owner
 from .database import McpServer, now
 from .diagnostics import safe_gateway_error
 from .runtime import GatewayError

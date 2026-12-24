@@ -4,7 +4,7 @@ import ipaddress
 import json
 from urllib.parse import urlsplit
 
-from .runtime import GatewayError
+from ..runtime import GatewayError
 
 CLIENT_METADATA_PATH = "/oauth/client-metadata.json"
 DEFAULT_CALLBACK_PATH = "/api/v1/oauth/callback"

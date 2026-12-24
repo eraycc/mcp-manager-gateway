@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from sqlalchemy import select, text
 
 from .catalog import CAPABILITY_KEYS, Catalog
-from .credentials import CredentialStore
+from .upstream_oauth.credentials import CredentialStore
 from .database import McpServer, User
 from .storage_async import run_blocking
 

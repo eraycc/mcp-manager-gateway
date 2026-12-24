@@ -83,7 +83,7 @@ async def test_refresh_cannot_overwrite_reauth_or_revoked_access(db_app, monkeyp
 
 async def test_access_revoked_during_discovery_cannot_register_a_client(db_app, monkeypatch):
     calls = discovery(monkeypatch, cimd=False)
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
     original = oauth_discovery.discover
 
     async def discover_then_revoke(resource, auth):

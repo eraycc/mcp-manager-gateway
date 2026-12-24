@@ -49,7 +49,7 @@ from mcp_manager.catalog_retrieval import index_document
 from mcp_manager.catalog_store import digest, scope_key, searchable_text
 from mcp_manager.catalog_types import ArtifactRef, CatalogScope
 from mcp_manager.config import Settings
-from mcp_manager.credentials import CredentialStore
+from mcp_manager.upstream_oauth.credentials import CredentialStore
 from mcp_manager.database import Database, McpServer, now
 from mcp_manager.db_types import strict_json_dumps
 from mcp_manager.search.embeddings import EmbeddingIndex

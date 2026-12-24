@@ -13,7 +13,7 @@ async def server(h, auth=None):
 
 
 def discovery(monkeypatch, *, cimd):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
     calls = []
     async def discover(resource, auth):
         return {"issuer_url": "https://auth.test", "authorization_url": "https://auth.test/a",

@@ -15,9 +15,9 @@ from starlette.responses import JSONResponse
 from test_exact_route_scalability import gateway_context, invoke
 
 from mcp_manager import app as app_module
-from mcp_manager import oauth as oauth_module
+from mcp_manager.upstream_oauth import oauth as oauth_module
 from mcp_manager.catalog import alias
-from mcp_manager.credentials import credential_owner
+from mcp_manager.upstream_oauth.credentials import credential_owner
 from mcp_manager.database import McpServer, set_setting
 
 
@@ -89,7 +89,7 @@ async def oauth_http_service(h, monkeypatch, ownership, *, before_callback=None,
                     await task
                 await asyncio.sleep(.01)
 
-        from mcp_manager import oauth_discovery
+        from mcp_manager.upstream_oauth import oauth_discovery
 
         async def discover(resource, auth):
             return {"issuer_url": base, "authorization_url": base + "/authorize",

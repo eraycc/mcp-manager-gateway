@@ -179,7 +179,7 @@ async def test_reset_keeps_existing_token_epoch_and_cimd_evidence(db_app, monkey
 
 
 async def test_personal_reset_preserves_shared_registration_and_old_refresh_client(db_app, monkeypatch):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=False)
     clients = []
@@ -338,7 +338,7 @@ async def test_public_url_change_invalidates_pending_on_status(db_app, monkeypat
 
 
 async def test_reset_blocks_inflight_start_from_publishing_old_generation(db_app, monkeypatch):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=False)
     row = await server(db_app)
@@ -439,7 +439,7 @@ async def test_reset_does_not_discard_inflight_refresh_rotation(db_app, monkeypa
 
 @pytest.mark.parametrize("stage", ["discover", "register"])
 async def test_new_start_supersedes_inflight_start_and_keeps_only_latest_state(db_app, monkeypatch, stage):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=False)
     row = await server(db_app)
@@ -517,7 +517,7 @@ async def test_new_start_prevents_old_inflight_callback_overwriting_new_flow(db_
 
 
 async def test_repeated_pending_then_one_reset_recovers_without_browser_restart(db_app, monkeypatch, audit_events):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=False)
     registrations = []
@@ -619,7 +619,7 @@ async def test_private_profile_configuration_uses_personal_values(db_app):
 
 
 def test_consumed_state_history_is_bounded_and_contains_no_pkce(monkeypatch):
-    from mcp_manager import oauth_states
+    from mcp_manager.upstream_oauth import oauth_states
 
     monkeypatch.setattr(oauth_states, "MAX_RECENT_STATES", 4)
     flows = oauth_states.OAuthFlows()
@@ -636,7 +636,7 @@ def test_consumed_state_history_is_bounded_and_contains_no_pkce(monkeypatch):
 
 
 async def test_shared_client_replacement_preserves_independently_authorized_private_token(db_app, monkeypatch):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=False)
     clients = []
@@ -683,7 +683,7 @@ async def test_shared_client_replacement_preserves_independently_authorized_priv
 
 
 async def test_reset_blocks_inflight_cimd_to_dcr_fallback(db_app, monkeypatch):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     discovery(monkeypatch, cimd=True)
     db_app.app.state.config.public_url = "https://gateway.example.com"

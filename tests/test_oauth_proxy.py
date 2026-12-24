@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-from mcp_manager import oauth_http
+from mcp_manager.upstream_oauth import oauth_http
 from mcp_manager.network import outbound
 
 

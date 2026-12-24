@@ -145,7 +145,7 @@ async def test_configured_threshold_counts_disconnects_not_business_errors(db_ap
 
 @pytest.mark.parametrize("isolation", ["service", "user"])
 async def test_oauth_reauth_blocks_execution_without_counting_mcp_unavailability(db_app, monkeypatch, isolation):
-    from mcp_manager import oauth as oauth_module
+    from mcp_manager.upstream_oauth import oauth as oauth_module
 
     row, _faults, context = await healthy_service(db_app, isolation=isolation)
     exchanges = 0

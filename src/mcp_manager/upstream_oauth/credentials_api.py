@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from .catalog import masked, restore
-from .catalog_api import permitted
+from ..catalog import masked, restore
+from ..catalog_api import permitted
 from .credentials import PERSONAL_AUTH_TYPES, STATIC_AUTH_FIELDS, config_isolation, static_auth_configured
-from .database import McpServer
-from .identity import current_user, revalidate_user
-from .runtime import GatewayError
-from .transports import validate_service_config
+from ..database import McpServer
+from ..identity import current_user, revalidate_user
+from ..runtime import GatewayError
+from ..transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1")
 USER = Depends(current_user)
@@ -198,7 +198,7 @@ async def save_credentials(server_id: str, data: dict, request: Request, user=US
         await state.oauth.audit("oauth.state_invalidated", actor.id, server_id,
                                 reason="config_changed", cleared_states=cleared_states)
     await state.runtime.invalidate_credential(server_id, actor.id)
-    from .storage_async import run_blocking
+    from ..storage_async import run_blocking
     await run_blocking(state.catalog.delete_cache, row, actor.id)
     if row.mode != "disabled":
         try:

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from mcp_manager.oauth import OAuth
+from mcp_manager.upstream_oauth.oauth import OAuth
 from mcp_manager.runtime import GatewayError, ServerSpec
 
 

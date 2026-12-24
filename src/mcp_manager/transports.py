@@ -155,7 +155,7 @@ def validate_config(transport, config):
         raise ValueError("Unsupported authentication type")
     auth = config.get("auth", {})
     if auth.get("type") == "oauth":
-        from .oauth_config import validate_oauth
+        from .upstream_oauth.oauth_config import validate_oauth
 
         validate_oauth(auth, transport)
     auth_header = (auth.get("header", "X-API-Key") if auth.get("type") == "api_key" else
@@ -762,7 +762,7 @@ async def connect(spec: ServerSpec):
 
         async def oauth_response(response):
             if response.status_code == 403:
-                from .oauth_discovery import challenge_values
+                from .upstream_oauth.oauth_discovery import challenge_values
                 challenge = challenge_values(response.headers)
                 if challenge.get("error") == "insufficient_scope":
                     scopes = challenge.get("scope", "")[:512]

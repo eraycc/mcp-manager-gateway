@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from .audit.audit_context import audited
 from .catalog import restore, web_authorizer
-from .credentials import PERSONAL_AUTH_TYPES
+from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES
 from .database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
 from .diagnostics import diagnostic_secrets, sanitize_diagnostic_error
 from .identity import admin_user, current_user, effective_mcp_ids

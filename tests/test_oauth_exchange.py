@@ -5,13 +5,13 @@ from urllib.parse import parse_qs, unquote
 import httpx
 import pytest
 
-from mcp_manager.oauth import OAuth
+from mcp_manager.upstream_oauth.oauth import OAuth
 from mcp_manager.runtime import GatewayError
 
 
 @pytest.mark.parametrize(("method", "secret"), [("none", ""), ("client_secret_basic", "secret:with+symbols"), ("client_secret_post", "secret")])
 async def test_exchange_uses_one_configured_client_auth_method(monkeypatch, method, secret):
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
     calls = []
     def handle(request):
         calls.append(request)
@@ -35,7 +35,7 @@ async def test_exchange_uses_one_configured_client_auth_method(monkeypatch, meth
     {"access_token": "x", "expires_in": True}, {"access_token": "x", "expires_in": "NaN"},
     {"access_token": "x", "expires_in": 10**309}, {"access_token": "x", "refresh_token": []}, {"access_token": "x", "token_type": "mac"}])
 async def test_bad_token_response_is_a_safe_oauth_error(monkeypatch, payload):
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
     monkeypatch.setattr(oauth, "token_http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(
         lambda r: httpx.Response(200, json=payload))))
     with pytest.raises(GatewayError) as error:
@@ -45,7 +45,7 @@ async def test_bad_token_response_is_a_safe_oauth_error(monkeypatch, payload):
 
 @pytest.mark.parametrize("error_value", [[], {}, "private-provider-error"])
 async def test_non_string_or_private_error_never_escapes_token_validation(monkeypatch, error_value):
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
 
     monkeypatch.setattr(oauth, "token_http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(
         lambda r: httpx.Response(400, json={"error": error_value, "error_description": "provider-secret"}))))
@@ -58,7 +58,7 @@ async def test_non_string_or_private_error_never_escapes_token_validation(monkey
 async def test_token_request_has_a_total_deadline(monkeypatch):
     import asyncio
 
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
 
     async def handle(request):
         await asyncio.sleep(.1)

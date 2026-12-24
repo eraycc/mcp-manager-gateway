@@ -15,11 +15,11 @@ from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 
 from .credentials import config_isolation, credential_owner
-from .database import McpServer, SystemSetting
-from .identity import current_user, revalidate_user
+from ..database import McpServer, SystemSetting
+from ..identity import current_user, revalidate_user
 from .oauth_states import STATE_TTL, OAuthFlows, state_error
-from .runtime import GatewayError
-from .transports import check_url
+from ..runtime import GatewayError
+from ..transports import check_url
 
 
 class OAuthCallbackAuditRoute(APIRoute):
@@ -165,7 +165,7 @@ class OAuth:
     async def validate_access(self, session, row, user_id):
         """Recheck user scope around refresh network I/O, including shared tokens."""
         if user_id:
-            from .database import User
+            from ..database import User
 
             user = await session.get(User, user_id, populate_existing=True)
             if not user or user.disabled:
@@ -216,7 +216,7 @@ class OAuth:
                                    epoch=spec.credential_epoch)
 
     def resource(self, row):
-        from .environment import connection_config
+        from ..environment import connection_config
 
         config = self.catalog.unseal(row.config)
         resource = connection_config({key: config[key] for key in ("url", "environment_expansion") if key in config}).get("url", "")
@@ -450,7 +450,7 @@ class OAuth:
                         item["oauth_state"] = {"status": "needs_reauth", "reason": reason, "at": time.time()}
                         await self.credential_store.write(session, row.id, owner, item)
                         self.catalog.runtime.credential_versions[(row.id, owner)] = "oauth-registration-changed"
-                        from .storage_async import run_blocking
+                        from ..storage_async import run_blocking
                         await run_blocking(self.catalog.invalidate_authorization_cache, row, GatewayError("auth_required", "OAuth 客户端注册已变更，请重新授权"),
                                                    owner if row.isolation == "user" else None)
                         invalidated.add(owner)
@@ -890,7 +890,7 @@ async def disconnect(server_id: str, request: Request, user=USER):
         if legacy:
             await session.delete(legacy)
     await app.runtime.invalidate_credential(server_id, owner)
-    from .storage_async import run_blocking
+    from ..storage_async import run_blocking
     await run_blocking(app.catalog.invalidate_authorization_cache,
         row,
         GatewayError(

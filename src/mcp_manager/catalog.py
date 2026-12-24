@@ -21,7 +21,7 @@ from .artifact_store import ArtifactStore
 from .catalog_operations import current_operation, tracked
 from .catalog_store import CatalogStore, scope_key
 from .catalog_types import CatalogScope
-from .credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
+from .upstream_oauth.credentials import PERSONAL_AUTH_TYPES, catalog_owner, credential_owner
 from .database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from .db_types import strict_json_dumps
 from .derived_cache import DerivedCache
@@ -488,7 +488,7 @@ class Catalog:
         config = self.unseal(row.config) if self.credentials is None else await self.credentials.materialize(row, user_id)
         auth = config.get("auth", {})
         if auth.get("type") == "oauth" and self.oauth is not None:
-            from .oauth import token_from_auth
+            from .upstream_oauth.oauth import token_from_auth
 
             value, epoch = await self.oauth.credentials(row, user_id, with_epoch=True)
             async with self.db.locked() as session:
@@ -508,8 +508,8 @@ class Catalog:
                 config_payload = await self.credentials.load(row.id, self.oauth.config_owner(row, user_id), session=session)
                 registration = config_payload.get("oauth_registration", {})
                 if registration:
-                    from .oauth_config import callback_uri, registration_fingerprint
-                    from .oauth_discovery import canonical_resource
+                    from .upstream_oauth.oauth_config import callback_uri, registration_fingerprint
+                    from .upstream_oauth.oauth_discovery import canonical_resource
 
                     resource = config.get("url", "")
                     if resource and row.transport in {"streamable-http", "sse"}:
@@ -646,7 +646,7 @@ class Catalog:
             if mode not in {"eager", "lazy", "disabled"}:
                 raise ValueError("Invalid mode")
             validate_service_config(transport, isolation, config)
-            from .oauth_config import comparable_settings
+            from .upstream_oauth.oauth_config import comparable_settings
 
             before_auth, after_auth = previous.get("auth", {}), config.get("auth", {})
             oauth_changed = (before_auth.get("type") == "oauth" or after_auth.get("type") == "oauth") and (

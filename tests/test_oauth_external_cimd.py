@@ -17,7 +17,7 @@ def document(**changes):
 
 
 def remote(monkeypatch, value=None, status=200, headers=None, raw=None):
-    from mcp_manager import oauth_metadata
+    from mcp_manager.upstream_oauth import oauth_metadata
     requests = []
 
     async def handle(request):
@@ -180,7 +180,7 @@ async def test_verifier_rate_limit_and_authentication(db_app, monkeypatch):
 
 
 async def test_changed_callback_and_stale_verification_recheck(db_app, monkeypatch):
-    from mcp_manager import oauth_metadata
+    from mcp_manager.upstream_oauth import oauth_metadata
     discovery(monkeypatch, cimd=True)
     fetched = remote(monkeypatch)
     row = await server(db_app, {"type": "oauth", "auth_mode": "cimd_only",
@@ -196,7 +196,7 @@ async def test_changed_callback_and_stale_verification_recheck(db_app, monkeypat
 
 
 def test_inactive_hosting_settings_do_not_change_registration_binding():
-    from mcp_manager.oauth_config import comparable_settings
+    from mcp_manager.upstream_oauth.oauth_config import comparable_settings
     base = {"type": "oauth", "auth_mode": "dcr_only", "client_name": "Codex"}
     extended = copy.deepcopy(base) | {"cimd_metadata_source": "external", "cimd_external_url": URL,
                                      "cimd_verified_at": 123}
@@ -231,7 +231,7 @@ async def test_url_syntax_is_checked_without_http_client_normalization(db_app, u
 async def test_public_url_change_during_external_fetch_cannot_create_mismatched_flow(db_app, monkeypatch):
     import asyncio
 
-    from mcp_manager import oauth_metadata
+    from mcp_manager.upstream_oauth import oauth_metadata
     discovery(monkeypatch, cimd=True)
     entered, release = asyncio.Event(), asyncio.Event()
 
@@ -277,7 +277,7 @@ async def test_overflowing_json_number_is_structured_failure_and_clears_evidence
 
 
 async def test_evidence_survives_verifier_recreation_and_is_scoped_by_actor(db_app, monkeypatch):
-    from mcp_manager.oauth_metadata import CIMDVerifier
+    from mcp_manager.upstream_oauth.oauth_metadata import CIMDVerifier
 
     remote(monkeypatch)
     assert (await verify(db_app)).json()["ok"]
@@ -289,7 +289,7 @@ async def test_evidence_survives_verifier_recreation_and_is_scoped_by_actor(db_a
 async def test_auth_config_change_during_external_fetch_cannot_commit(db_app, monkeypatch):
     import asyncio
 
-    from mcp_manager import oauth_metadata
+    from mcp_manager.upstream_oauth import oauth_metadata
 
     discovery(monkeypatch, cimd=True)
     entered, release = asyncio.Event(), asyncio.Event()
@@ -360,7 +360,7 @@ async def test_external_template_omitted_client_name_defaults_to_codex(db_app):
 
 
 async def test_edited_template_without_refresh_grant_is_preserved(db_app, monkeypatch):
-    from mcp_manager.oauth_metadata import generate_client_metadata, validate_cimd_metadata
+    from mcp_manager.upstream_oauth.oauth_metadata import generate_client_metadata, validate_cimd_metadata
 
     edited = generate_client_metadata("http://127.0.0.1:8765", URL, "/api/v1/oauth/callback")
     edited["grant_types"] = ["authorization_code"]
@@ -382,7 +382,7 @@ async def test_edited_template_without_refresh_grant_is_preserved(db_app, monkey
     ("https://localhost", "web"),
 ])
 def test_generated_application_type_matches_callback(public_url, want):
-    from mcp_manager.oauth_metadata import generate_client_metadata
+    from mcp_manager.upstream_oauth.oauth_metadata import generate_client_metadata
 
     value = generate_client_metadata(public_url, URL, "/callback")
     assert value["application_type"] == want

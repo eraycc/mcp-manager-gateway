@@ -7,7 +7,7 @@ import pytest
 from test_oauth_discovery import harness
 from test_oauth_registration import discovery, server
 
-from mcp_manager.oauth_config import oauth_url
+from mcp_manager.upstream_oauth.oauth_config import oauth_url
 from mcp_manager.runtime import GatewayError
 
 
@@ -27,7 +27,7 @@ async def test_prm_trailing_slash_normalization_preserves_requested_resource(mon
 
 @pytest.mark.parametrize("kind", ["redirect", "oversized", "issuer_fallback"])
 async def test_metadata_failure_does_not_bypass_security(monkeypatch, kind):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     resource, issuer = "https://mcp.test/mcp", "https://auth.test/tenant"
 
@@ -104,7 +104,7 @@ async def test_issuer_change_revokes_every_shared_config_token_and_runtime_versi
             await db_app.app.state.credentials.save_oauth_token(session, row, user, {
                 "access_token": "old-" + user, "expires_at": None})
             db_app.app.state.runtime.credential_versions[(row.id, user)] = "previous"
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
     original = oauth_discovery.discover
 
     async def changed(resource, auth):

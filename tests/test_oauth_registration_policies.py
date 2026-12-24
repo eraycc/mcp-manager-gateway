@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from test_oauth_registration import discovery, server
 
-from mcp_manager.oauth_config import comparable_settings
+from mcp_manager.upstream_oauth.oauth_config import comparable_settings
 from mcp_manager.transports import validate_config
 
 
@@ -104,7 +104,7 @@ async def test_cimd_only_callback_error_does_not_register(db_app, monkeypatch):
 
 @pytest.mark.parametrize("mode", ["prefer_cimd_fallback_dcr", "dcr_only"])
 async def test_missing_registration_endpoint_has_actionable_error(db_app, monkeypatch, mode):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     calls = discovery(monkeypatch, cimd=False)
     original = oauth_discovery.discover
@@ -126,7 +126,7 @@ async def test_missing_registration_endpoint_has_actionable_error(db_app, monkey
 async def test_token_client_rejection_starts_new_flow_without_replaying_code(db_app, monkeypatch, error, restarts):
     import httpx
 
-    from mcp_manager import oauth
+    from mcp_manager.upstream_oauth import oauth
 
     calls = discovery(monkeypatch, cimd=True)
     db_app.app.state.config.public_url = "https://gateway.example.com"
@@ -176,7 +176,7 @@ async def test_invalidated_cimd_flow_cannot_trigger_dcr(db_app, monkeypatch, mut
 async def test_legacy_policy_is_canonical_on_save_without_losing_registered_token(db_app, monkeypatch, old_mode, new_mode):
     import time
 
-    from mcp_manager.oauth_config import registration_fingerprint
+    from mcp_manager.upstream_oauth.oauth_config import registration_fingerprint
 
     calls = discovery(monkeypatch, cimd=False)
     row = await server(db_app)
@@ -241,7 +241,7 @@ async def test_cimd_fallback_completes_dcr_authorization_and_reports_sanitized_r
 
 
 async def test_pre_registration_requires_id_and_never_discovers_or_registers_with_explicit_endpoints(db_app, monkeypatch):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     with pytest.raises(ValueError, match="Client ID"):
         validate_config("streamable-http", {"url": "https://mcp.test/mcp",
@@ -260,7 +260,7 @@ async def test_pre_registration_requires_id_and_never_discovers_or_registers_wit
 
 @pytest.mark.parametrize("explicit", [False, True])
 async def test_preferred_policy_falls_back_for_cimd_incompatible_token_method(db_app, monkeypatch, explicit):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     db_app.app.state.config.public_url = "https://gateway.example.com"
     calls = discovery(monkeypatch, cimd=True)

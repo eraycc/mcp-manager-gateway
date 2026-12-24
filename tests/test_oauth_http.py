@@ -5,7 +5,7 @@ import socket
 import httpx
 import pytest
 
-from mcp_manager import oauth_http
+from mcp_manager.upstream_oauth import oauth_http
 from mcp_manager.network import outbound
 from mcp_manager.runtime import GatewayError
 
@@ -133,7 +133,7 @@ async def test_oauth_domain_proxy_opt_in(monkeypatch, mode, enabled, url, proxy,
 
 @pytest.mark.parametrize("register", [False, True])
 async def test_metadata_total_deadline_preserves_registration_unknown_outcome(monkeypatch, register):
-    from mcp_manager import oauth_discovery
+    from mcp_manager.upstream_oauth import oauth_discovery
 
     async def handle(request):
         await asyncio.sleep(.1)

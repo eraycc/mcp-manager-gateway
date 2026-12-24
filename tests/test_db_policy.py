@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import StatementError
 
 from mcp_manager.database import SystemSetting, User
-from mcp_manager.oauth import OAuth
+from mcp_manager.upstream_oauth.oauth import OAuth
 
 
 async def test_datetime_roundtrip_preserves_utc_and_microseconds(dual_db):
@@ -48,7 +48,7 @@ async def test_missing_oauth_expiry_is_json_null(monkeypatch):
             super().__init__(transport=httpx.MockTransport(
                 lambda request: httpx.Response(200, json={"access_token": "synthetic-token"})
             ))
-    monkeypatch.setattr("mcp_manager.oauth.httpx.AsyncClient", Client)
+    monkeypatch.setattr("mcp_manager.upstream_oauth.oauth.httpx.AsyncClient", Client)
     value = await OAuth(None).exchange(
         {"token_url": "https://example.invalid/token"}, {"grant_type": "client_credentials"}
     )

@@ -14,23 +14,26 @@ from jsonschema import ValidationError
 from sqlalchemy import select
 
 from .audit import audit_api
-from . import catalog_api, credentials_api
+from . import catalog_api
+from .upstream_oauth import credentials_api
 from .search import embedding_api
-from . import identity, leases_api, oauth_metadata, operations_api
+from . import identity, leases_api
+from .upstream_oauth import oauth_metadata
+from . import operations_api
 from .network import outbound_api
 from . import proposals, storage_api
 from .audit.audit_context import AuditContextMiddleware
 from .catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
-from .credentials import CredentialStore
+from .upstream_oauth.credentials import CredentialStore
 from .database import ApiToken, Database, McpServer, User, get_setting, now
 from .search.embeddings import EmbeddingIndex
 from .job_store import JobStore
 from .jobs import Jobs
 from .audit.logs import LogStore
-from .oauth import OAuth
-from .oauth import public_router as oauth_public_router
-from .oauth import router as oauth_router
+from .upstream_oauth.oauth import OAuth
+from .upstream_oauth.oauth import public_router as oauth_public_router
+from .upstream_oauth.oauth import router as oauth_router
 from .runtime import GatewayError, Lease, Runtime, RuntimeCapacity
 from .storage_maintenance import StorageMaintenance
 from .transports import connect, load_transport_plugins

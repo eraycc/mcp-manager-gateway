@@ -5,8 +5,8 @@ from typing import Literal
 
 from sqlalchemy import delete, or_, select
 
-from .database import SystemSetting, User
-from .runtime import GatewayError
+from ..database import SystemSetting, User
+from ..runtime import GatewayError
 
 STATIC_AUTH_FIELDS = {
     "bearer": ("token",),

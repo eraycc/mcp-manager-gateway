@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from mcp_manager import oauth_discovery
-from mcp_manager.oauth_config import callback_uri
+from mcp_manager.upstream_oauth import oauth_discovery
+from mcp_manager.upstream_oauth.oauth_config import callback_uri
 from mcp_manager.runtime import GatewayError
 
 

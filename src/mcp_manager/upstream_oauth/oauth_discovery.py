@@ -7,9 +7,9 @@ from urllib.request import parse_http_list, parse_keqv_list
 
 import httpx
 
-from .diagnostics import diagnostic_secrets
+from ..diagnostics import diagnostic_secrets
 from .oauth_config import local_host, oauth_url
-from .runtime import GatewayError
+from ..runtime import GatewayError
 
 LOGGER = logging.getLogger(__name__)
 REQUEST_TIMEOUT = 8
