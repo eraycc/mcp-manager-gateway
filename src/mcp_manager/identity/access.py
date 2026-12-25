@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select
 
 from ..audit.audit_context import bind_actor
+from ..core.endpoints import MCP_PATH, OAUTH_MCP_PATH
 from ..database import ApiToken, AuthSession, McpServer, SessionStore, User, get_setting, now
 
 ISSUER = "mcp-manager"
@@ -125,10 +126,17 @@ async def effective_mcp_ids(db: SessionStore, user: User, token: ApiToken | None
 
 
 async def authenticate_token(request: Request, *, target_id: str | None = None):
+    """Authenticate an MCP caller, enforcing per-endpoint credential kinds.
+
+    /mcp accepts static tokens (or anonymous access when enabled) and never
+    OAuth tokens; /oauth/mcp accepts only OAuth access tokens and never
+    falls back to anonymous. Other paths (leases, bridge) accept either.
+    """
     db = request.app.state.db
+    path = request.url.path.rstrip("/") or "/"
     header = request.headers.get("Authorization")
     if not header:
-        if await get_setting(db, "token_auth_enabled", True):
+        if path == OAUTH_MCP_PATH or await get_setting(db, "token_auth_enabled", True):
             raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
         statement = select(McpServer.id).where(McpServer.mode != "disabled")
         if target_id is not None:
@@ -140,6 +148,8 @@ async def authenticate_token(request: Request, *, target_id: str | None = None):
         return None, None, ids
     scheme, _, secret = header.partition(" ")
     if scheme.lower() != "bearer" or not secret:
+        raise HTTPException(401, "Invalid bearer token")
+    if (path == OAUTH_MCP_PATH) != secret.startswith("mmgo_") and path in {MCP_PATH, OAUTH_MCP_PATH}:
         raise HTTPException(401, "Invalid bearer token")
     digest = hashlib.sha256(secret.encode()).hexdigest()
     async with db.session() as s:

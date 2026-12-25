@@ -4,7 +4,7 @@ import binascii
 import hashlib
 import re
 import secrets
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, unquote_plus
 
 from fastapi import HTTPException
@@ -15,15 +15,16 @@ from ..identity.access import expired
 from ..persistence.mcp_oauth import Authorization, Client, Code, Grant, Token
 from ..persistence.oauth_grants import revoke_grants
 from .clients import Invalid, validate_scope
-from .policy import current, digest, issuer
+from .policy import current, digest
+from .policy import resource as oauth_resource
 
 
 async def resolve(request, session, hashed):
     settings = await current(session)
-    if settings["mcp_oauth_enabled"] is not True or settings["token_auth_enabled"] is not True:
+    if settings["mcp_oauth_enabled"] is not True:
         return None
     try:
-        resource = issuer(request.app.state) + "/mcp"
+        resource = oauth_resource(request.app.state)
     except HTTPException:
         return None
     row = (await session.execute(select(Token, Grant, ApiToken, User)
@@ -131,16 +132,23 @@ async def exchange(session, data, settings, resource):
         old.revoked_at = now()
     else:
         old.consumed_at = now()
-    result = {"token_type": "Bearer", "scope": scope, "expires_in": settings["mcp_oauth_access_token_ttl_seconds"]}
+    access_ttl = settings["mcp_oauth_access_token_ttl_seconds"]
+    # expires_in is advisory; a permanent token reports a nominal decade so
+    # clients do not schedule an immediate refresh.
+    result = {"token_type": "Bearer", "scope": scope, "expires_in": min(access_ttl, 315360000) if access_ttl else 315360000}
     for kind, prefix in (("access", "mmgo_"), ("refresh", "mmgr_")):
         if kind == "refresh" and not refresh and not old.allow_refresh:
             continue
         plain = prefix + secrets.token_urlsafe(48)
         result[kind + "_token"] = plain
         ttl = settings[f"mcp_oauth_{kind}_token_ttl_seconds"]
+        # 0 (or an absurdly large TTL) means no expiry; store a far-future
+        # sentinel because the column is not nullable.
+        expires = (now() + timedelta(seconds=ttl) if 0 < ttl < 253402300800
+                   else datetime(9999, 12, 31, tzinfo=UTC))
         item = Token(id=uid(), grant_id=grant.id, kind=kind, token_hash=digest(plain),
                      family_id=family, parent_id=old.id if refresh else None, scope=scope,
-                     resource=resource, expires_at=now() + timedelta(seconds=ttl))
+                     resource=resource, expires_at=expires)
         session.add(item)
         if refresh and kind == "refresh":
             old.replaced_by = item.id
@@ -170,6 +178,6 @@ async def cleanup(db):
         await session.execute(delete(Code).where(Code.expires_at < instant, Code.id.not_in(alive)))
         await session.execute(delete(Token).where(Token.expires_at < instant, Token.family_id.not_in(alive)))
         await session.execute(delete(Client).where(
-            Client.kind == "dcr", Client.created_at < instant - timedelta(days=30),
+            Client.kind.in_(("dcr", "dcr_deleted")), Client.created_at < instant - timedelta(days=30),
             ~select(Grant.id).where(Grant.client_id == Client.client_id).exists(),
         ))

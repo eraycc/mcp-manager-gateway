@@ -63,8 +63,12 @@ class OAuthHTTPTransport(httpx.AsyncBaseTransport):
         route_url = str(request.url)
         config, routing = await self.inner.resolve_route(route_url)
         proxy = routing.get("proxy")
-        if request.extensions.get("cimd") and (proxy or config["ssl_verify"] == "insecure"):
-            raise httpx.ConnectError("CIMD requires pinned, verified direct HTTPS")
+        if request.extensions.get("cimd") and config["ssl_verify"] == "insecure":
+            raise httpx.ConnectError("CIMD requires verified HTTPS")
+        # CIMD may use the proxy like other OAuth metadata: admin-approved
+        # domains let the proxy resolve (egress that cannot reach the
+        # client's metadata host), everything else keeps the pinned-IP
+        # route below. TLS verification is required either way.
         if (proxy and config["ssl_verify"] != "insecure"
                 and (_hugging_face_proxy_request(request) or _approved_domain_proxy_request(request, config, proxy))):
             return await self.inner.send_on_route(request, route_url, config, routing)

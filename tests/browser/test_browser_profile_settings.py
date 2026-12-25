@@ -327,7 +327,7 @@ async def test_profile_mcp_oauth_guide(running_gateway):
         assert settings.status_code == 200
         await page.get_by_role("tab", name="HTTP 接入").click()
         await page.get_by_role("tab", name="OAuth MCP 认证").click()
-        await expect(guide).to_contain_text(url + "/mcp")
+        await expect(guide).to_contain_text(url + "/oauth/mcp")
         await expect(guide).to_contain_text("没有可用的访问令牌")
         await expect(guide).to_contain_text("无需粘贴令牌明文")
         await guide.get_by_role("button", name="创建访问令牌").click()

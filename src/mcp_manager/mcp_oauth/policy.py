@@ -1,7 +1,10 @@
 """Server policy and canonical identifiers. Never derive issuer from Host."""
+import json
+
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 
+from ..core.endpoints import OAUTH_MCP_PATH
 from ..database import SystemSetting
 from ..identity.oauth_common import LOOPBACK, checked_url, digest, issuer, valid_host
 from ..persistence.mcp_oauth import Authorization
@@ -17,36 +20,49 @@ DEFAULTS = {
     "mcp_oauth_access_token_ttl_seconds": 3600,
     "mcp_oauth_refresh_token_ttl_seconds": 2592000,
     "mcp_oauth_dcr_allowed_redirect_hosts": [],
+    "mcp_oauth_cimd_pinned": {},
 }
-PRM = "/.well-known/oauth-protected-resource/mcp"
+RESOURCE_PATH = OAUTH_MCP_PATH
+PRM = "/.well-known/oauth-protected-resource" + RESOURCE_PATH
 METHODS = ["none", "client_secret_basic", "client_secret_post"]
 SCOPES = ["mcp", "offline_access"]
 
 
+def resource(state):
+    return issuer(state) + RESOURCE_PATH
+
+
 async def current(session):
-    keys = DEFAULTS | {"token_auth_enabled": True}
-    rows = await session.execute(select(SystemSetting.key, SystemSetting.value).where(SystemSetting.key.in_(keys)))
-    return keys | dict(rows.all())
+    rows = await session.execute(
+        select(SystemSetting.key, SystemSetting.value).where(SystemSetting.key.in_(DEFAULTS)))
+    return DEFAULTS | dict(rows.all())
 
 
 async def configure(state, session, data):
-    if not data.keys() & (DEFAULTS.keys() | {"token_auth_enabled"}):
+    if not data.keys() & DEFAULTS.keys():
         return []
     old = await current(session)
     values = old | data
     for key, default in DEFAULTS.items():
         if type(values[key]) is not type(default):
             raise HTTPException(422, "Invalid type for " + key)
-    for key, lo, hi in (("access", 60, 3600), ("refresh", 3600, 7776000)):
-        if not lo <= values[f"mcp_oauth_{key}_token_ttl_seconds"] <= hi:
+    # No upper bound; 0 means the token never expires. Only a floor keeps
+    # clients from being issued already-useless lifetimes.
+    for key, floor in (("access", 60), ("refresh", 3600)):
+        ttl = values[f"mcp_oauth_{key}_token_ttl_seconds"]
+        if ttl != 0 and ttl < floor:
             raise HTTPException(422, "Invalid OAuth token lifetime")
     hosts = values["mcp_oauth_dcr_allowed_redirect_hosts"]
     if len(hosts) > 100 or not all(valid_host(h) for h in hosts):
         raise HTTPException(422, "Invalid DCR redirect host")
+    pinned = values["mcp_oauth_cimd_pinned"]
+    if not all(isinstance(k, str) and len(k) <= 512 and isinstance(v, dict)
+               and len(json.dumps(v)) <= 8192 for k, v in pinned.items()):
+        raise HTTPException(422, "Invalid pinned CIMD documents")
     if values["mcp_oauth_enabled"]:
+        # Anonymous/token access on /mcp is independent: OAuth has its own
+        # endpoint, so enabling it must not require token authentication.
         issuer(state)
-        if values["token_auth_enabled"] is not True:
-            raise HTTPException(422, "MCP OAuth requires token authentication")
     if old["mcp_oauth_enabled"] and not values["mcp_oauth_enabled"]:
         await session.execute(delete(Authorization))
         return await revoke_grants(session, "server_disabled")
@@ -55,7 +71,7 @@ async def configure(state, session, data):
 
 async def require(state, session, kind=None):
     settings = await current(session)
-    if (settings["mcp_oauth_enabled"] is not True or settings["token_auth_enabled"] is not True
+    if (settings["mcp_oauth_enabled"] is not True
             or (kind and not settings[f"mcp_oauth_{kind}_enabled"])):
         raise HTTPException(404, "OAuth unavailable")
     issuer(state)

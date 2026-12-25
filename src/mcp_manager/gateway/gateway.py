@@ -18,8 +18,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from ..about import NAME, VERSION
+from ..core.endpoints import MCP_PATH, OAUTH_MCP_PATH
 from ..core.errors import GatewayError
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
@@ -482,7 +484,9 @@ class Gateway:
         # Apply extensions after protocol-version conversion. The SDK's typed
         # Tool model intentionally drops unrecognized fields at the top level.
         result = await call_next(ctx)
-        if ctx.method == "tools/list" and await challenge(self.app.state):
+        if (ctx.method == "tools/list" and ctx.request is not None
+                and ctx.request.url.path.rstrip("/") == OAUTH_MCP_PATH
+                and await challenge(self.app.state)):
             fields = {"securitySchemes": [{"type": "oauth2", "scopes": ["mcp"]}]}
             return result | {"tools": [
                 tool | fields | {"_meta": (tool.get("_meta") or {}) | fields}
@@ -499,7 +503,9 @@ class Gateway:
                 raise
             message = exc.message if isinstance(exc, ValidationError) else str(getattr(exc, "detail", exc))
             error = {"code": getattr(exc, "code", "invalid_request"), "message": message}
-            if isinstance(exc, HTTPException) and exc.status_code == 401:
+            if (isinstance(exc, HTTPException) and exc.status_code == 401
+                    and ctx.request is not None
+                    and ctx.request.url.path.rstrip("/") == OAUTH_MCP_PATH):
                 header = await challenge(self.app.state)
                 if header:
                     hint = header + ', error="invalid_token", error_description="Sign in to MCP Manager"'
@@ -1206,7 +1212,7 @@ class MCPAuthMiddleware:
         self.app, self.root_app, self.gateway = app, root_app, gateway
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["path"].rstrip("/") != "/mcp":
+        if scope["type"] != "http" or scope["path"].rstrip("/") not in {MCP_PATH, OAUTH_MCP_PATH}:
             return await self.app(scope, receive, send)
         scope["app"] = self.root_app
         request = Request(scope, receive)
@@ -1223,11 +1229,13 @@ class MCPAuthMiddleware:
                     raise HTTPException(404, "Unknown MCP session; initialize again")
                 if bound["owner"] != identity:
                     raise HTTPException(403, "MCP session belongs to another principal")
+                if bound.get("endpoint", MCP_PATH) != scope["path"].rstrip("/"):
+                    raise HTTPException(403, "MCP session belongs to another endpoint")
                 bound["touched"] = time.monotonic()
         except (HTTPException, GatewayError) as exc:
             response = JSONResponse({"error": {"code": -32001, "message": str(getattr(exc, "detail", exc))}},
                                     status_code=getattr(exc, "status_code", 403))
-            if response.status_code in (401, 403):
+            if response.status_code in (401, 403) and scope["path"].rstrip("/") == OAUTH_MCP_PATH:
                 header = await challenge(self.root_app.state)
                 if header:
                     response.headers["WWW-Authenticate"] = header + (
@@ -1246,7 +1254,7 @@ class MCPAuthMiddleware:
                         lease.user_id, lease.token_id = session_owner
                     self.gateway.sessions[sid.decode()] = {
                         "owner": session_owner, "lease": lease.id, "explicit_lease": explicit,
-                        "touched": time.monotonic()}
+                        "endpoint": scope["path"].rstrip("/"), "touched": time.monotonic()}
                 if request.method == "DELETE" and session and message["status"] < 300:
                     self.gateway.embedded.release(("session", session))
                     bound = self.gateway.sessions.pop(session, None)
@@ -1267,9 +1275,13 @@ def install_gateway(app):
     protocol.middleware.append(gateway.oauth_descriptors)
     protocol.middleware.append(gateway.resource_notifications.track_legacy)
     security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
-    endpoint = protocol.streamable_http_app(streamable_http_path="/mcp", session_idle_timeout=None,
+    endpoint = protocol.streamable_http_app(streamable_http_path=MCP_PATH, session_idle_timeout=None,
                                              transport_security=security)
     app.router.routes.extend(endpoint.router.routes)
+    # OAuth clients connect here; sharing the ASGI app keeps one session
+    # manager for both endpoints. Auth policy differs by path (see
+    # authenticate_token and MCPAuthMiddleware).
+    app.router.routes.append(Route(OAUTH_MCP_PATH, endpoint=endpoint.router.routes[0].endpoint))
     app.include_router(router)
     app.add_middleware(MCPAuthMiddleware, root_app=app, gateway=gateway)
     app.state.protocol, app.state.gateway = protocol, gateway

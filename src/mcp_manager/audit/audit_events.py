@@ -19,9 +19,10 @@ POLICIES = {
         "provider.create", "provider.update", "provider.delete", "login", "login_failed",
         "register", "bind", "unbind",
     )},
-    **{"mcp_oauth." + action: {"client_kind", "grant_id", "result"} for action in (
+    **{"mcp_oauth." + action: {"client_kind", "grant_id", "result", "client_host"} for action in (
         "client.register", "client.create", "client.update", "client.delete", "authorize",
         "token.issue", "token.refresh", "token.revoke", "grant.revoke",
+        "cimd.pin", "cimd.unpin", "grant.delete",
     )},
     "identity.login": set(), "identity.login_failed": {"reason_code"}, "identity.logout": set(),
     "identity.register": set(), "identity.session.revoke": {"count"}, "identity.password.change": set(),

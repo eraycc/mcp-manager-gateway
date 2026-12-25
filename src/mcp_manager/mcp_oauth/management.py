@@ -1,13 +1,14 @@
 """Console queries and mutations. Never serialize credential or session records."""
+import json
 import math
 
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 
-from ..database import ApiToken, User
+from ..database import ApiToken, SystemSetting, User, invalidate_setting_cache
 from ..identity.access import revalidate_user
 from ..identity.identity import owned_token
-from ..persistence.mcp_oauth import Client, Grant
+from ..persistence.mcp_oauth import Client, Code, Grant, Token
 from ..persistence.oauth_grants import revoke_grants
 from . import clients
 from .http import OAuthRoute, audit, body
@@ -33,21 +34,44 @@ def contains(q, *columns):
 
 
 @router.get(CLIENTS)
-async def registered(request: Request, q: str = "", kind: str = "", page: int = 1, page_size: int = 20):
+async def registered(request: Request, q: str = "", kind: str = "", user: str = "",
+                     page: int = 1, page_size: int = 20):
     state = request.app.state
     async with state.db.session() as session:
         await revalidate_user(request, session, require_admin=True)
-        query = select(Client).order_by(Client.created_at.desc(), Client.id)
+        query = select(Client).where(Client.kind.not_in(("dcr_deleted", "preregistered_deleted"))).order_by(Client.created_at.desc(), Client.id)
         if kind:
             query = query.where(Client.kind == kind)
+
+        def bound(*conditions):
+            return select(Grant.client_id).join(User, Grant.user_id == User.id).join(
+                ApiToken, (Grant.api_token_id == ApiToken.id) & (ApiToken.user_id == User.id)).where(
+                Grant.status == "active", *conditions)
+
+        if user:
+            query = query.where(Client.client_id.in_(bound(User.username == user)))
         if q:
-            query = query.where(contains(q, Client.name, Client.client_id))
+            query = query.where(or_(contains(q, Client.name, Client.client_id),
+                                    Client.client_id.in_(bound(contains(q, User.username, ApiToken.name)))))
         rows, info = await page_of(session, query, page, page_size)
         ids = [row.client_id for row, in rows]
-        counts = dict((await session.execute(select(Grant.client_id, func.count()).where(
-            Grant.client_id.in_(ids), Grant.status == "active").group_by(Grant.client_id))).all())
+        bindings = {}
+        for client_id, username, token_name, count in (await session.execute(
+                select(Grant.client_id, User.username, ApiToken.name, func.count())
+                .join(User, Grant.user_id == User.id)
+                .join(ApiToken, (Grant.api_token_id == ApiToken.id) & (ApiToken.user_id == User.id))
+                .where(Grant.client_id.in_(ids), Grant.status == "active")
+                .group_by(Grant.client_id, User.username, ApiToken.name)
+                .order_by(User.username, ApiToken.name))).all():
+            bindings.setdefault(client_id, []).append(
+                {"username": username, "token_name": token_name, "active_grants": count})
+        info["users"] = list((await session.scalars(
+            select(User.username).join(Grant, Grant.user_id == User.id)
+            .where(Grant.status == "active").distinct().order_by(User.username))).all())
         info["items"] = [clients.describe(row) | {
-            "active_grants": counts.get(row.client_id, 0), "created_at": row.created_at, "last_used_at": row.last_used_at,
+            "active_grants": sum(b["active_grants"] for b in bindings.get(row.client_id, [])),
+            "bindings": bindings.get(row.client_id, []),
+            "created_at": row.created_at, "last_used_at": row.last_used_at,
         } for row, in rows]
     try:
         info["origin"] = issuer(state)
@@ -94,7 +118,15 @@ async def modify(client_id: str, request: Request):
         row = await session.get(Client, client_id)
         if not row:
             raise HTTPException(404, "Unknown client")
-        if remove:
+        if remove and row.kind in ("dcr", "preregistered"):
+            # Tombstone: DCR clients (ChatGPT) cache their client_id and
+            # never re-register, so keep the registration restorable on the
+            # next authorize instead of failing invalid_client forever.
+            # Grants are still revoked below; consent is required again.
+            # A preregistered tombstone instead blocks the DCR auto-restore
+            # path, so deleting one stays final.
+            row.kind, row.disabled = row.kind + "_deleted", True
+        elif remove:
             await session.delete(row)
         else:
             if type(data.get("disabled", False)) is not bool:
@@ -139,4 +171,95 @@ async def unbind(token_id: str, grant_id: str, request: Request):
             raise HTTPException(404, "Unknown binding")
     await disconnect(state, keys)
     await audit(request, "grant.revoke", actor.id, grant_id=grant_id)
+    return {"ok": True}
+
+
+PINNED = "/api/v1/oauth-mcp-cimd-pinned"
+
+
+def _pinned_item(url, document, source):
+    try:
+        fields = clients.document_fields(document, url)
+    except clients.Invalid:
+        fields = {"client_name": "", "redirect_uris": []}
+    return {"client_id": url, "client_name": fields["client_name"],
+            "redirect_uris": fields["redirect_uris"], "source": source}
+
+
+@router.get(PINNED)
+async def pinned(request: Request):
+    state = request.app.state
+    async with state.db.session() as session:
+        await revalidate_user(request, session, require_admin=True)
+    documents = await clients.pinned_documents(state)
+    return {"items": [_pinned_item(url, doc, source)
+                      for url, (doc, source) in sorted(documents.items())]}
+
+
+@router.post(PINNED)
+async def pin(request: Request):
+    state = request.app.state
+    data = await body(request)
+    document = data.get("document")
+    if not isinstance(document, dict) or len(json.dumps(document)) > 8192:
+        raise clients.Invalid()
+    url = document.get("client_id")
+    if not isinstance(url, str) or len(url) > 512 or "?" in url:
+        raise clients.Invalid()
+    try:
+        clients.checked_url(url)
+        clients.metadata_url(url)
+    except ValueError:
+        raise clients.Invalid() from None
+    item = _pinned_item(url, document, "managed")
+    if not item["client_name"]:
+        raise clients.Invalid()
+    async with state.db.locked() as session:
+        admin = await revalidate_user(request, session, require_admin=True)
+        row = await session.get(SystemSetting, "mcp_oauth_cimd_pinned")
+        managed = row.value if row and isinstance(row.value, dict) else {}
+        value = managed | {url: document}
+        if row:
+            row.value = value
+        else:
+            session.add(SystemSetting(key="mcp_oauth_cimd_pinned", value=value))
+    invalidate_setting_cache(state.db, ["mcp_oauth_cimd_pinned"])
+    await audit(request, "cimd.pin", admin.id, client_host=url.split("/")[2])
+    return item
+
+
+@router.delete(PINNED)
+async def unpin(request: Request, client_id: str = ""):
+    state = request.app.state
+    async with state.db.locked() as session:
+        admin = await revalidate_user(request, session, require_admin=True)
+        row = await session.get(SystemSetting, "mcp_oauth_cimd_pinned")
+        managed = row.value if row and isinstance(row.value, dict) else {}
+        if client_id not in managed:
+            raise HTTPException(404, "Unknown pinned document")
+        row.value = {k: v for k, v in managed.items() if k != client_id}
+    invalidate_setting_cache(state.db, ["mcp_oauth_cimd_pinned"])
+    await audit(request, "cimd.unpin", admin.id)
+    return {"ok": True}
+
+
+@router.delete("/api/v1/oauth-mcp-grants/{grant_id}")
+async def delete_grant(grant_id: str, request: Request):
+    """Delete one authorization record; the registered client stays.
+
+    An active grant is revoked first (tokens die immediately), then the
+    record and its credentials are purged.
+    """
+    state = request.app.state
+    async with state.db.locked() as session:
+        admin = await revalidate_user(request, session, require_admin=True)
+        grant = await session.get(Grant, grant_id)
+        if not grant:
+            raise HTTPException(404, "Unknown grant")
+        keys = await revoke_grants(session, "unbound", Grant.id == grant_id)
+        await session.execute(delete(Token).where(Token.grant_id == grant_id))
+        await session.execute(delete(Code).where(Code.grant_id == grant_id))
+        await session.delete(grant)
+    await disconnect(state, keys)
+    await audit(request, "grant.delete", admin.id, grant_id=grant_id)
     return {"ok": True}

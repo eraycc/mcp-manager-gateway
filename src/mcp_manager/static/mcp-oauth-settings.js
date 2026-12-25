@@ -7,34 +7,29 @@ const methods=[
  ['preregistered','预注册客户端','由管理员登记回调地址和认证方式。']
 ];
 
-export function oauthSettings(original,fields,anonymous,signal){
+export function oauthSettings(original,fields,_anonymous,signal){
  const panel=el('div',{class:'stack oauth-panel'});
  const toggle=(key,label)=>{
   const control=check(label,original[key]);fields[key]=[control.input,'check'];return control;
  };
  const enabled=toggle('mcp_oauth_enabled','启用 MCP OAuth 认证');
- const message=el('p',{class:'notice'});
- const sync=()=>{
-  enabled.input.disabled=anonymous.checked;
-  if(anonymous.checked)enabled.input.checked=false;
-  message.textContent=anonymous.checked?'匿名访问不触发登录挑战。请先在匿名访问中取消允许匿名访问。':
-   '关闭总开关会撤销全部授权。关闭单个接入方式只限制新授权，现有授权可在下方单独解绑。';
- };
- anonymous.addEventListener('change',sync);sync();
+ const message=el('p',{class:'notice'},
+  'OAuth 客户端连接独立的 /oauth/mcp 地址，与 /mcp 的令牌/匿名访问互不影响，可同时开启。关闭总开关会撤销全部授权。关闭单个接入方式只限制新授权，现有授权可在下方单独解绑。');
  const header=el('section',{class:'card stack'},
   el('div',{class:'oauth-row'},el('h2',{},icon('key'),' MCP OAuth 认证'),
    el('span',{class:'badge '+(original.mcp_oauth_enabled?'good':'')},original.mcp_oauth_enabled?'运行中':'未启用'),enabled.node),
   message,el('div',{class:'oauth-methods'},methods.map(([key,label,help])=>
    el('div',{class:'oauth-method'},toggle('mcp_oauth_'+key+'_enabled',label).node,el('small',{class:'muted'},help)))));
  const policies=el('section',{class:'card stack'},el('h2',{},'有效期与注册限制'));
- for(const [kind,title,minimum,maximum] of [['access','访问令牌',60,3600],['refresh','刷新令牌',3600,7776000]]){
-  const key='mcp_oauth_'+kind+'_token_ttl_seconds',control=field(title+'有效期（秒）',original[key],'number');
+ for(const [kind,title,minimum] of [['access','访问令牌',60],['refresh','刷新令牌',3600]]){
+  const key='mcp_oauth_'+kind+'_token_ttl_seconds',control=field(title+'有效期（秒，0 为永不过期）',original[key],'number');
   const hint=el('small',{class:'muted'});
-  Object.assign(control.input,{min:minimum,max:maximum,required:true});
+  Object.assign(control.input,{min:0,required:true});
   control.input.oninput=()=>{
    const seconds=Number(control.input.value);
-   hint.textContent=(seconds%86400===0?seconds/86400+' 天':seconds%3600===0?seconds/3600+' 小时':Math.round(seconds/60)+' 分钟')+
-    ' · 允许 '+minimum+' 至 '+maximum+' 秒';
+   hint.textContent=seconds===0?'永不过期，直到手动解绑或禁用':
+    (seconds%86400===0?seconds/86400+' 天':seconds%3600===0?seconds/3600+' 小时':Math.round(seconds/60)+' 分钟')+
+    ' · 无上限，非 0 时至少 '+minimum+' 秒';
   };
   control.input.oninput();control.node.append(hint);
   fields[key]=[control.input,'number'];policies.append(control.node);
@@ -50,11 +45,11 @@ export function oauthSettings(original,fields,anonymous,signal){
    return;
   }
   if(!origin.startsWith('https://'))urls.append(el('p',{class:'notice'},'本机开发模式仅供测试，请勿用于生产环境。'));
-  urls.append(copyValue('MCP 地址',origin+'/mcp'),copyValue('Issuer',origin),
-   copyValue('资源元数据',origin+'/.well-known/oauth-protected-resource/mcp'),
+  urls.append(copyValue('OAuth MCP 地址',origin+'/oauth/mcp'),copyValue('Issuer',origin),
+   copyValue('资源元数据',origin+'/.well-known/oauth-protected-resource/oauth/mcp'),
    copyValue('授权服务器',origin+'/.well-known/oauth-authorization-server'),
    el('small',{class:'muted'},'在 ChatGPT 中选择 OAuth 自动发现，基础范围填 mcp，关闭 OIDC。'));
  });
- panel.append(header,el('div',{class:'oauth-grid'},policies,urls),admin.node);
+ urls.classList.add('oauth-urls');panel.append(header,policies,urls,admin.node);
  return {node:panel,activate:admin.activate};
 }

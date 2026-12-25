@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from ..identity.access import revalidate_user
 from . import authorize, clients, management, tokens
 from .http import OAuthRoute, audit, body, limit
-from .policy import METHODS, PRM, SCOPES, disconnect, issuer, require
+from .policy import METHODS, PRM, SCOPES, disconnect, issuer, require, resource
 from .providers import provider_for
 
 router = APIRouter(route_class=OAuthRoute)
@@ -19,7 +19,7 @@ async def protected(request: Request):
     async with state.db.session() as session:
         await require(state, session)
     origin = issuer(state)
-    return {"resource": origin + "/mcp", "authorization_servers": [origin], "scopes_supported": ["mcp"],
+    return {"resource": resource(state), "authorization_servers": [origin], "scopes_supported": ["mcp"],
                 "bearer_methods_supported": ["header"]}
 
 
@@ -72,7 +72,7 @@ async def token_endpoint(request: Request):
             keys = await tokens.revoke(session, data)
             result, grant, action = {}, None, "revoke"
         else:
-            result, grant, keys = await tokens.exchange(session, data, settings, issuer(state) + "/mcp")
+            result, grant, keys = await tokens.exchange(session, data, settings, resource(state))
             action = "refresh" if data.get("grant_type") == "refresh_token" else "issue"
     await disconnect(state, keys)
     await audit(request, "token." + action, grant_id=grant.id if grant else None,

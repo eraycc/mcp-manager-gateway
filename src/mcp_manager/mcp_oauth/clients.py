@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy import func, select
 
 from ..core.errors import GatewayError
+from ..database import get_setting
 from ..persistence.mcp_oauth import Client
 from ..upstream_oauth.oauth_config import metadata_url
 from ..upstream_oauth.oauth_http import OAuthHTTPTransport
@@ -66,9 +67,15 @@ def validate(data, hosts=()):
     name = data.get("client_name", "OAuth client")
     method = data.get("token_endpoint_auth_method", "client_secret_basic")
     grants = data.get("grant_types", GRANTS)
+    if not isinstance(grants, list) or not 1 <= len(grants) <= 10 or not all(
+            isinstance(g, str) and len(g) <= 128 for g in grants):
+        raise Invalid()
+    # Clients may advertise grant types MMG does not implement (ChatGPT lists
+    # a jwt-bearer grant); grant the supported subset instead of rejecting
+    # the whole client.
+    grants = [g for g in GRANTS if g in grants]
     if (not isinstance(name, str) or not name.strip() or not name.isprintable() or len(name) > 128
-            or method not in METHODS or not isinstance(grants, list) or not 1 <= len(grants) <= 2
-            or "authorization_code" not in grants or not all(g in GRANTS for g in grants)
+            or method not in METHODS or "authorization_code" not in grants
             or data.get("response_types", ["code"]) != ["code"]):
         raise Invalid()
     for key in ("client_uri", "logo_uri"):
@@ -125,26 +132,54 @@ async def fetch_document(url):
         return json.loads(body), ttl
 
 
+def document_fields(data, url):
+    """Validate a CIMD document for exactly this client_id URL."""
+    if not isinstance(data, dict) or data.get("client_id") != url or not data.get("client_name"):
+        raise Invalid()
+    offers = data.get("token_endpoint_auth_methods_supported", [])
+    if not isinstance(offers, list) or "none" not in [*offers, data.get("token_endpoint_auth_method")]:
+        raise Invalid()
+    fields = validate(data | {"token_endpoint_auth_method": "none"})
+    fields["client_name"] = fields.pop("name")
+    return dict(fields, kind="cimd", client_id=url, client_host=urlsplit(url).hostname)
+
+
+async def pinned_documents(state):
+    """Admin-pinned CIMD documents keyed by exact client_id URL.
+
+    Deployments whose egress cannot reach a client's metadata host (IP
+    blocks, mainland China) can pin the document in the settings UI
+    instead of fetching it. Pinning is per client_id, never per domain:
+    the URL is the client identity.
+    """
+    db = getattr(state, "db", None)
+    if db is None:
+        return {}
+    managed = await get_setting(db, "mcp_oauth_cimd_pinned", {})
+    if not isinstance(managed, dict):
+        return {}
+    return {url: (doc, "managed") for url, doc in managed.items()}
+
+
 async def cimd(state, url):
     try:
         if len(url) > 512 or "?" in url:
             raise Invalid()
         checked_url(url)
         metadata_url(url)
-        cache = getattr(state, "cimd_cache", None)
-        if cache is None:
-            state.cimd_cache = cache = {}
-        if url in cache and cache[url][0] > time.monotonic():
-            return cache[url][1]
-        data, ttl = await fetch_document(url)
-        if not isinstance(data, dict) or data.get("client_id") != url or not data.get("client_name"):
-            raise Invalid()
-        offers = data.get("token_endpoint_auth_methods_supported", [])
-        if not isinstance(offers, list) or "none" not in [*offers, data.get("token_endpoint_auth_method")]:
-            raise Invalid()
-        fields = validate(data | {"token_endpoint_auth_method": "none"})
-        fields["client_name"] = fields.pop("name")
-        result = dict(fields, kind="cimd", client_id=url, client_host=urlsplit(url).hostname)
+        pinned = (await pinned_documents(state)).get(url, (None, None))[0]
+        if pinned is not None:
+            # A pinned-but-invalid document fails closed below; never fall
+            # back to fetching a different document than the admin pinned.
+            data, ttl = pinned, 0
+        else:
+            cache = getattr(state, "cimd_cache", None)
+            if cache is None:
+                state.cimd_cache = cache = {}
+            if url in cache and cache[url][0] > time.monotonic():
+                return cache[url][1]
+            data, ttl = await fetch_document(url)
+        result = document_fields(data, url)
         if ttl:
             if len(cache) >= 256:
                 del cache[next(iter(cache))]

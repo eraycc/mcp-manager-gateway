@@ -14,6 +14,7 @@ from ..persistence.mcp_oauth import Authorization, Code, Grant
 from .clients import Invalid, matches, validate_scope
 from .http import OAuthRoute, audit, body, limit
 from .policy import LOOPBACK, digest, issuer, require
+from .policy import resource as oauth_resource
 from .providers import provider_for
 
 router = APIRouter(route_class=OAuthRoute)
@@ -41,7 +42,7 @@ async def authorize(request: Request):
         raise Invalid("invalid_request")
     client_id = query.get("client_id", "")
     await limit(request, client_id)
-    client = await provider_for(client_id).identify(state, client_id)
+    client = await provider_for(client_id).identify(state, client_id, query.get("redirect_uri"))
     redirect = query.get("redirect_uri")
     if not matches(redirect, client["redirect_uris"]):
         raise Invalid("invalid_redirect_uri")
@@ -49,7 +50,7 @@ async def authorize(request: Request):
     if "state" in query:
         params["state"] = query["state"]
     challenge = query.get("code_challenge", "")
-    resource = params["issuer"] + "/mcp"
+    resource = oauth_resource(state)
     try:
         if query.get("response_type") != "code":
             raise Invalid("unsupported_response_type")

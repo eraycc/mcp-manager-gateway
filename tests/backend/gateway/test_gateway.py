@@ -146,7 +146,7 @@ async def test_oauth_tools_call_and_live_scope(running_gateway):
     })).json()["client_id"]
     verifier = "v" * 64
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    params = {"client_id": client_id, "redirect_uri": redirect, "resource": url + "/mcp"}
+    params = {"client_id": client_id, "redirect_uri": redirect, "resource": url + "/oauth/mcp"}
     auth = await web.get("/oauth/authorize", params=params | {
         "response_type": "code", "code_challenge": challenge, "code_challenge_method": "S256",
     })
@@ -167,7 +167,7 @@ async def test_oauth_tools_call_and_live_scope(running_gateway):
 
     async with httpx2.AsyncClient(timeout=35, headers=headers, trust_env=False,
                                  event_hooks={"response": [capture]}) as http:
-        async with Client(streamable_http_client(url + "/mcp", http_client=http), cache=None) as client:
+        async with Client(streamable_http_client(url + "/oauth/mcp", http_client=http), cache=None) as client:
             tools = await client.list_tools()
             echo = next(t for t in tools.tools if t.name == "echo__echo").model_dump(by_alias=True)
             assert echo["_meta"]["securitySchemes"] == [{"type": "oauth2", "scopes": ["mcp"]}]
@@ -179,8 +179,8 @@ async def test_oauth_tools_call_and_live_scope(running_gateway):
             assert "ok" in result.content[0].text
         patch = await web.patch("/api/v1/tokens/" + token_id, json={"scope_mode": "selected", "mcp_ids": []})
         assert patch.status_code == 200
-        async with Client(streamable_http_client(url + "/mcp", http_client=http), cache=None) as client:
+        async with Client(streamable_http_client(url + "/oauth/mcp", http_client=http), cache=None) as client:
             assert not (await client.list_tools()).tools
     for value in (pair["refresh_token"], "unknown"):
         assert (await web.post("/oauth/revoke", data={"client_id": client_id, "token": value})).status_code == 200
-    assert (await web.post("/mcp", headers=headers)).status_code == 401
+    assert (await web.post("/oauth/mcp", headers=headers)).status_code == 401

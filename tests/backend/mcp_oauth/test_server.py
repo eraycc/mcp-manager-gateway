@@ -7,7 +7,7 @@ import pytest
 
 ISSUER = "https://gateway.example.com"
 AS = "/.well-known/oauth-authorization-server"
-PRM = "/.well-known/oauth-protected-resource/mcp"
+PRM = "/.well-known/oauth-protected-resource/oauth/mcp"
 SETTINGS = "/api/v1/settings"
 CLIENTS = "/api/v1/oauth-mcp-clients"
 REDIRECT = "https://client.example.org/callback?existing=1"
@@ -38,12 +38,30 @@ async def test_discovery_and_gates(db_app):
     assert (await web.patch(SETTINGS, json={"mcp_oauth_enabled": True})).status_code == 422
     db_app.app.state.config.public_url = ISSUER
     await switch(web)
-    for patch in ({"token_auth_enabled": False}, {"mcp_oauth_access_token_ttl_seconds": True}):
-        assert (await web.patch(SETTINGS, json=patch)).status_code == 422
-    challenge = await web.post("/mcp")
+    assert (await web.patch(SETTINGS, json={"mcp_oauth_access_token_ttl_seconds": True})).status_code == 422
+    challenge = await web.post("/oauth/mcp")
     assert challenge.status_code == 401
     assert challenge.headers["www-authenticate"] == f'Bearer resource_metadata="{ISSUER}{PRM}", scope="mcp"'
-    assert (await web.get(PRM)).json()["resource"] == ISSUER + "/mcp"
+    assert (await web.get(PRM)).json()["resource"] == ISSUER + "/oauth/mcp"
+    # Anonymous access on /mcp coexists with OAuth on /oauth/mcp: enabling
+    # anonymous access must not disable discovery or the OAuth challenge.
+    assert (await web.patch(SETTINGS, json={"token_auth_enabled": False})).status_code == 200
+    assert (await web.get(PRM)).status_code == 200
+    anonymous = await web.post("/mcp")
+    assert anonymous.status_code != 401
+    assert "resource_metadata" not in anonymous.headers.get("www-authenticate", "")
+    challenge = await web.post("/oauth/mcp")
+    assert challenge.status_code == 401
+    assert challenge.headers["www-authenticate"] == f'Bearer resource_metadata="{ISSUER}{PRM}", scope="mcp"'
+    assert (await web.patch(SETTINGS, json={"token_auth_enabled": True})).status_code == 200
+    # Behind a TLS-terminating proxy the app may see plain http even though
+    # PUBLIC_URL is https. The canonical public URL is operator-declared, so
+    # a matching Host must not be rejected for the internal scheme; a foreign
+    # Host over http still is.
+    proxied = await web.get("http://gateway.example.com/oauth/authorize")
+    assert proxied.json().get("detail") != "HTTPS required"
+    foreign = await web.get("http://evil.example.com/oauth/authorize")
+    assert foreign.status_code == 400 and foreign.json()["detail"] == "HTTPS required"
     meta = (await web.get(AS)).json()
     assert meta["issuer"] == ISSUER and meta["code_challenge_methods_supported"] == ["S256"]
     assert meta["registration_endpoint"] == ISSUER + "/oauth/register"
@@ -78,7 +96,7 @@ async def bind(web, client, token_id):
 
 
 async def probe(web, pair):
-    return (await web.post("/mcp", headers={"Authorization": "Bearer " + pair["access_token"]})).status_code
+    return (await web.post("/oauth/mcp", headers={"Authorization": "Bearer " + pair["access_token"]})).status_code
 
 
 async def test_dcr_pkce_rotation_and_replay(oauth):
@@ -97,6 +115,15 @@ async def test_dcr_pkce_rotation_and_replay(oauth):
     pair = (await web.post(path, data=data)).json()
     assert pair["access_token"].startswith("mmgo_") and pair["refresh_token"].startswith("mmgr_")
     assert await probe(web, pair) != 401
+    # Credentials are bound to their endpoint: OAuth tokens do not work on
+    # the token/anonymous endpoint and static tokens do not work on OAuth.
+    oauth_on_mcp = await web.post("/mcp", headers={"Authorization": "Bearer " + pair["access_token"]})
+    assert oauth_on_mcp.status_code == 401
+    assert "resource_metadata" not in oauth_on_mcp.headers.get("www-authenticate", "")
+    static_on_oauth = await web.post("/oauth/mcp", headers={"Authorization": "Bearer " + token["token"]})
+    assert static_on_oauth.status_code == 401
+    legacy = await authorize(web, client, resource=ISSUER + "/mcp")
+    assert legacy.status_code == 302 and "error=invalid_target" in legacy.headers["location"]
     await switch(web, mcp_oauth_dcr_enabled=False)
     refresh = {"client_id": client, "grant_type": "refresh_token", "refresh_token": pair["refresh_token"]}
     rotated = (await web.post(path, data=refresh)).json()
@@ -178,6 +205,25 @@ async def test_cimd_metadata_and_redirects(monkeypatch):
     for _ in range(2):
         assert (await clients.cimd(state, url))["token_endpoint_auth_method"] == "none"
     assert seen == [url]
+    # Real-world documents (ChatGPT) advertise extra grant types MMG does not
+    # implement; they must be filtered, not reject the whole client.
+    chatgpt = {"client_id": "https://chatgpt.com/oauth/client.json", "client_name": "ChatGPT",
+               "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+               "token_endpoint_auth_method": "private_key_jwt",
+               "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+               "grant_types": ["authorization_code", "refresh_token",
+                               "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+               "response_types": ["code"]}
+
+    async def fetch_chatgpt(uri):
+        return chatgpt, 300
+
+    monkeypatch.setattr(clients, "fetch_document", fetch_chatgpt)
+    fields = await clients.cimd(SimpleNamespace(), chatgpt["client_id"])
+    assert fields["grant_types"] == ["authorization_code", "refresh_token"]
+    assert fields["token_endpoint_auth_method"] == "none"
+    with pytest.raises(clients.Invalid):
+        clients.validate(PUBLIC | {"grant_types": ["urn:ietf:params:oauth:grant-type:jwt-bearer"]})
     assert clients.matches("http://127.0.0.1:54321/cb", ["http://127.0.0.1/cb"])
     assert not clients.matches("http://127.0.0.1:54321/cbx", ["http://127.0.0.1/cb"])
     for invalid in ("http://client.example.org/cb", REDIRECT + "#fragment", "https://name@client.example.org/"):
@@ -310,3 +356,155 @@ async def test_opaque_credentials_and_expiration(oauth, db_app):
     assert await probe(web, pair) == 401
     refresh = {"grant_type": "refresh_token", "refresh_token": pair["refresh_token"], "client_id": client}
     assert (await web.post("/oauth/token", data=refresh)).json()["error"] == "invalid_grant"
+
+
+async def test_managed_pinned_cimd_documents(oauth, monkeypatch):
+    """Admins manage pinned CIMD documents by exact client_id URL.
+
+    Pinning is per client_id, never per domain: the URL is the client
+    identity, so a domain-level pin would trust arbitrary paths under it.
+    """
+    from mcp_manager.mcp_oauth import clients
+
+    web = oauth
+    url = "https://chatgpt.com/oauth/client.json"
+    document = {"client_id": url, "client_name": "ChatGPT",
+                "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+                "grant_types": ["authorization_code", "refresh_token",
+                                "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+                "response_types": ["code"]}
+    path = "/api/v1/oauth-mcp-cimd-pinned"
+    assert (await web.get(path)).json()["items"] == []
+    invalid = await web.post(path, json={"document": document | {"redirect_uris": ["http://evil.example/cb"]}})
+    assert invalid.status_code == 400
+    created = await web.post(path, json={"document": document})
+    assert created.status_code == 200, created.text
+    items = (await web.get(path)).json()["items"]
+    assert [(x["client_id"], x["client_name"], x["source"]) for x in items] == [(url, "ChatGPT", "managed")]
+
+    async def unreachable(uri):
+        raise AssertionError("managed pinned document must not fetch")
+
+    monkeypatch.setattr(clients, "fetch_document", unreachable)
+    auth = await web.get("/oauth/authorize", params={
+        "client_id": url, "redirect_uri": document["redirect_uris"][0], "response_type": "code",
+        "code_challenge": CHALLENGE, "code_challenge_method": "S256", "resource": ISSUER + "/oauth/mcp",
+    })
+    assert auth.status_code == 302 and "oauth-consent" in auth.headers["location"]
+    assert (await web.delete(path, params={"client_id": url})).status_code == 200
+    assert (await web.get(path)).json()["items"] == []
+    assert (await web.delete(path, params={"client_id": url})).status_code == 404
+
+
+async def test_token_lifetimes_unbounded_and_permanent(oauth):
+    web = oauth
+    # 0 means the token never expires; otherwise only a floor applies.
+    await switch(web, mcp_oauth_access_token_ttl_seconds=0, mcp_oauth_refresh_token_ttl_seconds=0)
+    await switch(web, mcp_oauth_access_token_ttl_seconds=315360000,
+                 mcp_oauth_refresh_token_ttl_seconds=3153600000)
+    for patch in ({"mcp_oauth_access_token_ttl_seconds": 30},
+                  {"mcp_oauth_access_token_ttl_seconds": -1},
+                  {"mcp_oauth_refresh_token_ttl_seconds": 1800}):
+        assert (await web.patch(SETTINGS, json=patch)).status_code == 422
+    await switch(web, mcp_oauth_access_token_ttl_seconds=0, mcp_oauth_refresh_token_ttl_seconds=0)
+    token = (await web.post("/api/v1/tokens", json={"name": "forever"})).json()
+    client = (await web.post(CLIENTS, json=PUBLIC)).json()["client_id"]
+    data = await bind(web, client, token["id"])
+    pair = (await web.post("/oauth/token", data=data)).json()
+    assert pair["expires_in"] >= 31536000
+    assert await probe(web, pair) != 401
+    rotated = (await web.post("/oauth/token", data={
+        "client_id": client, "grant_type": "refresh_token",
+        "refresh_token": pair["refresh_token"]})).json()
+    assert await probe(web, rotated) != 401
+
+
+async def test_pinned_documents_unlimited(oauth):
+    web = oauth
+    documents = {f"https://client{i}.example.org/cimd.json": {"client_id": f"https://client{i}.example.org/cimd.json"}
+                 for i in range(25)}
+    assert (await web.patch(SETTINGS, json={"mcp_oauth_cimd_pinned": documents})).status_code == 200
+
+
+async def test_client_list_shows_bindings_and_user_filter(oauth):
+    web = oauth
+    token = (await web.post("/api/v1/tokens", json={"name": "chatgpt-token"})).json()
+    client = (await web.post(CLIENTS, json=PUBLIC)).json()["client_id"]
+    data = await bind(web, client, token["id"])
+    await web.post("/oauth/token", data=data)
+    listed = (await web.get(CLIENTS)).json()
+    assert listed["users"] == ["admin"]
+    item = listed["items"][0]
+    assert item["bindings"] == [{"username": "admin", "token_name": "chatgpt-token", "active_grants": 1}]
+    for params in ({"user": "admin"}, {"q": "admin"}, {"q": "chatgpt-token"}, {"q": "My app"}):
+        assert (await web.get(CLIENTS, params=params)).json()["total"] == 1, params
+    assert (await web.get(CLIENTS, params={"user": "nobody"})).json()["total"] == 0
+
+
+async def test_grant_record_deletion(oauth):
+    """Deleting a grant record unbinds it but keeps the registered client."""
+    web = oauth
+    token = (await web.post("/api/v1/tokens", json={"name": "records"})).json()
+    client = (await web.post(CLIENTS, json=PUBLIC)).json()
+    data = await bind(web, client["client_id"], token["id"])
+    pair = (await web.post("/oauth/token", data=data)).json()
+    grants = (await web.get("/api/v1/oauth-mcp-grants")).json()["items"]
+    assert len(grants) == 1
+    assert (await web.delete("/api/v1/oauth-mcp-grants/" + grants[0]["id"])).status_code == 200
+    assert (await web.get("/api/v1/oauth-mcp-grants", params={"status": ""})).json()["total"] == 0
+    assert await probe(web, pair) == 401
+    assert (await web.get(CLIENTS)).json()["total"] == 1
+    assert (await web.delete("/api/v1/oauth-mcp-grants/" + grants[0]["id"])).status_code == 404
+
+
+async def test_deleted_dcr_client_reregisters_on_reconnect(oauth):
+    """ChatGPT caches its DCR client_id and never re-registers on its own.
+
+    Deleting a DCR client revokes its grants but keeps a tombstone, so the
+    next authorize with the cached id restores the registration and asks
+    for consent again instead of failing invalid_client forever.
+    Preregistered clients stay truly deleted.
+    """
+    web = oauth
+    token = (await web.post("/api/v1/tokens", json={"name": "reconnect"})).json()
+    registered = (await web.post("/oauth/register", json=PUBLIC)).json()
+    data = await bind(web, registered["client_id"], token["id"])
+    pair = (await web.post("/oauth/token", data=data)).json()
+    row = (await web.get(CLIENTS)).json()["items"][0]
+    assert (await web.delete(CLIENTS + "/" + row["id"])).status_code == 200
+    assert (await web.get(CLIENTS)).json()["total"] == 0
+    assert await probe(web, pair) == 401
+    auth = await authorize(web, registered["client_id"])
+    assert auth.status_code == 302 and "oauth-consent" in auth.headers["location"]
+    items = (await web.get(CLIENTS)).json()["items"]
+    assert [(x["client_id"], x["kind"], x["active_grants"]) for x in items] == [
+        (registered["client_id"], "dcr", 0)]
+    preregistered = (await web.post(CLIENTS, json=PUBLIC)).json()
+    assert (await web.delete(CLIENTS + "/" + preregistered["id"])).status_code == 200
+    auth = await authorize(web, preregistered["client_id"])
+    assert auth.status_code == 400 and auth.json()["error"] == "invalid_client"
+
+
+async def test_unknown_dcr_client_id_reregisters(oauth):
+    """Clients deleted before tombstones existed still reconnect via DCR.
+
+    While DCR is open anyone may register the same redirect URI anyway, so
+    an unknown mmgc_ id re-registers under the same rules (redirect host
+    allowlist included) and still needs fresh consent.
+    """
+    web = oauth
+    unknown = "mmgc_" + "A" * 43
+    auth = await authorize(web, unknown)
+    assert auth.status_code == 302 and "oauth-consent" in auth.headers["location"]
+    items = (await web.get(CLIENTS)).json()["items"]
+    assert [(x["client_id"], x["kind"]) for x in items] == [(unknown, "dcr")]
+    await switch(web, mcp_oauth_dcr_allowed_redirect_hosts=["other.example.org"])
+    other = "mmgc_" + "B" * 43
+    auth = await authorize(web, other)
+    assert auth.status_code == 400 and auth.json()["error"] == "invalid_client"
+    await switch(web, mcp_oauth_dcr_enabled=False, mcp_oauth_dcr_allowed_redirect_hosts=[])
+    third = "mmgc_" + "C" * 43
+    auth = await authorize(web, third)
+    assert auth.status_code == 400 and auth.json()["error"] == "invalid_client"

@@ -5,9 +5,9 @@ import socket
 import httpx
 import pytest
 
-from mcp_manager.upstream_oauth import oauth_http
-from mcp_manager.network import outbound
 from mcp_manager.core.errors import GatewayError
+from mcp_manager.network import outbound
+from mcp_manager.upstream_oauth import oauth_http
 
 
 @pytest.mark.parametrize("addresses", [["127.0.0.1"], ["192.168.0.5"], ["::1"], ["8.8.8.8", "10.0.0.1"]])
@@ -147,3 +147,40 @@ async def test_metadata_total_deadline_preserves_registration_unknown_outcome(mo
                                                data={} if register else None)
     if register:
         assert error.value.code == "oauth_registration_unknown"
+
+
+@pytest.mark.parametrize(("hosts", "by_domain"), [
+    (["chatgpt.com"], True),   # admin-approved domain: proxy resolves, no local DNS
+    ([], False),               # unapproved: pinned-IP route, proxy must not break CIMD
+])
+async def test_cimd_fetch_uses_approved_domain_proxy(monkeypatch, hosts, by_domain):
+    """CIMD documents may be fetched through the outbound proxy.
+
+    Servers whose egress cannot reach a client's metadata host (Cloudflare
+    IP blocks, mainland China) rely on the existing OAuth-domain proxy
+    allowlist; TLS verification stays on either way.
+    """
+    config = outbound.normalize_config({
+        "enabled": True, "mode": "manual", "host": "proxy.example.com", "scheme": "http",
+    }) | {"oauth_domain_connect": bool(hosts), "oauth_domain_hosts": hosts}
+
+    async def load():
+        return config
+
+    async def resolve(*args):
+        assert not by_domain, "approved domain needed local DNS"
+        return ["8.8.8.8"]
+
+    async def send(request, route_url, config, routing):
+        assert request.url.host == ("chatgpt.com" if by_domain else "8.8.8.8")
+        assert routing.get("proxy")
+        return httpx.Response(200)
+
+    transport = oauth_http.OAuthHTTPTransport()
+    monkeypatch.setattr(transport.inner, "loader", load)
+    monkeypatch.setattr(transport.inner, "send_on_route", send)
+    monkeypatch.setattr(oauth_http, "resolve_addresses", resolve)
+    async with httpx.AsyncClient(transport=transport) as client:
+        response = await client.get("https://chatgpt.com/oauth/client.json",
+                                    extensions={"oauth_public_only": True, "cimd": True})
+    assert response.status_code == 200

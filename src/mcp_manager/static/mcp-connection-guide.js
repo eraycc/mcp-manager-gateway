@@ -8,7 +8,7 @@ function oauthGuide({isAdmin, create, signal}) {
  const step=(title,...content)=>el('section',{class:'oauth-record'},el('h3',{},title),...content);
  const node=el('div',{class:'oauth-panel oauth-guide stack'},
   step('1 · 确认网关已开启 OAuth',status,
-   el('p',{},'请管理员配置公网 HTTPS 地址 PUBLIC_URL，关闭匿名访问，在「系统设置 → MCP OAuth 认证」开启并保存。')),
+   el('p',{},'请管理员配置公网 HTTPS 地址 PUBLIC_URL，在「系统设置 → MCP OAuth 认证」开启并保存。OAuth 使用独立的 /oauth/mcp 地址，与 /mcp 的令牌/匿名访问互不影响。')),
   step('2 · 准备自己的访问令牌',available,
    el('p',{},'按 Agent 的任务选择所需服务、工具发现模式和到期时间。也可以在登录后的授权页创建令牌。'),
    el('div',{class:'oauth-row'},button('创建访问令牌',create,'primary'),button('管理访问令牌',()=>navigate('tokens')))),
@@ -36,7 +36,7 @@ function oauthGuide({isAdmin, create, signal}) {
     return;
    }
    const [metadata,tokens]=await Promise.all([
-    fetch('/.well-known/oauth-protected-resource/mcp',{signal,credentials:'omit',cache:'no-store',redirect:'error'})
+    fetch('/.well-known/oauth-protected-resource/oauth/mcp',{signal,credentials:'omit',cache:'no-store',redirect:'error'})
      .then(res=>res.ok?res.json():null),
     ownTokens(signal)
    ]);

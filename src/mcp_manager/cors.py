@@ -5,6 +5,8 @@ from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
+from .core.endpoints import MCP_PATH, OAUTH_MCP_PATH
+
 
 def validate_origins(origins):
     if not isinstance(origins, list) or any(not isinstance(x, str) for x in origins):
@@ -101,7 +103,7 @@ class GatewayCORSMiddleware:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not (
-                scope["path"].rstrip("/") == "/mcp" or scope["path"].startswith("/gateway/v1/")):
+                scope["path"].rstrip("/") in {MCP_PATH, OAUTH_MCP_PATH} or scope["path"].startswith("/gateway/v1/")):
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
         current_host = headers.get("host", "")
@@ -127,7 +129,7 @@ class GatewayCORSMiddleware:
         async def validated(scope, receive, send):
             # The SDK only supports literal origins. This outer middleware has
             # validated the dynamic policy; keep body checks in the SDK.
-            if origin and scope["path"].rstrip("/") == "/mcp":
+            if origin and scope["path"].rstrip("/") in {MCP_PATH, OAUTH_MCP_PATH}:
                 scope = dict(scope, headers=[(k, v) for k, v in scope["headers"] if k.lower() != b"origin"])
             await self.app(scope, receive, send)
 
