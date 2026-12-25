@@ -55,6 +55,9 @@ async def test_upgrade_preserves_legacy_identity_and_payload(db_settings):
                 "SELECT service_id, sort_index FROM mcp_global_order ORDER BY sort_index"
             ))
             assert stored_order.all() == [("newer", 1), ("older", 2)]
+            assert (await session.scalar(text("SELECT password_hash FROM users WHERE id='legacy-user'"))) == "synthetic"
+            assert (await session.scalar(text("SELECT user_id FROM api_tokens WHERE id='legacy-token'"))) == "legacy-user"
+            assert (await session.scalar(text("SELECT COUNT(*) FROM oauth_identity_providers WHERE enabled=0"))) == 6
             row = await session.get(McpProposal, "legacy-proposal")
             assert row.payload == {"sealed": "unchanged-marker"}
             assert row.revision == 1 and row.test_run_id is None and row.public_name is None

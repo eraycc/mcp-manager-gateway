@@ -20,7 +20,8 @@ from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, 
 router = APIRouter(prefix="/api/v1")
 USER = Depends(current_user)
 ADMIN = Depends(admin_user)
-DEFAULTS = {**oauth_policy.DEFAULTS, "title": "MCP Manager", "registration_enabled": True, "jwt_days": 30,
+DEFAULTS = {"oauth_login_enabled": False, "oauth_registration_enabled": False,
+            **oauth_policy.DEFAULTS, "title": "MCP Manager", "registration_enabled": True, "jwt_days": 30,
             "token_auth_enabled": True, "anonymous_scope_mode": "selected", "anonymous_mcp_ids": [],
             "idle_seconds": 86400, "connection_ttl_seconds": 43200, "refresh_enabled": False, "refresh_cron": "0 3 * * *",
             "bridge_heartbeat_seconds": 90, "bridge_missed_heartbeats": 3,
@@ -290,7 +291,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
         result["translation_config"] = normalize_translation_config(result["translation_config"])
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    for key in ("registration_enabled", "token_auth_enabled", "refresh_enabled", "update_auto_check",
+    for key in ("oauth_login_enabled", "oauth_registration_enabled", "registration_enabled", "token_auth_enabled", "refresh_enabled", "update_auto_check",
                 "embedded_resource.inject", "exposeNativeResources", "publishSkills", "publishMmgGuide"):
         if not isinstance(result[key], bool):
             raise HTTPException(422, key + " must be a boolean")
@@ -324,6 +325,8 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
     audit_changes = {}
     async with request.app.state.db.locked() as s:
         user = await web_authorizer(request)(s)
+        if data.get("oauth_login_enabled") is True:
+            oauth_policy.issuer(request.app.state)
         disconnected = await oauth_policy.configure(request.app.state, s, data)
         interval = await s.get(SystemSetting, "bridge_heartbeat_seconds")
         # Normalize only a still-legacy pair, under the write lock. Unrelated

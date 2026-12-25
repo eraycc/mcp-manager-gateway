@@ -19,7 +19,9 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     username: Mapped[str] = mapped_column(exact_string(64), unique=True)
     email: Mapped[str] = mapped_column(String(254), default="")
-    password_hash: Mapped[str] = mapped_column(Text)
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    display_name: Mapped[str | None] = mapped_column(String(128))
+    avatar_url: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(String(16), default="user")
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     auth_version: Mapped[int] = mapped_column(Integer, default=1)
@@ -186,7 +188,7 @@ async def get_setting(db: SessionStore, key: str, default: Any = None) -> Any:
     cached = cache.get(key)
     current = time.monotonic()
     # A cached anonymous policy must never outlive an OAuth activation on another worker.
-    fresh = key in {"token_auth_enabled", "mcp_oauth_enabled"}
+    fresh = key in {"token_auth_enabled", "mcp_oauth_enabled", "oauth_registration_enabled"}
     if not fresh and cached and cached[0] > current:
         return copy.deepcopy(cached[1])
     async with db.session() as session:
@@ -215,5 +217,6 @@ from .persistence import (  # noqa: F401
     catalog_models,
     embedding_models,
     job_models,
+    login_models,
     mcp_oauth,
 )

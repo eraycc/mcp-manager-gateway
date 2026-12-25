@@ -16,7 +16,7 @@ catalog.catalog_terms -> persistence.catalog_models persistence.derived_models
 catalog.imports -> protocol.transports
 catalog.legacy_catalog_import -> upstream_oauth.credentials
 catalog.manifest_inventory -> persistence.catalog_models
-database -> persistence.base persistence.catalog_control persistence.catalog_models persistence.embedding_models persistence.job_models persistence.mcp_oauth
+database -> persistence.base persistence.catalog_control persistence.catalog_models persistence.embedding_models persistence.job_models persistence.mcp_oauth persistence.login_models
 gateway.bridge -> protocol.tool_headers
 gateway.discovery -> catalog.directory_snapshot protocol.schema_validation search.embedding_config search.tool_index
 gateway.gateway -> catalog.catalog_operations identity.access mcp_oauth.policy persistence.oauth_grants proposals.proposals protocol.prompt_resources protocol.schema_validation protocol.skills search.embedding_config search.tool_index
@@ -25,6 +25,14 @@ gateway.resource_discovery -> protocol.prompt_resources protocol.skills search.e
 gateway.runtime -> protocol.transports
 identity.access -> audit.audit_context
 identity.identity -> audit.audit_context persistence.mcp_oauth persistence.oauth_grants
+identity_providers.bindings -> identity.access identity.identity persistence.login_models
+identity_providers.common -> identity.identity
+identity_providers.flows -> identity.access identity.identity identity.oauth_common identity.token_secrets persistence.login_models
+identity_providers.management -> identity.access identity.oauth_common identity.token_secrets persistence.login_models
+identity_providers.platforms -> identity.oauth_common persistence.login_models
+identity_providers.protocol -> identity.token_secrets
+identity_providers.registration -> identity.access identity.identity identity.oauth_common persistence.login_models
+identity_providers.transport -> upstream_oauth.oauth_http
 jobs.job_store -> audit.logs persistence.job_models
 maintenance.owner_cleanup -> persistence.catalog_control persistence.catalog_models persistence.derived_models
 maintenance.retention -> catalog.catalog_manifests persistence.catalog_models persistence.embedding_models persistence.job_models search.embeddings
@@ -34,7 +42,7 @@ mcp_oauth.authorize -> identity.access persistence.mcp_oauth
 mcp_oauth.clients -> persistence.mcp_oauth upstream_oauth.oauth_config upstream_oauth.oauth_http
 mcp_oauth.http -> identity.identity
 mcp_oauth.management -> identity.access identity.identity persistence.mcp_oauth persistence.oauth_grants
-mcp_oauth.policy -> persistence.mcp_oauth persistence.oauth_grants
+mcp_oauth.policy -> identity.oauth_common persistence.mcp_oauth persistence.oauth_grants
 mcp_oauth.providers -> persistence.mcp_oauth
 mcp_oauth.routes -> identity.access
 mcp_oauth.tokens -> identity.access persistence.mcp_oauth persistence.oauth_grants

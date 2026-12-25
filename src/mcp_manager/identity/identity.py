@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Literal
+from urllib.parse import urlsplit
 
 import jwt
 from argon2 import PasswordHasher
@@ -194,6 +195,19 @@ class UserCreate(Register):
 
 
 class ProfilePatch(Input):
+    display_name: str | None = Field(default=None, max_length=128)
+    avatar_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def valid_avatar(cls, value):
+        if value:
+            url = urlsplit(value)
+            if (url.scheme != "https" or not url.hostname or url.username is not None
+                    or "\\" in value or "#" in value or not value.isprintable()):
+                raise ValueError("Avatar must be an HTTPS URL")
+        return value
+
     username: str | None = Field(default=None, min_length=3, max_length=64, pattern=r"^\S+$")
     email: str | None = Field(default=None, max_length=254)
     current_password: str | None = None
@@ -235,10 +249,24 @@ class TokenPatch(Input):
 
 
 def verify_password(value, encoded):
+    if not encoded:
+        return False
     try:
         return hasher.verify(encoded, value)
     except VerificationError:
         return False
+
+
+async def check_email(s, email, exclude=None):
+    value = (email or "").strip()
+    if value:
+        statement = select(User.id).where(func.lower(func.trim(User.email)) == value.lower())
+        if exclude:
+            statement = statement.where(User.id != exclude)
+        with s.no_autoflush:
+            if await s.scalar(statement.limit(1)):
+                raise HTTPException(409, "邮箱已被使用。可更换邮箱创建独立账户，或先登录原账户再绑定。")
+    return value
 
 
 async def commit_user(s):
@@ -271,7 +299,10 @@ async def bootstrap(request: Request):
     db = request.app.state.db
     async with db.session() as s:
         initialized = bool(await s.scalar(select(func.count()).select_from(User)))
+    providers = getattr(request.app.state, "login_providers", None)
     return {"initialized": initialized,
+            "oauth_providers": await providers(db) if initialized and providers else [],
+            "oauth_registration_enabled": await get_setting(db, "oauth_registration_enabled", False),
             "mcp_oauth_enabled": await get_setting(db, "mcp_oauth_enabled", False),
             "registration_enabled": await get_setting(db, "registration_enabled", True),
             "title": await get_setting(db, "title", "MCP Manager")}
@@ -295,7 +326,7 @@ async def register(data: Register, request: Request):
         if setting and not setting.value:
             raise HTTPException(403, "Registration is disabled")
         count = await s.scalar(select(func.count()).select_from(User))
-        user = User(username=data.username, email=data.email, password_hash=encoded,
+        user = User(username=data.username, email=await check_email(s, data.email), password_hash=encoded,
                     role="admin" if count == 0 else "user")
         s.add(user)
         await commit_user(s)
@@ -325,6 +356,7 @@ async def login(data: Login, request: Request, response: Response):
         ) if candidate else None
     verified = bool(
         snapshot
+        and snapshot[1]
         and not snapshot[3]
         and await _password_call(request, "verify", data.password, snapshot[1])
     )
@@ -344,24 +376,29 @@ async def login(data: Login, request: Request, response: Response):
             or user.auth_version != snapshot[2]
         ):
             raise HTTPException(401, "Invalid username or password")
-        expiry = now() + timedelta(days=float(days)) if days else None
-        session = AuthSession(
-            id=uid(), user_id=user.id, auth_version=user.auth_version, expires_at=expiry,
-            ip_address=request.client.host[:64] if request.client else None,
-            user_agent=(request.headers.get("user-agent") or "")[:1024] or None,
-        )
-        s.add(session)
-        bind_actor(request, user)
-        payload = {"sub": user.id, "jti": session.id, "iss": ISSUER, "aud": AUDIENCE, "iat": now()}
-        if expiry:
-            payload["exp"] = expiry
-        encoded = jwt.encode(payload, config.jwt_secret, algorithm="HS256")
-        csrf = secrets.token_urlsafe(32)
-        max_age = int(float(days) * 86400) if days else 10 * 365 * 86400
-        for name, value, http_only in (("mcp_session", encoded, True), ("mcp_csrf", csrf, False)):
-            response.set_cookie(name, value, httponly=http_only, secure=config.cookie_secure,
-                                samesite="lax", max_age=max_age, path="/")
+        issue_session(s, request, response, user, days)
         return public(user)
+
+
+def issue_session(s, request, response, user, days):
+    config = request.app.state.config
+    expiry = now() + timedelta(days=float(days)) if days else None
+    session = AuthSession(
+        id=uid(), user_id=user.id, auth_version=user.auth_version, expires_at=expiry,
+        ip_address=request.client.host[:64] if request.client else None,
+        user_agent=(request.headers.get("user-agent") or "")[:1024] or None,
+    )
+    s.add(session)
+    bind_actor(request, user)
+    payload = {"sub": user.id, "jti": session.id, "iss": ISSUER, "aud": AUDIENCE, "iat": now()}
+    if expiry:
+        payload["exp"] = expiry
+    encoded = jwt.encode(payload, config.jwt_secret, algorithm="HS256")
+    csrf = secrets.token_urlsafe(32)
+    max_age = int(float(days) * 86400) if days else 10 * 365 * 86400
+    for name, value, http_only in (("mcp_session", encoded, True), ("mcp_csrf", csrf, False)):
+        response.set_cookie(name, value, httponly=http_only, secure=config.cookie_secure,
+                            samesite="lax", max_age=max_age, path="/")
 
 
 CURRENT_USER = Depends(current_user)
@@ -397,9 +434,9 @@ async def update_me(data: ProfilePatch, request: Request, user=CURRENT_USER):
             candidate = await session.get(User, user.id)
             password_snapshot = (candidate.password_hash, candidate.auth_version) if candidate else None
         if (
-            not data.current_password
-            or password_snapshot is None
-            or not await _password_call(request, "verify", data.current_password, password_snapshot[0])
+            password_snapshot is None
+            or (password_snapshot[0] and (not data.current_password
+                or not await _password_call(request, "verify", data.current_password, password_snapshot[0])))
         ):
             raise HTTPException(400, "Current password is incorrect")
         encoded = await _password_call(request, "hash", data.password)
@@ -413,7 +450,9 @@ async def update_me(data: ProfilePatch, request: Request, user=CURRENT_USER):
             target.auth_version += 1
             own = await s.get(AuthSession, request.state.session_id)
             own.auth_version = target.auth_version
-        for key in ("username", "email"):
+        if "email" in values and values["email"] != target.email:
+            values["email"] = await check_email(s, values["email"], target.id)
+        for key in ("username", "email", "display_name", "avatar_url"):
             if key in values:
                 setattr(target, key, values[key])
         await commit_user(s)
@@ -519,6 +558,7 @@ async def create_user(data: UserCreate, request: Request, user=ADMIN_USER):
     encoded = await _password_call(request, "hash", data.password)
     async with request.app.state.db.locked() as s:
         await revalidate_user(request, s, require_admin=True)
+        values["email"] = await check_email(s, values["email"])
         target = User(**values, password_hash=encoded)
         s.add(target)
         await commit_user(s)
@@ -560,6 +600,8 @@ async def patch_user(user_id: str, data: UserPatch, request: Request, user=ADMIN
         enrich(details={"changed_fields": sorted(values), "changes": {
             key: {"old": getattr(target, key), "new": value} for key, value in values.items()
             if key in {"role", "disabled", "scope_mode", "mcp_ids"}}})
+        if "email" in values and values["email"] != target.email:
+            values["email"] = await check_email(s, values["email"], target.id)
         for key, value in values.items():
             setattr(target, key, value)
         if data.password:
