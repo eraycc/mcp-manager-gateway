@@ -20,11 +20,11 @@
 | [GitHub OAuth Apps](https://github.com/settings/developers) | 填写 Homepage URL、Authorization callback URL、Client ID 与 Client Secret。申请 `user:email` | 数字 `id`，尝试获取已验证的主邮箱 |
 | [LinuxDO Connect](https://connect.linux.do/) | 登记回调，最低信任等级可设 0 至 4，账号必须启用且未被禁言 | `id`，邮箱可留空 |
 | [Discord](https://discord.com/developers/applications) | 在 OAuth2 Redirects 登记回调，使用应用客户端凭据和 `identify email` 范围 | `/users/@me` 返回的 `id` |
-| [Telegram](https://core.telegram.org/bots/telegram-login) | 在 BotFather 的 Web Login 配置站点及回调，使用 OIDC Client ID 和 Client Secret。不要填写 Bot Token | 从校验后的 ID Token 读取 `sub`，不需要单独的 UserInfo 端点 |
+| [Telegram](https://core.telegram.org/bots/telegram-login) | 在 BotFather 的 Web Login 登记精确回调 URI（须与 MMG 显示的一致），Client ID 是 bot id，使用 OIDC 客户端凭据，不要填写 Bot Token | 从校验后的 ID Token 读取不透明 `sub`，不需要单独的 UserInfo 端点，不提供邮箱 |
 | [微信开放平台](https://open.weixin.qq.com/) | 申请具备登录权限的网站应用，登记回调域名，填写 AppID、AppSecret。走 `snsapi_login` 扫码流程 | 当前应用的 `openid`，不使用昵称或跨应用 UnionID 自动合并账号 |
 | OpenID Connect | 在身份平台登记授权码客户端。填写 Issuer 或 Discovery URL，自动发现后核对端点，范围包含 `openid` | 验签并检查签发者、受众、时间及 nonce，以 `sub` 标识用户 |
 
-平台标识对应 `github`、`linuxdo`、`discord`、`telegram`、`wechat`、`oidc`。以控制台生成的完整回调地址为准。内置固定平台的协议端点由模板维护。通用 OIDC 支持填写自有签发者。预设可以停用，不能删除。
+平台标识对应 `github`、`linuxdo`、`discord`、`telegram`、`wechat`、`oidc`。以控制台生成的完整回调地址为准。内置平台的协议与端点在配置弹窗中完整显示并可手动修改（平台调整端点时可迅速跟进），弹窗底部可重置为预设默认值；未手动修改的字段始终跟随模板更新。通用 OIDC 支持填写自有签发者。预设可以停用，不能删除。身份平台列表与登录/注册页按钮均按「显示顺序」排序（小数字在前，相同则按平台标识），登录页只显示已启用的平台。
 
 ## 自定义 OAuth 或 OIDC 平台
 
@@ -66,8 +66,8 @@
 ## 排障与升级
 
 - 登录按钮缺失时检查总开关、平台开关、初始化状态。注册页另需第三方注册开关。
-- 登录流程有 10 分钟时限，首次建号确认页有 15 分钟时限。浏览器切换、会话变化、重复回调和平台配置变更都可能使流程失效。请从原浏览器重新发起。
-- OIDC 失败时核对 issuer 尾斜杠、客户端 ID、签名公钥、服务器时钟及 nonce 支持。支持 RS256、ES256 和 EdDSA。发现失败时检查根证书、DNS 和直连条件。
+- 登录流程有 30 分钟时限，首次建号确认页有 15 分钟时限。浏览器切换、会话变化、重复回调和平台配置变更都可能使流程失效。请从原浏览器重新发起。
+- OIDC 失败时核对 issuer 尾斜杠、客户端 ID、签名公钥、服务器时钟及 nonce 支持。支持 RS256、ES256、ES256K 和 EdDSA。Telegram 例外：其重定向流程不回 nonce，MMG 已适配，无需处理。发现失败时检查根证书、DNS 和直连条件。
 - 如果从 MCP 客户端跳到登录入口，完成登录后仍需确认[令牌授权](mcp-oauth.md)。登录绑定和 MCP 令牌授权可以分别撤销。
 - 迁移 `0015` 新增四张表，保留已有用户密码及令牌。SQLite 迁移使用原生 DROP COLUMN，需 SQLite 3.35 或以上。升级前备份主库和加密配置。存在无密码用户时禁止直接降级。先设置密码并另行备份绑定数据，降级会删除第三方平台与绑定表。
-- 通过[审计日志](audit-logs.md)定位配置和绑定变更。排障时不要发送登录回调原文、验证码、密钥或会话 Cookie。
+- 通过[审计日志](audit-logs.md)定位配置和绑定变更。登录/绑定失败时查看 `identity.oauth_login_failed` 的 `reason_code` 定位阶段：`token_error_*` 为平台拒绝换令牌，`jwks_*`/`id_token_*` 为 ID Token 校验，`transport_*`/`http_*`/`mime_*` 为网络或响应格式。排障时不要发送登录回调原文、验证码、密钥或会话 Cookie；密钥一旦泄漏（如发到聊天里），立即在平台侧轮换并更新 MMG 配置，已有绑定不受影响。

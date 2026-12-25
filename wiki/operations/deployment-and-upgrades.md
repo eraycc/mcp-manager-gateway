@@ -39,11 +39,16 @@ docker compose up -d
 
 反向代理应转发：
 
-- `/mcp`；
+- `/mcp` 与 `/oauth/mcp`；
 - `/gateway/v1`；
 - `/api`；
+- `/.well-known/` 下的 OAuth 发现文档；
 - Web 控制台静态资源；
 - 使用 CIMD 时，公开 `/oauth/client-metadata.json`，并保证浏览器可访问 OAuth 回调。
+
+反向代理还应传递 `proxy_set_header X-Forwarded-Proto https;`（TLS 在代理终止时），否则应用看到的 scheme 是 http，OAuth 授权与令牌端点可能提示 `HTTPS required`；宝塔反代默认配置常漏这一行。
+
+注意宝塔等面板默认常有点文件拒绝或 ACME 专用规则，会拦截 `/.well-known/`。公网部署启用 MCP OAuth 前，确认站点规则和 WAF/防火墙放行 `/.well-known/oauth-protected-resource/oauth/mcp` 与 `/.well-known/oauth-authorization-server` 并转发到 MMG，同时保留 `/.well-known/acme-challenge/` 的证书验证路径。两个地址都应返回 JSON；返回 404 时客户端无法完成 OAuth 发现，DCR/CIMD 都会不可用。
 
 Nginx 与 `PUBLIC_URL` 的完整示例见 [OAuth 与公网 HTTPS](../guides/oauth.md#公网-https-与-nginx)。
 
@@ -117,3 +122,5 @@ mmg upgrade
 同一个 `mmg` 可能来自 uv tool、pip 虚拟环境、源码 checkout、系统包或 Docker 镜像。运行中的程序无法可靠判断哪个工具拥有它，也不应擅自修改宿主 Python 或容器层。
 
 因此包升级由安装工具负责，MMG CLI 只管理应用运行和数据迁移。
+
+部署后自检：`curl https://<域名>/.well-known/oauth-authorization-server` 与 `curl https://<域名>/.well-known/oauth-protected-resource/oauth/mcp` 均应返回 JSON（开启 MCP OAuth 时）；返回 404 多为反向代理/防火墙拦截 `/.well-known/`。

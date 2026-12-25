@@ -80,7 +80,7 @@ OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时�
 
 **第三方账号登录**支持 GitHub、LinuxDO、Discord、Telegram、微信网站扫码、OpenID Connect 和自定义 OAuth 平台。在「系统设置 → 第三方登录」配置平台。登录和注册独立控制，默认关闭。已有用户可在个人资料中绑定。[接入与账号恢复](wiki/guides/third-party-login.md) · [模块边界与维护路径](wiki/development/module-layout.md)
 
-**MCP 客户端登录**默认关闭。配置公网 HTTPS `PUBLIC_URL`，关闭匿名访问后，在「系统设置 → MCP OAuth 认证」启用。打开「个人资料 → 连接 MCP 客户端 → OAuth MCP 认证」复制接入地址，在 Agent 客户端选择 OAuth。授权时绑定本人的访问令牌，没有可用令牌可当场创建，无需向客户端粘贴令牌明文。修改权限即时生效，在访问令牌页可单独解绑。关闭总开关将撤销全部授权。[客户端登录指南](wiki/guides/mcp-oauth.md) · [增量测试](wiki/development/testing.md)
+**MCP 客户端登录**默认关闭。配置公网 HTTPS `PUBLIC_URL` 后，在「系统设置 → MCP OAuth 认证」启用；OAuth 客户端连接独立的 `/oauth/mcp` 地址，与 `/mcp` 的令牌/匿名访问互不影响，可同时开启。公网部署需确认反向代理与防火墙放行 `/.well-known/` 发现地址。打开「个人资料 → 连接 MCP 客户端 → OAuth MCP 认证」复制接入地址，在 Agent 客户端选择 OAuth。授权时绑定本人的访问令牌，没有可用令牌可当场创建，无需向客户端粘贴令牌明文。修改权限即时生效，在访问令牌页可单独解绑。关闭总开关将撤销全部授权。[客户端登录指南](wiki/guides/mcp-oauth.md) · [增量测试](wiki/development/testing.md)
 
 ### 备份
 
