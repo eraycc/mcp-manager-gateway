@@ -164,7 +164,7 @@ jobs:
         with:
           tag_name: v${{ needs.check-version.outputs.local_version }}
           name: v${{ needs.check-version.outputs.local_version }}
-          file: notes.md
+          body_path: notes.md
           files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
