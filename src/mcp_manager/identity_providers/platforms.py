@@ -21,6 +21,8 @@ TEMPLATES = {
         "token_endpoint": "https://github.com/login/oauth/access_token",
         "userinfo_endpoint": "https://api.github.com/user", "scopes": "user:email",
         "auth_style": "post", "username_field": "login",
+        # GitHub returns this RFC 9207 iss in authorization callbacks.
+        "issuer": "https://github.com/login/oauth",
     },
     "linuxdo": {
         "authorization_endpoint": "https://connect.linux.do/oauth2/authorize",
@@ -104,8 +106,33 @@ def public_url(url):
     return parsed
 
 
+def customized_fields(row):
+    value = row.settings.get("_customized", [])
+    return [key for key in value if isinstance(key, str)] if isinstance(value, list) else []
+
+
 def options(row):
-    return Options(**(TEMPLATES.get(row.preset_key, {}) | row.settings))
+    template = TEMPLATES.get(row.preset_key, {})
+    stored = {k: v for k, v in row.settings.items() if k != "_customized"}
+    if row.preset_key in TEMPLATES and row.preset_key != "oidc":
+        # Preset protocol fields follow the template unless the admin
+        # explicitly customized them. Stored settings are a full config dump
+        # from save time; without this, a template fix (such as GitHub's
+        # issuer) would stay shadowed on existing deployments, while an
+        # admin's deliberate override (platform moved an endpoint) sticks
+        # until reset. The generic OIDC preset is excluded because its
+        # endpoints are admin-configured.
+        customized = set(customized_fields(row))
+        return Options(**(stored | {k: v for k, v in template.items() if k not in customized}))
+    return Options(**(template | stored))
+
+
+def preset_defaults(row):
+    template = TEMPLATES.get(row.preset_key, {})
+    if not template:
+        return {}
+    defaults = Options(**template).model_dump()
+    return {key: defaults[key] for key in template}
 
 
 def callback(state, slug):
@@ -126,6 +153,7 @@ def admin_view(state, row, count):
     return visible(row) | options(row).model_dump() | {
         "enabled": row.enabled, "has_client_secret": bool(row.client_secret_encrypted),
         "binding_count": count, "callback_url": url, "revision": row.revision,
+        "customized": customized_fields(row), "preset_defaults": preset_defaults(row),
     }
 
 
@@ -148,15 +176,13 @@ def validate(row, changes, count):
     except (ValueError, ValidationError):
         raise HTTPException(422, "请检查 HTTPS 地址、字段路径和平台参数") from None
     changed = {key for key in changes if getattr(old, key) != getattr(cfg, key)}
-    if row.preset_key not in {"custom", "oidc"}:
-        editable = EDITABLE | ({"min_trust_level"} if row.preset_key == "linuxdo" else set())
-        if changed - editable:
-            raise HTTPException(422, "预设协议不可修改，请新建自定义平台")
-    if count and changed & IDENTITY:
+    if count and changed & {"protocol", "client_id", "user_id_field"}:
         raise HTTPException(409, "已有绑定，修改身份来源请新建平台")
     if ((cfg.protocol == "oidc" and cfg.user_id_field != "sub")
             or (row.preset_key == "oidc" and cfg.protocol != "oidc")):
         raise HTTPException(422, "OIDC 必须以 sub 识别用户")
+    if row.preset_key not in {"custom", "oidc"} and cfg.protocol != old.protocol:
+        raise HTTPException(422, "预设平台不可切换登录协议")
     if not cfg.user_id_field or (cfg.auth_style == "none" and not cfg.use_pkce):
         raise HTTPException(422, "须指定身份字段，公共客户端必须启用 PKCE")
     if row.enabled:
@@ -169,7 +195,13 @@ def validate(row, changes, count):
                 raise HTTPException(422, "OIDC 需要 issuer、JWKS 和 openid 范围")
         elif not cfg.userinfo_endpoint:
             raise HTTPException(422, "请填写用户信息端点")
-    return cfg.model_dump()
+    result = cfg.model_dump()
+    template = TEMPLATES.get(row.preset_key, {})
+    if template and row.preset_key != "oidc":
+        customized = sorted(key for key in template if result[key] != Options(**template).model_dump()[key])
+        if customized:
+            result["_customized"] = customized
+    return result
 
 
 async def flag(session, key):

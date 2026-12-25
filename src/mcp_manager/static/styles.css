@@ -315,3 +315,7 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
  .service-table .actions button,.profile-service-list .actions button{min-height:44px}
  .service-table .pagination,.profile-service-list .pagination{gap:6px}
 }
+
+.settings-save{justify-content:flex-start}
+.settings-save button{width:auto}
+.idp-panel .settings-save .primary{margin-left:0}

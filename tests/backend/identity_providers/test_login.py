@@ -188,3 +188,87 @@ async def test_third_party_login_resumes_mcp_consent(db_app, remote):
     assert callback.headers["location"] == consent
     preview = await web.get("/api/v1/oauth-consent", params={"request_id": request_id})
     assert preview.json()["username"] == "admin" and preview.json()["client_name"] == "External tool"
+
+
+async def test_github_callback_with_iss_and_stale_stored_settings(db_app, monkeypatch):
+    """GitHub sends RFC 9207 iss; preset issuer must come from the template.
+
+    Regression: the GitHub template omitted issuer, and settings saved before
+    the fix store the full config (including the empty issuer), so a
+    template-only fix would stay shadowed on existing deployments.
+    """
+    from mcp_manager.identity_providers import protocol
+    from mcp_manager.persistence.login_models import Provider
+
+    async def respond(url, **kwargs):
+        if url.endswith("/login/oauth/access_token"):
+            assert kwargs["data"]["code_verifier"]
+            return {"access_token": "test-only", "token_type": "bearer"}
+        if url.endswith("/user/emails"):
+            return [{"email": "octo@example.org", "primary": True, "verified": True}]
+        assert url.endswith("/user")
+        return {"id": 4242, "login": "octo", "name": "Octo", "avatar_url": "https://avatars.example.org/4242"}
+
+    monkeypatch.setattr(protocol, "request_json", respond)
+    web = db_app.web
+    db_app.app.state.config.public_url = ORIGIN
+    web.base_url = "https://test"
+    rows = {p["slug"]: p for p in (await web.get(ADMIN)).json()["items"]}
+    github_id = rows["github"]["id"]
+    config = {"client_id": "app", "client_secret": "sample-test-only", "enabled": True}
+    assert (await web.patch(ADMIN + "/" + github_id, json=config)).status_code == 200
+    assert (await web.patch(SETTINGS, json={"oauth_login_enabled": True})).status_code == 200
+    # Simulate settings persisted by a build whose GitHub template had no issuer.
+    async with db_app.db.locked() as session:
+        row = await session.get(Provider, github_id)
+        row.settings = row.settings | {"issuer": ""}
+    assert (await web.get(ADMIN + "/" + github_id)).json()["issuer"] == "https://github.com/login/oauth"
+
+    async def bind_with_iss(iss):
+        start = await web.post(ME + "/" + github_id + "/start", json={"current_password": "password12345"})
+        assert start.status_code == 200, start.text
+        state = parse_qs(urlsplit(start.json()["url"]).query)["state"][0]
+        return await web.get(ROOT + "/github/callback",
+                             params={"state": state, "code": "sample", "iss": iss})
+
+    result = await bind_with_iss("https://github.com/login/oauth")
+    assert result.status_code == 302 and result.headers["location"] == "/#/profile"
+    items = (await web.get(ME)).json()["items"]
+    assert [(x["provider"]["slug"], x["provider_user_id"]) for x in items] == [("github", "4242")]
+    # A foreign iss is still rejected; the fix must not skip the check.
+    rejected = await bind_with_iss("https://evil.example.org")
+    assert rejected.status_code == 400
+
+
+async def test_preset_protocol_editable_and_resettable(db_app):
+    web = db_app.web
+    await configure(db_app)
+    rows = {p["slug"]: p for p in (await web.get(ADMIN)).json()["items"]}
+    github = rows["github"]
+    assert github["preset_defaults"]["authorization_endpoint"] == github["authorization_endpoint"]
+    assert github["customized"] == []
+    path = ADMIN + "/" + github["id"]
+    changed = await web.patch(path, json={
+        "authorization_endpoint": "https://github.example.org/login/oauth/authorize",
+        "scopes": "read:user"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["authorization_endpoint"].startswith("https://github.example.org/")
+    assert set(changed.json()["customized"]) == {"authorization_endpoint", "scopes"}
+    reset = await web.patch(path, json=github["preset_defaults"])
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["authorization_endpoint"] == github["authorization_endpoint"]
+    assert reset.json()["customized"] == []
+
+
+async def test_provider_sort_order_applies_everywhere(db_app):
+    web = db_app.web
+    await configure(db_app)
+    rows = {p["slug"]: p for p in (await web.get(ADMIN)).json()["items"]}
+    for slug, order in (("telegram", 1), ("github", 1), ("discord", 5)):
+        assert (await web.patch(ADMIN + "/" + rows[slug]["id"], json={
+            "sort_order": order, "client_id": "app", "client_secret": "sample-test-only",
+            "enabled": True})).status_code == 200
+    items = (await web.get(ADMIN)).json()["items"]
+    assert [p["slug"] for p in items[:3]] == ["github", "telegram", "discord"]
+    providers = (await web.get(BOOT)).json()["oauth_providers"]
+    assert [p["slug"] for p in providers] == ["github", "telegram", "discord"]

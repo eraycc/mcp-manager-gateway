@@ -71,8 +71,8 @@ function policyEditor(policy){
 }
 
 function editor(row,origin,reload){
- const custom=!row||row.preset_key==='custom',advanced=custom||row.preset_key==='oidc';
- const controls={},sections=[],policy=advanced?policyEditor(row?.access_policy):null;
+ const custom=!row||row.preset_key==='custom';
+ const controls={},sections=[],policy=policyEditor(row?.access_policy);
  const add=(key,title,value='',type='text')=>{
   const current=row?.[key]??value;
   const control=Array.isArray(type)?selectField(title,current,type):type==='check'?check(title,current):field(title,current,type);
@@ -114,7 +114,7 @@ function editor(row,origin,reload){
   el('small',{class:'muted'},row?.has_client_secret?'密钥已加密保存。留空保持不变。':'密钥保存后无法查看。请先核对回调，再保存并启用平台。'));
  controls.client_secret.input.autocomplete='new-password';
  if(row?.preset_key==='linuxdo')sections.push(add('min_trust_level','最低信任等级',0,'number'));
- if(advanced){
+ {
   sections.push(el('h3',{},'协议与端点'),group(add('protocol','登录协议','oauth2',[['oauth2','OAuth 2.0'],['oidc','OpenID Connect']]),
    add('auth_style','令牌端点认证','basic',['basic','post','none'])),
    add('use_pkce','使用 PKCE S256',true,'check'),
@@ -145,18 +145,24 @@ function editor(row,origin,reload){
    toggle();
   };
   toggle();
- }else{
-  sections.push(el('details',{},el('summary',{},'查看预设协议与端点'),
-   el('pre',{},[row.authorization_endpoint,row.token_endpoint,row.userinfo_endpoint||row.jwks_uri,row.scopes].join('\n'))));
  }
- if(policy)sections.push(policy.node);
+ sections.push(policy.node);
+ if(row&&row.preset_key!=='custom'&&Object.keys(row.preset_defaults||{}).length){
+  sections.push(el('div',{class:'idp-guide'},
+   el('small',{class:'muted'},row.customized?.length?'协议字段已手动修改（'+row.customized.join('、')+'），与预设不一致。':'协议字段与预设一致。'),
+   button('重置为预设默认值',()=>{
+    if(!confirm('将协议与端点字段恢复为预设默认值？保存后生效。'))return;
+    write(row.preset_defaults);
+    toast('已填入预设默认值，保存后生效');
+   })));
+ }
  formDialog(row?'配置 '+row.name:'新增身份平台',sections,async()=>{
   const body={};
   for(const [k,{type,input}] of Object.entries(controls)){
    if(row&&k==='slug')continue;
    body[k]=type==='check'?input.checked:type==='number'?Number(input.value):k==='client_secret'?input.value:input.value.trim();
   }
-  if(policy)body.access_policy=policy.value();
+  body.access_policy=policy.value();
   if(row)body.revision=row.revision;
   if(row?.enabled&&!body.enabled&&row.binding_count&&!confirm('停用后有 '+row.binding_count+' 个绑定账号无法通过该平台登录，仍然停用吗？'))throw Error('配置未变更');
   await api(path+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body});
@@ -181,7 +187,8 @@ export function identitySettings(original,fields,signal){
   count.textContent=result.items.filter(p=>p.enabled).length+' / '+result.items.length+' 已启用';
   overview.replaceChildren(origin?copyRow('公开地址 PUBLIC_URL',origin):el('p',{class:'notice'},'请先设置公网 HTTPS 的 PUBLIC_URL，再启用第三方登录。'),
    el('small',{class:'muted'},origin.startsWith('http:')?'仅用于本机开发，请勿作为生产配置。':'修改公开地址后，请同步更新每个平台登记的回调地址。'));
-  grid.replaceChildren(...result.items.map(p=>{
+  const items=[...result.items].sort((a,b)=>a.sort_order-b.sort_order||a.slug.localeCompare(b.slug));
+  grid.replaceChildren(...items.map(p=>{
    const state=p.enabled?'已启用':p.client_id?'已停用':'待配置';
    const change=async()=>{
     if(p.enabled&&p.binding_count&&!confirm('停用将影响 '+p.binding_count+' 个账号的后续登录。已有会话和绑定将保留。继续吗？'))return;
@@ -204,6 +211,6 @@ export function identitySettings(original,fields,signal){
   el('div',{class:'idp-grid'},toggle('oauth_login_enabled','启用第三方登录','允许已绑定账号登录，关闭后保留绑定和已有会话。'),
    toggle('oauth_registration_enabled','允许第三方注册','独立于密码注册。关闭后新用户须先登录已有账号再绑定。')),
   overview,el('small',{class:'muted'},'以上开关由「保存设置」生效。下方的平台配置单独保存。')),
-  el('div',{class:'idp-line'},el('h2',{},'身份平台'),count,button('新增身份平台',()=>editor(null,origin,load),'primary')),grid);
+  el('div',{class:'idp-line idp-platforms-head'},el('h2',{},'身份平台'),count,button('新增身份平台',()=>editor(null,origin,load),'primary')),grid);
  return {node,activate(){if(!started){started=true;run(load)}}};
 }

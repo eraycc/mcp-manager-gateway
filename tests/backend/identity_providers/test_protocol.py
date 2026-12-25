@@ -119,3 +119,44 @@ async def test_discovery_mapping_and_issuer(monkeypatch):
         await protocol.discover(base)
     with pytest.raises(ValueError):
         await protocol.discover("https://169.254.169.254/")
+
+
+async def test_telegram_real_world_shape(monkeypatch):
+    """Telegram's redirect flow never echoes nonce and wants bot_id.
+
+    Measured live by Clark 2026-12-26: consent succeeds on Telegram, then
+    the callback failed generic authentication. The id_token carries no
+    nonce claim, and the authorization request must include bot_id for
+    the token response to include an id_token at all.
+    """
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    row = platform("telegram")
+    flow = SimpleNamespace(redirect_uri="https://mmg.example.org/api/auth/oauth/telegram/callback",
+                           nonce="flow", code_verifier_encrypted="test")
+    query = parse_qs(urlsplit(protocol.authorization_url(row, flow, "state", "v" * 64)).query)
+    assert query["client_id"] == ["app"]
+    assert set(query) == {"client_id", "redirect_uri", "response_type", "scope", "state",
+                          "code_challenge", "code_challenge_method"}
+    current = int(time())
+    id_token = jwt.encode({"sub": "501", "iss": "https://oauth.telegram.org", "aud": "app",
+                           "iat": current, "exp": current + 30, "name": "Guest",
+                           "preferred_username": "guest"},
+                          private, algorithm="RS256", headers={"kid": "test"})
+
+    async def mock(url, **kwargs):
+        if url.endswith("/jwks.json"):
+            return {"keys": [key | {"kid": "test", "alg": "RS256"}]}
+        assert url.endswith("/token")
+        # Telegram wants client_id in the form body as well as Basic auth
+        # with verbatim (not url-encoded) credentials.
+        assert kwargs["data"]["client_id"] == "app"
+        import base64 as b64
+        assert kwargs["headers"]["Authorization"] == "Basic " + b64.b64encode(b"app:fixture").decode()
+        return {"access_token": "mock", "token_type": "bearer", "id_token": id_token}
+
+    monkeypatch.setattr(protocol, "request_json", mock)
+    monkeypatch.setattr(protocol, "decrypt_token_secret", lambda *args: "fixture")
+    state = SimpleNamespace(config=None)
+    subject, profile = await protocol.exchange(state, row, flow, "demo")
+    assert subject == "501" and profile["username"] == "guest"

@@ -19,7 +19,7 @@ function start(provider){
 }
 
 export function signInButtons(bootstrap,register){
- const providers=bootstrap.oauth_providers||[];
+ const providers=[...(bootstrap.oauth_providers||[])].sort((a,b)=>a.sort_order-b.sort_order||a.slug.localeCompare(b.slug));
  if(!providers.length||register&&!bootstrap.oauth_registration_enabled)return null;
  const action=register?'注册':'登录';
  const grid=el('div',{class:'idp-buttons'});

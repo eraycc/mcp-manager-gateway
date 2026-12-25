@@ -70,7 +70,7 @@ def apply(state, row, data, count):
     secret = data.pop("client_secret", "")
     if not isinstance(secret, str) or len(secret) > 4096 or (secret and not secret.strip()):
         raise HTTPException(422, "密钥格式不正确")
-    if (not secret and row.client_secret_encrypted and row.preset_key in {"oidc", "custom"}
+    if (not secret and row.client_secret_encrypted
             and data.get("token_endpoint", row.settings.get("token_endpoint")) != row.settings.get("token_endpoint")):
         raise HTTPException(422, "变更令牌端点时请重新填写密钥")
     if secret:

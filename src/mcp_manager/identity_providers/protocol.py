@@ -24,7 +24,11 @@ def authorization_url(row, flow, state, verifier):
     if cfg.use_pkce:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         params.update(code_challenge=challenge, code_challenge_method="S256")
-    if cfg.protocol == "oidc":
+    if cfg.protocol == "oidc" and row.preset_key != "telegram":
+        # Telegram's manual OIDC guide (and new-api's provider) send exactly
+        # client_id/redirect_uri/response_type/scope/state/code_challenge;
+        # extra bot_id/nonce parameters switch it into the widget-style flow
+        # whose codes do not exchange the same way.
         params["nonce"] = flow.nonce
     return cfg.authorization_endpoint + ("&" if "?" in cfg.authorization_endpoint else "?") + urlencode(params)
 
@@ -57,11 +61,11 @@ async def discover(url):
     return result
 
 
-async def claims(state, cfg, encoded, nonce):
+async def claims(state, cfg, encoded, nonce, require_nonce=True):
     header = jwt.get_unverified_header(encoded)
     alg = header.get("alg")
-    if alg not in ("RS256", "ES256", "EdDSA") or header.get("crit"):
-        raise ExchangeError
+    if alg not in ("RS256", "ES256", "ES256K", "EdDSA") or header.get("crit"):
+        raise ExchangeError("id_token_alg_" + str(alg)[:16])
     if not hasattr(state, "login_keys"):
         state.login_keys = {}
     cache = state.login_keys
@@ -75,21 +79,22 @@ async def claims(state, cfg, encoded, nonce):
     if age > 600 or (not matching(keys) and age > 30):
         jwks = await request_json(cfg.jwks_uri)
         if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
-            raise ExchangeError
+            raise ExchangeError("jwks_shape")
         keys = jwks["keys"]
         if len(cache) >= 64:
             del cache[next(iter(cache))]
         cache[cfg.jwks_uri] = time.monotonic(), keys
     candidates = matching(keys)
-    if len(candidates) != 1 or candidates[0].get("kty") != {"RS256": "RSA", "ES256": "EC", "EdDSA": "OKP"}[alg]:
-        raise ExchangeError
+    if len(candidates) != 1 or candidates[0].get("kty") != {"RS256": "RSA", "ES256": "EC", "ES256K": "EC", "EdDSA": "OKP"}[alg]:
+        raise ExchangeError(f"jwks_no_matching_key_{len(candidates)}")
     key = jwt.PyJWK.from_dict(candidates[0], algorithm=alg)
+    required = ["iat", "exp", "aud", "iss", "sub"] + (["nonce"] if require_nonce else [])
     profile = jwt.decode(encoded, key.key, algorithms=[alg], audience=cfg.client_id, issuer=cfg.issuer,
-                         options={"require": ["iat", "exp", "aud", "iss", "sub", "nonce"]}, leeway=30)
+                         options={"require": required}, leeway=30)
     aud = profile["aud"]
-    if (profile["nonce"] != nonce or profile["iss"] != cfg.issuer
+    if (profile.get("nonce", nonce) != nonce or profile["iss"] != cfg.issuer
             or ((isinstance(aud, list) and len(aud) > 1 or "azp" in profile) and profile.get("azp") != cfg.client_id)):
-        raise ExchangeError
+        raise ExchangeError("id_token_claims_mismatch")
     return profile
 
 
@@ -176,7 +181,15 @@ async def exchange(state, row, flow, code):
     data = {"grant_type": "authorization_code", "code": code, "redirect_uri": flow.redirect_uri}
     headers = {}
     if cfg.auth_style == "basic":
-        credentials = quote_plus(cfg.client_id) + ":" + quote_plus(secret)
+        if row.preset_key == "telegram":
+            # Telegram documents base64(client_id:client_secret) verbatim and
+            # also expects client_id in the form body (see its manual OIDC
+            # guide and new-api's provider); url-encoding the credentials or
+            # omitting the body field makes its token endpoint reject us.
+            credentials = cfg.client_id + ":" + secret
+            data["client_id"] = cfg.client_id
+        else:
+            credentials = quote_plus(cfg.client_id) + ":" + quote_plus(secret)
         headers["Authorization"] = "Basic " + base64.b64encode(credentials.encode()).decode()
     else:
         data["client_id"] = cfg.client_id
@@ -187,11 +200,20 @@ async def exchange(state, row, flow, code):
         if not data["code_verifier"]:
             raise ExchangeError
     token = await request_json(cfg.token_endpoint, data=data, headers=headers)
-    if not isinstance(token, dict) or token.get("error") or token.get("token_type", "bearer").lower() != "bearer":
-        raise ExchangeError
+    if not isinstance(token, dict):
+        raise ExchangeError("token_not_object")
+    if token.get("error"):
+        raise ExchangeError("token_error_" + str(token["error"])[:48])
+    if str(token.get("token_type", "bearer")).lower() != "bearer":
+        raise ExchangeError("token_type_" + str(token.get("token_type"))[:32])
     profile = {}
     if cfg.protocol == "oidc":
-        profile = await claims(state, cfg, token["id_token"], flow.nonce)
+        if not isinstance(token.get("id_token"), str) or not token["id_token"]:
+            raise ExchangeError("id_token_missing")
+        # Telegram's redirect flow never echoes the nonce (it is absent from
+        # its claims_supported); PKCE + state still bind the flow.
+        profile = await claims(state, cfg, token["id_token"], flow.nonce,
+                               require_nonce=row.preset_key != "telegram")
     if cfg.userinfo_endpoint:
         if not isinstance(token.get("access_token"), str) or not token["access_token"]:
             raise ExchangeError

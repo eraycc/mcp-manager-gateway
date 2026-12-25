@@ -64,7 +64,7 @@ async def start(request: Request, slug: str = "", provider_id: str = "", request
                     provider_id=row.id, revision=row.revision, user_id=actor.id if actor else None,
                     session_id=request.state.session_id if binding else None, nonce=secrets.token_urlsafe(32),
                     redirect_uri=callback(state, row.slug), consent_id=request_id if not binding else "",
-                    expires_at=now() + timedelta(minutes=10),
+                    expires_at=now() + timedelta(minutes=30),
                     code_verifier_encrypted=encrypt_token_secret(state.config, verifier) if options(row).use_pkce else None)
         session.add(flow)
         url = protocol.authorization_url(row, flow, token, verifier)
@@ -88,8 +88,12 @@ async def consume(request, slug, token):
     state = request.app.state
     async with state.db.locked() as session:
         flow = await session.scalar(select(Flow).where(Flow.state_hash == digest(token)))
-        if not flow or flow.consumed_at or expired(flow.expires_at):
-            raise HTTPException(400, "登录请求无效或已过期，请重新发起")
+        if not flow:
+            raise HTTPException(400, "登录请求无效，请重新发起")
+        if flow.consumed_at:
+            raise HTTPException(400, "登录请求已处理，请勿重复提交；如未完成请重新发起")
+        if expired(flow.expires_at):
+            raise HTTPException(400, "登录请求已过期，请重新发起")
         row = await session.get(Provider, flow.provider_id)
         await available(session, row, flow.revision)
         if row.slug != slug or flow.redirect_uri != callback(state, row.slug):
@@ -155,9 +159,12 @@ async def finish(slug: str, request: Request):
         return response
     except HTTPException as exc:
         status, message = exc.status_code, exc.detail
-    except (jwt.PyJWTError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
+        failure = message
+    except (jwt.PyJWTError, ValueError, TypeError, AttributeError, KeyError, OverflowError) as exc:
         status, message = 400, "第三方认证失败，请重试或联系管理员核对配置"
-    await audit(request, "login_failed", slug[:48], result="rejected")
+        failure = str(exc)[:128] or type(exc).__name__
+    await audit(request, "login_failed", slug[:48], result="rejected",
+                reason_code=failure[:128], error_type=failure[:128])
     if "text/html" in request.headers.get("accept", ""):
         return RedirectResponse("/#/oauth-error?" + urlencode({"reason": message}), 302)
     raise HTTPException(status, message)
