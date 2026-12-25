@@ -19,18 +19,21 @@ from mcp.shared.exceptions import MCPError
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
-from ..protocol import skills
 from ..about import NAME, VERSION
+from ..core.errors import GatewayError
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
-from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
 from ..identity.access import authenticate_token, expired
+from ..mcp_oauth.policy import challenge
 from ..paging import McpPageBuilder, decode_cursor
+from ..persistence.oauth_grants import active_keys
 from ..proposals.proposals import list_proposals, resource_index, submit_proposals
-from .resource_notifications import ResourceNotifications, ResourceServer
-from ..core.errors import GatewayError
+from ..protocol import skills
 from ..protocol.schema_validation import ToolInputValidationError
+from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
+from .principals import matches_token
 from .resource_discovery import RESOURCE_TOOLS
+from .resource_notifications import ResourceNotifications, ResourceServer
 
 router = APIRouter(prefix="/gateway/v1")
 
@@ -119,7 +122,8 @@ def discovery_tools(token):
 
 def owner(user, token, request=None):
     if user:
-        return user.id, token.id if token else ""
+        grant = getattr(token, "oauth_grant_id", None)
+        return user.id, (token.id + ":" + grant if grant else token.id) if token else ""
     client = request.headers.get("X-MCP-Manager-Client", "") if request else ""
     if client:
         return "anonymous", hashlib.sha256(client.encode()).hexdigest()
@@ -244,13 +248,13 @@ class Gateway:
         for item in list(self.embedded.items.values()):
             kind, key = item["namespace"]
             lease = self.app.state.runtime.leases.get(key) if kind == "lease" else None
-            if kind == "lease" and (lease is None or lease.token_id == token_id):
+            if kind == "lease" and (lease is None or matches_token(lease.token_id, token_id)):
                 self.embedded.release((kind, key))
         for sid, bound in list(self.sessions.items()):
-            if bound["owner"][1] == token_id:
+            if matches_token(bound["owner"][1], token_id):
                 await self.close_session(sid)
         for key, lease_id in list(self.retention.items()):
-            if key[1] == token_id:
+            if matches_token(key[1], token_id):
                 self.retention.pop(key, None)
                 await self.app.state.runtime.release(lease_id)
 
@@ -265,7 +269,7 @@ class Gateway:
         sessions = list(self.sessions.items())
         retention = list(self.retention.items())
         identities = {bound["owner"] for _, bound in sessions} | {identity for identity, _ in retention}
-        token_ids = {identity[1] for identity in identities if identity[0] != "anonymous"}
+        token_ids = {identity[1].partition(":")[0] for identity in identities if identity[0] != "anonymous"}
         valid = set()
         if token_ids:
             async with self.app.state.db.session() as session:
@@ -273,6 +277,9 @@ class Gateway:
                                              .where(ApiToken.id.in_(token_ids)))
                 valid = {(user.id, token.id) for token, user in rows
                          if not user.disabled and not token.disabled and not expired(token.expires_at)}
+                active = await active_keys(session, [key for _, key in identities])
+                valid.update((user, key) for user, key in identities
+                             if key in active and (user, key.partition(":")[0]) in valid)
         # Validate only the snapshot included in the query. A connection can
         # arrive while the database yields and must be checked on the next pass.
         for sid, bound in sessions:
@@ -471,6 +478,18 @@ class Gateway:
             return types.ListToolsResult(tools=[types.Tool.model_validate(x) for x in discovery_tools(token)])
         return await self.native_page(ctx, params, kind="tools")
 
+    async def oauth_descriptors(self, ctx, call_next):
+        # Apply extensions after protocol-version conversion. The SDK's typed
+        # Tool model intentionally drops unrecognized fields at the top level.
+        result = await call_next(ctx)
+        if ctx.method == "tools/list" and await challenge(self.app.state):
+            fields = {"securitySchemes": [{"type": "oauth2", "scopes": ["mcp"]}]}
+            return result | {"tools": [
+                tool | fields | {"_meta": (tool.get("_meta") or {}) | fields}
+                for tool in result.get("tools", [])
+            ]}
+        return result
+
     async def call_tool(self, ctx, params):
         try:
             return await self._call_tool(ctx, params)
@@ -480,6 +499,12 @@ class Gateway:
                 raise
             message = exc.message if isinstance(exc, ValidationError) else str(getattr(exc, "detail", exc))
             error = {"code": getattr(exc, "code", "invalid_request"), "message": message}
+            if isinstance(exc, HTTPException) and exc.status_code == 401:
+                header = await challenge(self.app.state)
+                if header:
+                    hint = header + ', error="invalid_token", error_description="Sign in to MCP Manager"'
+                    return types.CallToolResult(isError=True, _meta={"mcp/www_authenticate": [hint]},
+                                                content=[types.TextContent(type="text", text="Login required")])
             if hasattr(exc, "details"):
                 return result_json({"error": error | exc.details}, error=True)
             return types.CallToolResult(isError=True,
@@ -638,7 +663,7 @@ class Gateway:
             from ..search.embedding_config import load_embedding_config
             config = await load_embedding_config(self.app.state)
             scope = hashlib.sha256(
-                json.dumps([user.id if user else "anonymous", token.id if token else "", "resources"]).encode()
+                json.dumps([user.id if user else "anonymous", owner(user, token, request)[1] if token else "", "resources"]).encode()
             ).hexdigest()
             await authorize_search()
             scores, search = await self.app.state.embeddings.scores(
@@ -1202,6 +1227,11 @@ class MCPAuthMiddleware:
         except (HTTPException, GatewayError) as exc:
             response = JSONResponse({"error": {"code": -32001, "message": str(getattr(exc, "detail", exc))}},
                                     status_code=getattr(exc, "status_code", 403))
+            if response.status_code in (401, 403):
+                header = await challenge(self.root_app.state)
+                if header:
+                    response.headers["WWW-Authenticate"] = header + (
+                        ', error="insufficient_scope"' if response.status_code == 403 else "")
             return await response(scope, receive, send)
 
         async def capture(message):
@@ -1234,6 +1264,7 @@ def install_gateway(app):
                       on_list_prompts=gateway.list_prompts, on_get_prompt=gateway.get_prompt,
                       on_subscriptions_listen=gateway.resource_notifications.listen)
     apply_extensions(protocol, [Skills(list_skills=gateway.list_skills, get_skill=gateway.get_skill)])
+    protocol.middleware.append(gateway.oauth_descriptors)
     protocol.middleware.append(gateway.resource_notifications.track_legacy)
     security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
     endpoint = protocol.streamable_http_app(streamable_http_path="/mcp", session_idle_timeout=None,

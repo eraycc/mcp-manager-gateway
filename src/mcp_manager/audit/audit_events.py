@@ -15,6 +15,10 @@ MAX_DETAILS_BYTES = 16384
 COMMON = {"mcp_id", "server_id", "token_id", "owner_id", "user_id", "proposal_id", "lease_id",
           "name", "revision", "result", "count", "job_id", "reason_code", "error_type", "user_agent"}
 POLICIES = {
+    **{"mcp_oauth." + action: {"client_kind", "grant_id", "result"} for action in (
+        "client.register", "client.create", "client.update", "client.delete", "authorize",
+        "token.issue", "token.refresh", "token.revoke", "grant.revoke",
+    )},
     "identity.login": set(), "identity.login_failed": {"reason_code"}, "identity.logout": set(),
     "identity.register": set(), "identity.session.revoke": {"count"}, "identity.password.change": set(),
     "token.create": {"scope_mode", "enable_resource_tools", "enable_mcp_proposal"},

@@ -129,3 +129,58 @@ async def test_discovery_feature_switches_return_six_protocol_valid_tools(runnin
         annotations = tool.annotations.model_dump(by_alias=True, exclude_none=True)
         assert annotations == dict(zip(fields, expected[tool.name], strict=True)), tool.name
         assert all(type(value) is bool for value in annotations.values()), tool.name
+
+
+async def test_oauth_tools_call_and_live_scope(running_gateway):
+    import base64
+    import hashlib
+    from urllib.parse import parse_qs, urlsplit
+
+    app, web, url, _, _row = running_gateway
+    app.state.config.mcp_oauth_development = True
+    assert (await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})).status_code == 200
+    token_id = (await web.get("/api/v1/tokens")).json()["items"][0]["id"]
+    redirect = "http://127.0.0.1:4657/oauth"
+    client_id = (await web.post("/oauth/register", json={
+        "redirect_uris": [redirect], "token_endpoint_auth_method": "none",
+    })).json()["client_id"]
+    verifier = "v" * 64
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    params = {"client_id": client_id, "redirect_uri": redirect, "resource": url + "/mcp"}
+    auth = await web.get("/oauth/authorize", params=params | {
+        "response_type": "code", "code_challenge": challenge, "code_challenge_method": "S256",
+    })
+    rid = parse_qs(urlsplit(auth.headers["location"]).fragment.split("?")[1])["request_id"][0]
+    approved = await web.post("/oauth/authorize/consent", json={
+        "request_id": rid, "decision": "approve", "api_token_id": token_id,
+    })
+    code = parse_qs(urlsplit(approved.headers["location"]).query)["code"][0]
+    pair = (await web.post("/oauth/token", data=params | {
+        "grant_type": "authorization_code", "code_verifier": verifier, "code": code,
+    })).json()
+    headers = {"Authorization": "Bearer " + pair["access_token"]}
+    wire = []
+
+    async def capture(response):
+        if response.request.method == "POST":
+            wire.append(await response.aread())
+
+    async with httpx2.AsyncClient(timeout=35, headers=headers, trust_env=False,
+                                 event_hooks={"response": [capture]}) as http:
+        async with Client(streamable_http_client(url + "/mcp", http_client=http), cache=None) as client:
+            tools = await client.list_tools()
+            echo = next(t for t in tools.tools if t.name == "echo__echo").model_dump(by_alias=True)
+            assert echo["_meta"]["securitySchemes"] == [{"type": "oauth2", "scopes": ["mcp"]}]
+            # The typed client drops unknown Tool fields, so check the original wire payload too.
+            listed = next(raw for raw in wire if b"echo__echo" in raw)
+            assert listed.count(b'"securitySchemes"') == len(tools.tools) * 2
+            assert "value" in echo["inputSchema"]["properties"]
+            result = await client.call_tool("echo__echo", {"value": "ok"})
+            assert "ok" in result.content[0].text
+        patch = await web.patch("/api/v1/tokens/" + token_id, json={"scope_mode": "selected", "mcp_ids": []})
+        assert patch.status_code == 200
+        async with Client(streamable_http_client(url + "/mcp", http_client=http), cache=None) as client:
+            assert not (await client.list_tools()).tools
+    for value in (pair["refresh_token"], "unknown"):
+        assert (await web.post("/oauth/revoke", data={"client_id": client_id, "token": value})).status_code == 200
+    assert (await web.post("/mcp", headers=headers)).status_code == 401

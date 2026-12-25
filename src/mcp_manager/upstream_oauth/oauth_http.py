@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ..network.outbound import OutboundTransport
 from ..core.errors import GatewayError
+from ..network.outbound import OutboundTransport
 
 # Fixed Hugging Face endpoints can use domain-policy proxies with TLS verification.
 # Never apply this route to arbitrary hosts or paths supplied by OAuth metadata.
@@ -63,6 +63,8 @@ class OAuthHTTPTransport(httpx.AsyncBaseTransport):
         route_url = str(request.url)
         config, routing = await self.inner.resolve_route(route_url)
         proxy = routing.get("proxy")
+        if request.extensions.get("cimd") and (proxy or config["ssl_verify"] == "insecure"):
+            raise httpx.ConnectError("CIMD requires pinned, verified direct HTTPS")
         if (proxy and config["ssl_verify"] != "insecure"
                 and (_hugging_face_proxy_request(request) or _approved_domain_proxy_request(request, config, proxy))):
             return await self.inner.send_on_route(request, route_url, config, routing)

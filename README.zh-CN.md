@@ -78,6 +78,8 @@ MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 
 
 OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时要求声明 PKCE S256。新表单可选择是否为后台刷新申请离线访问。[OAuth 设置](wiki/guides/oauth.md)
 
+**MCP 客户端登录**默认关闭。配置公网 HTTPS `PUBLIC_URL`，关闭匿名访问后，在「系统设置 → MCP OAuth 认证」启用。客户端选择 OAuth 连接 `https://gateway.example.com/mcp`，授权时绑定自己的访问令牌。修改权限即时生效，在访问令牌页可单独解绑。关闭总开关将撤销全部授权。[客户端登录指南](wiki/guides/mcp-oauth.md) · [增量测试](wiki/development/testing.md)
+
 ### 备份
 
 备份或迁移时一起保留 `DATA_DIR`、数据库、MMG 主目录的 `.env` 和原密钥。密钥默认保存在 `secret.key` 文件中；若你显式配置了 `SECRET_KEY` 环境变量，则保留该值。缺少原密钥将无法解密已有的加密凭据。 [备份与迁移指南](wiki/operations/backup-and-migration.md)

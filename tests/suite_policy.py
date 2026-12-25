@@ -20,6 +20,7 @@ from suite_manifest import (
 LAYERS = ("unit", "integration", "browser", "performance", "live")
 DOMAIN_NAMES = ("auth", "catalog", "deployment", "gateway", "imports", "oauth", "runtime", "storage", "ui", "core")
 SUITES = {
+    "smart": {"unit", "integration", "browser"},
     "daily": {"unit", "integration", "browser"},
     "quick": {"unit"},
     "backend": {"unit", "integration"},
@@ -110,6 +111,10 @@ def wants_performance(config):
 def pytest_configure(config):
     for name in (*LAYERS, *DOMAIN_NAMES, "smoke", "mysql"):
         config.addinivalue_line("markers", name + ": MMG suite or business-domain classification")
+    if config.getoption("suite") == "smart" and (
+            config.getoption("changed_from") or config.getoption("domain") or wants_performance(config)
+            or config.getoption("run_live") or config.getoption("require_mysql", default=False)):
+        raise pytest.UsageError("Run smart separately from filtered, performance, live and matrix runs")
     config._mmg_timings = {}
     config._mmg_started = time.perf_counter()
     # Respect -n 0/-n N, debugging, and collection. Bound concurrency rather than
@@ -124,6 +129,12 @@ def pytest_configure(config):
             if config.option.dist == "no":
                 config.option.dist = "worksteal"
             config.option.tx = ["popen"] * count
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    if hasattr(node.config, "_mmg_plan"):
+        node.workerinput["mmg_plan"] = node.config._mmg_plan
 
 
 def affected_selection(paths):
@@ -169,7 +180,7 @@ def affected_selection(paths):
         if path.startswith((
             "src/mcp_manager/core/", "src/mcp_manager/identity/", "src/mcp_manager/bootstrap/",
             "src/mcp_manager/persistence/", "src/mcp_manager/maintenance/", "src/mcp_manager/protocol/",
-            "src/mcp_manager/api/",
+            "src/mcp_manager/api/", "src/mcp_manager/mcp_oauth/",
         )):
             return None
         if path.startswith("src/mcp_manager/static/"):
@@ -238,6 +249,15 @@ def pytest_collection_modifyitems(config, items):
             chosen = chosen or requested
             if layer == "live":
                 chosen = requested  # Even --suite all never starts external services implicitly.
+        if suite == "smart" and chosen:
+            from smart_selection import selected
+
+            protected = smoke or key.startswith(("contracts/", "backend/mcp_oauth/")) or key in {
+                "test_import_boundaries.py", "backend/identity/test_web_authorization.py",
+                "backend/gateway/test_discovery_revocation.py", "backend/gateway/test_protocol_error_recovery.py",
+                "backend/upstream_oauth/test_oauth_user_isolation.py",
+            }
+            chosen = selected(config._mmg_plan, item.nodeid, domains, protected)
         selected_domains = set(config.getoption("domain"))
         chosen = chosen and (not selected_domains or bool(domains & selected_domains))
         if affected is not None:
@@ -271,8 +291,17 @@ def pytest_runtest_logreport(report):
 _timing_state = None
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session):
     global _timing_state
+    config = session.config
+    if config.getoption("suite") == "smart":
+        from smart_selection import prepare
+
+        if hasattr(config, "workerinput"):
+            config._mmg_plan = config.workerinput["mmg_plan"]
+        else:
+            config._mmg_plan = prepare(config, affected_selection)
     if not hasattr(session.config, "workerinput"):
         _timing_state = session.config._mmg_timings
 
@@ -296,6 +325,9 @@ def pytest_sessionfinish(session, exitstatus):
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    if hasattr(config, "_mmg_plan"):
+        detail = "daily fallback" if config._mmg_plan is None else "TestScope + MMG guards"
+        terminalreporter.write_line(f"MMG smart: {detail}")
     if hasattr(config, "_mmg_timing_path"):
         terminalreporter.write_line(
             f"MMG suite={config.getoption('suite')}; per-phase timings: {config._mmg_timing_path}"

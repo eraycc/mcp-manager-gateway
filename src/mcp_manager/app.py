@@ -13,34 +13,31 @@ from filelock import FileLock, Timeout
 from jsonschema import ValidationError
 from sqlalchemy import select
 
-from .api import audit_api
-from .catalog import catalog_api
-from .api import credentials_api
-from .api import embedding_api
-from .identity import identity
-from .gateway import leases_api
-from .upstream_oauth import oauth_metadata
-from .operations import operations_api
-from .network import outbound_api
-from .proposals import proposals
-from .api import storage_api
+from .api import audit_api, credentials_api, embedding_api, storage_api
 from .audit.audit_context import AuditContextMiddleware
+from .audit.logs import LogStore
+from .bootstrap.database import Database
+from .catalog import catalog_api
 from .catalog.catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
-from .upstream_oauth.credentials import CredentialStore
+from .core.errors import GatewayError
 from .database import ApiToken, McpServer, User, get_setting, now
-from .bootstrap.database import Database
-from .search.embeddings import EmbeddingIndex
+from .gateway import leases_api
+from .gateway.runtime import Lease, Runtime, RuntimeCapacity
+from .identity import identity
 from .jobs.job_store import JobStore
 from .jobs.jobs import Jobs
-from .audit.logs import LogStore
+from .network import outbound_api
+from .operations import operations_api
+from .proposals import proposals
+from .protocol.transports import connect, load_transport_plugins
+from .search.embeddings import EmbeddingIndex
+from .storage.storage_maintenance import StorageMaintenance
+from .upstream_oauth import oauth_metadata
+from .upstream_oauth.credentials import CredentialStore
 from .upstream_oauth.oauth import OAuth
 from .upstream_oauth.oauth import public_router as oauth_public_router
 from .upstream_oauth.oauth import router as oauth_router
-from .core.errors import GatewayError
-from .gateway.runtime import Lease, Runtime, RuntimeCapacity
-from .storage.storage_maintenance import StorageMaintenance
-from .protocol.transports import connect, load_transport_plugins
 
 
 async def _reap_runtime(app):
@@ -61,8 +58,10 @@ async def batch_authorization_state(db, leases):
     if not relevant:
         return {}
     user_ids = {lease.user_id for lease in relevant}
-    token_ids = {lease.token_id for lease in relevant if lease.token_id}
+    from .persistence.oauth_grants import active_keys
+    token_ids = {lease.token_id.partition(":")[0] for lease in relevant if lease.token_id}
     async with db.session() as session:
+        active = await active_keys(session, [lease.token_id for lease in relevant])
         users = {
             row.id: row
             for row in (
@@ -85,7 +84,8 @@ async def batch_authorization_state(db, leases):
     result = {}
     for lease in relevant:
         user = users.get(lease.user_id)
-        token = tokens.get(lease.token_id)
+        key = lease.token_id or ""
+        token = tokens.get(key.partition(":")[0]) if ":" not in key or key in active else None
         if (
             user is None
             or user.disabled
@@ -286,6 +286,8 @@ async def _log_retention(app):
         if not state.cache_cleanup_done:
             await run_startup_cache_cleanup(state)
             state.cache_cleanup_done = True
+        from .mcp_oauth.tokens import cleanup
+        await cleanup(state.db)
     except Exception:
         state.retention_next = 0
         raise
@@ -467,6 +469,10 @@ def create_app(config=None):
                 state.ready = False
 
     app = FastAPI(title="MCP Manager", lifespan=lifespan)
+    from .mcp_oauth.routes import router as inbound_router
+    from .mcp_oauth.tokens import resolve
+    app.state.resolve_oauth = resolve
+    app.include_router(inbound_router)
     app.state.config = config
     app.state.ready = False
 

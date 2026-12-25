@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from ..database import ApiToken, McpServer, User
 from ..identity.access import current_user
+from ..persistence.mcp_oauth import Grant
 
 router = APIRouter(prefix="/api/v1/leases", tags=["connections"])
 USER = Depends(current_user)
@@ -36,10 +37,14 @@ async def snapshots(request, actor):
     rows = state.runtime.lease_status(user_id=None if actor.role == "admin" else actor.id)
     rows = [r for r in rows if r["kind"] in BUSINESS_KINDS]
     user_ids = {r["user_id"] for r in rows}
-    token_ids = {r["token_id"] for r in rows if r["user_id"] != "anonymous"}
+    token_ids = {(r["token_id"] or "").partition(":")[0] for r in rows if r["user_id"] != "anonymous"}
+    grants = {(r["token_id"] or "").partition(":")[2] for r in rows} - {""}
     server_ids = {i["server_id"] for r in rows for i in r["instances"]}
     # Select display metadata only, never configs, password hashes or token secrets.
     async with state.db.session() as session:
+        clients = {g.id: g for g in (await session.execute(select(
+            Grant.id, Grant.client_name_snapshot, Grant.client_id, Grant.api_token_id,
+        ).where(Grant.id.in_(grants)))).all()} if grants else {}
         users = dict((await session.execute(
             select(User.id, User.username).where(User.id.in_(user_ids)))).all())
         tokens = {row.id: row for row in (await session.execute(
@@ -51,6 +56,12 @@ async def snapshots(request, actor):
         raise HTTPException(403, "Connection visibility changed; refresh")
     for row in rows:
         anonymous = row["user_id"] == "anonymous"
+        base, _, grant = (row["token_id"] or "").partition(":")
+        if grant:
+            row["token_id"] = base
+            if grant in clients and clients[grant].api_token_id == base:
+                row.update(grant_id=grant, client_id=clients[grant].client_id,
+                           client_name=clients[grant].client_name_snapshot)
         token = tokens.get(row["token_id"])
         row["username"] = "匿名" if anonymous else users.get(row["user_id"], "已删除用户")
         row["token_name"] = None if anonymous or not token or token.user_id != row["user_id"] else token.name
@@ -93,7 +104,7 @@ async def list_leases(
     def matches(row):
         touched = datetime.fromisoformat(row["touched_at"]).timestamp()
         text = " ".join(str(row.get(k) or "") for k in
-                        ("id", "user_id", "username", "token_id", "token_name"))
+                        ("id", "user_id", "username", "token_id", "token_name", "client_id", "client_name"))
         text += " " + " ".join(str(i.get(k) or "") for i in row["instances"]
                               for k in ("server_id", "name", "slug"))
         return (
