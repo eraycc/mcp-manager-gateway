@@ -42,3 +42,9 @@
  .oauth-value{padding:10px}
  .auth:has(.oauth-consent){padding:12px;grid-template-columns:minmax(0,1fr)}
 }
+
+.oauth-guide{margin-top:16px}
+.oauth-guide h3{font-size:16px;margin:0}
+.oauth-guide summary{cursor:pointer;color:var(--accent)}
+.oauth-guide details[open] p{margin-top:8px}
+.oauth-consent label,.oauth-consent select{min-width:0;max-width:100%}

@@ -1,6 +1,7 @@
 import {identitySettings} from './identity-settings.js';
 import {accountLinks,onboarding,signInButtons} from './identity-login.js';
 import {oauthSettings} from './mcp-oauth-settings.js';
+import {connectionGuide} from './mcp-connection-guide.js';
 import {consent} from './oauth-consent.js';
 import {bindings} from './oauth-management.js';
 import{$,el,icon,pretty,api,button,toast,run,field,selectField,check,jsonField,dialog,formDialog,detail,download,directDownload,badge,date,route,navigate,title,loading,empty,allPages,jobDialog,tablePage,resetTableSelection,capabilitySummary,cacheInfo,pagedList,tabPanels,enableTableDragging,renderPagination,tablePageSizes}from './core.js';
@@ -121,7 +122,7 @@ async function copyToken(row){
  try{await navigator.clipboard.writeText(data.token);toast('令牌已复制')}
  catch{secret(data.token)}
 }
-async function tokenEditor(row){
+async function tokenEditor(row,{forOAuth=false}={}){
  const name=field('令牌名称',row?.name||'');name.input.required=true;
  const scope=await grants(row),discovery=selectField('工具发现模式',row?.discovery_mode||'discovery',[['discovery','按需发现工具'],['native','原生工具目录']]);
  const help=el('p',{class:'notice'});
@@ -148,7 +149,7 @@ async function tokenEditor(row){
   if(route().name==='oauth-consent'){
    await render(result.id);
   }else{
-   await refresh();if(result.token)secret(result.token);
+   await refresh();if(result.token&&!forOAuth)secret(result.token);
   }
  });
 }
@@ -321,7 +322,7 @@ async function logDetail(row){
   panel.replaceChildren(...children);
  }catch(error){if(popup.isConnected)panel.replaceChildren(el('div',{class:'error',role:'alert'},error.message))}
 }
-async function profile(main,signal){main.append(title('个人资料','管理账户、登录会话与客户端连接。'));const display=field('显示名称',me.display_name),avatar=field('头像地址',me.avatar_url,'url');const username=field('用户名',me.username),email=field('邮箱',me.email||'','email'),old=field('当前密码','','password'),password=field(me.has_password?'新密码（可选）':'设置密码（可选）','','password');username.input.required=true;password.input.minLength=10;const form=el('form',{class:'card stack'},el('h2',{},'账户信息'),el('div',{class:'form-grid'},username.node,email.node,display.node,avatar.node,me.has_password?old.node:null,password.node),el('button',{type:'submit',class:'primary'},'保存资料'));form.onsubmit=e=>{e.preventDefault();run(async()=>{me=await api('/me',{method:'PATCH',body:{display_name:display.input.value,avatar_url:avatar.input.value,username:username.input.value,email:email.input.value||'',...(password.input.value?{current_password:old.input.value,password:password.input.value}:{})}});toast('资料已保存');refresh()})};main.append(form);main.append(await accountLinks(null,signal));main.append(connectionGuide());
+async function profile(main,signal){main.append(title('个人资料','管理账户、登录会话与客户端连接。'));const display=field('显示名称',me.display_name),avatar=field('头像地址',me.avatar_url,'url');const username=field('用户名',me.username),email=field('邮箱',me.email||'','email'),old=field('当前密码','','password'),password=field(me.has_password?'新密码（可选）':'设置密码（可选）','','password');username.input.required=true;password.input.minLength=10;const form=el('form',{class:'card stack'},el('h2',{},'账户信息'),el('div',{class:'form-grid'},username.node,email.node,display.node,avatar.node,me.has_password?old.node:null,password.node),el('button',{type:'submit',class:'primary'},'保存资料'));form.onsubmit=e=>{e.preventDefault();run(async()=>{me=await api('/me',{method:'PATCH',body:{display_name:display.input.value,avatar_url:avatar.input.value,username:username.input.value,email:email.input.value||'',...(password.input.value?{current_password:old.input.value,password:password.input.value}:{})}});toast('资料已保存');refresh()})};main.append(form);main.append(await accountLinks(null,signal));main.append(connectionGuide({signal,isAdmin:admin(),create:()=>tokenEditor(undefined,{forOAuth:true})}));
 const sessions=await api('/me/sessions',{signal}),sessionItems=Array.isArray(sessions)?sessions:sessions.items||[],otherSessions=sessionItems.filter(s=>!s.current),activeOthers=otherSessions.filter(s=>s.active);const revokeAll=button('撤销全部',()=>ask('撤销当前会话之外的全部登录会话？其他设备需要重新登录。',async()=>{const result=await api('/me/sessions/revoke-others',{method:'POST'});toast('已撤销 '+result.count+' 个会话');refresh()})),deleteAll=button('删除全部',()=>ask('永久删除当前会话之外的全部登录会话记录？其他设备会立即退出，此操作不可恢复。',async()=>{const result=await api('/me/sessions/delete-others',{method:'POST'});toast('已永久删除 '+result.count+' 个会话');refresh()}),'danger');revokeAll.disabled=!activeOthers.length;deleteAll.disabled=!otherSessions.length;main.append(el('section',{class:'card'},el('div',{class:'toolbar'},el('h2',{},'登录会话'),el('div',{class:'actions'},revokeAll,deleteAll)),el('p',{class:'muted'},'撤销会话会立即使该登录失效；永久删除还会移除会话记录。批量操作不会影响当前会话。'),pagedList({items:sessionItems,key:'sessions',label:'会话',searchText:s=>[s.user_agent,s.id,s.ip_address,date(s.created_at)].join(' '),filters:[['current','当前会话',s=>s.current],['active','有效会话',s=>s.active],['revoked','已撤销',s=>s.revoked]],renderItem:s=>el('div',{class:'toolbar session-row'},el('div',{class:'session-details'},el('div',{class:'actions'},s.current?badge('当前会话'):null,badge(s.revoked?'已撤销':s.active?'有效':'已失效')),el('div',{},'登录 IP：'+(s.ip_address||'未记录')),el('div',{class:'session-agent'},'User-Agent：'+(s.user_agent||'未记录')),el('div',{class:'muted'},'登录时间：'+date(s.created_at))),s.current?null:el('div',{class:'actions session-actions'},s.active?button('撤销会话',()=>ask('撤销此登录会话？该设备需要重新登录。',async()=>{await api('/me/sessions/'+s.id,{method:'DELETE'});toast('会话已撤销');refresh()})):null,button('永久删除',()=>ask('永久删除此登录会话及其记录？该设备会立即退出，此操作不可恢复。',async()=>{await api('/me/sessions/'+s.id+'/permanent',{method:'DELETE'});toast('会话已永久删除');refresh()}),'danger')))})));
 main.append(await credentialServices(signal))
 }
@@ -397,19 +398,6 @@ async function credentialServices(signal){
  await load();
  return section;
 }
-function connectionGuide(){
-const endpoint=location.origin+'/mcp',command='mcp-manager stdio --url '+endpoint;
-const copyBlock=(label,text)=>el('div',{class:'stack'},el('h3',{},label),el('pre',{},text),button('复制'+label,async()=>{await navigator.clipboard.writeText(text);toast('已复制')}));
-const http='POST '+endpoint+'\nAuthorization: Bearer <你的令牌>\nMCP-Protocol-Version: 2026-07-28\nContent-Type: application/json\nAccept: application/json, text/event-stream\n\n{"jsonrpc":"2.0","id":"discover-1","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"my-client","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}';
-const toml='[mcp_servers.manager]\nurl = "'+endpoint+'"\nbearer_token_env_var = "MCP_MANAGER_TOKEN"';
-const json=pretty({mcpServers:{manager:{command:'mcp-manager',args:['stdio','--url',endpoint],env:{MCP_MANAGER_TOKEN:'<你的令牌>'}}}});
-const stdio=['mmg','mcp-manager','mcp-manager-gateway'].map(name=>name+' stdio --url '+endpoint).join('\n')+'\n\n# 或显式传入令牌（任一入口均支持）\n'+command+' --token "<你的令牌>"';
-return el('section',{class:'card'},el('h2',{},'连接 MCP 客户端'),el('p',{class:'notice'},'先启动 MCP Manager 网关并保持运行，再连接客户端。请在“访问令牌”中创建令牌，并替换示例占位符。'),
-tabPanels([['http','HTTP 接入',el('div',{class:'stack'},el('p',{},'支持 Streamable HTTP 的客户端可直接连接此端点。现代 SDK 会自动使用 server/discover，并在连接旧服务时回退 initialize 握手。'),copyBlock('HTTP 请求示例',http))],
-['codex','Codex / 客户端配置',el('div',{class:'stack'},el('p',{},'Codex 使用 config.toml。先在运行 Codex 的环境中设置 MCP_MANAGER_TOKEN；以下配置通过环境变量读取令牌。'),copyBlock('Codex TOML',toml),el('p',{},'采用 mcpServers JSON 配置的客户端可使用本地 stdio 桥接。将下面示例合并到客户端配置中。'),copyBlock('客户端 JSON',json))],
-['oauth','OAuth 登录',el('p',{},'管理员启用后，在 ChatGPT 添加自定义服务器，填写公网 PUBLIC_URL 对应的 /mcp 地址并选择 OAuth 自动发现。高级设置的默认范围和基础范围均填 mcp，关闭 OIDC，令牌认证选 none 或与预注册方式一致。确认客户端及回调主机，选择自己的访问令牌。可在访问令牌页解绑。')],
-['stdio','本地 stdio',el('div',{class:'stack'},el('p',{},'使用 uv tool 安装 MCP Manager 后，可在任意目录运行以下命令。mmg、mcp-manager 与 mcp-manager-gateway 是等效入口，任选其一。可设置环境变量 MCP_MANAGER_TOKEN，也可使用 --token 参数。'),copyBlock('环境变量示例','PowerShell:\n$env:MCP_MANAGER_TOKEN = "<你的令牌>"\n\nLinux / macOS:\nexport MCP_MANAGER_TOKEN="<你的令牌>"'),copyBlock('启动命令',stdio))]],{key:'connect_tab',label:'客户端接入方式'}),
-el('div',{class:'notice',style:'margin-top:20px'},'工具目录读取缓存，不会仅因浏览目录而启动服务。新增或修改工具后，请联系管理员刷新目录缓存。默认空闲 24 小时回收服务，可由管理员调整；stdio 桥接退出会释放该客户端连接，共享服务仍可供其他客户端使用。'))}
 function aboutPanel(about,autoCheckNode){return updateAboutPanel({about,state:updateState,autoCheckNode,onCheck:async()=>{const next=await refreshUpdateState('/update-status/check',{method:'POST'});if(next.check_error)toast('更新检测失败：'+next.check_error,'warning');else toast(next.update_available?'发现新版本 '+next.latest_version:'当前已经是最新版本',next.update_available?'warning':'success')},onIgnore:async()=>{const next=await refreshUpdateState('/update-status/ignore',{method:'POST'});toast('已忽略版本 '+next.ignored_version,'info')}})}
 async function settings(main,signal){
  main.append(title('系统设置','配置账户策略、匿名访问和运行维护。'));

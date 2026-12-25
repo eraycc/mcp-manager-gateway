@@ -310,6 +310,36 @@ async def test_settings_about_helpers_and_responsive_title(running_gateway):
         await browser.close()
 
 
+async def test_profile_mcp_oauth_guide(running_gateway):
+    app, web, url, *_ = running_gateway
+    app.state.config.mcp_oauth_development = True
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page()
+        await login(page, url)
+        await page.goto(url + "/#/profile?connect_tab=oauth")
+        guide = page.locator("#connect_tab-panel-oauth")
+        await expect(guide).to_contain_text("管理员尚未开启")
+        await expect(guide.get_by_role("button", name="配置 MCP OAuth")).to_be_visible()
+        await expect(guide.get_by_role("button", name="复制 MCP 地址")).to_have_count(0)
+        settings = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
+        assert settings.status_code == 200
+        await page.get_by_role("tab", name="HTTP 接入").click()
+        await page.get_by_role("tab", name="OAuth MCP 认证").click()
+        await expect(guide).to_contain_text(url + "/mcp")
+        await expect(guide).to_contain_text("没有可用的访问令牌")
+        await expect(guide).to_contain_text("无需粘贴令牌明文")
+        await guide.get_by_role("button", name="创建访问令牌").click()
+        await page.get_by_label("令牌名称").fill("Agent guide")
+        await page.locator("dialog button[type=submit]").click()
+        await expect(guide).to_contain_text("1 个可用令牌")
+        await expect(page.locator("code.secret")).to_have_count(0)
+        await page.set_viewport_size({"width": 390, "height": 844})
+        assert await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        await browser.close()
+
+
 async def test_mcp_oauth_consent_after_login(running_gateway):
     from urllib.parse import urlencode
 
@@ -317,6 +347,11 @@ async def test_mcp_oauth_consent_after_login(running_gateway):
     app.state.config.mcp_oauth_development = True
     settings = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
     assert settings.status_code == 200
+    disabled = (await web.post("/api/v1/tokens", json={"name": "Disabled"})).json()
+    assert (await web.patch("/api/v1/tokens/" + disabled["id"], json={"disabled": True})).status_code == 200
+    expired = (await web.post("/api/v1/tokens", json={
+        "name": "Expired", "expires_at": "2020-01-01T00:00:00Z",
+    })).json()
     redirect = url + "/callback"
     client = (await web.post("/oauth/register", json={
         "client_name": "Consent browser", "redirect_uris": [redirect], "token_endpoint_auth_method": "none",
@@ -336,15 +371,33 @@ async def test_mcp_oauth_consent_after_login(running_gateway):
         await page.locator('input[autocomplete="current-password"]').fill("password12345")
         await page.locator(".auth form button[type=submit]").click()
         await expect(page.get_by_text("Consent browser", exact=True)).to_be_visible()
+        await expect(page.get_by_text("没有可用的访问令牌", exact=True)).to_be_visible()
+        await expect(page.get_by_role("button", name="同意授权")).to_be_disabled()
+        await expect(page.get_by_text("已有令牌已禁用或已过期", exact=False)).to_be_visible()
+        # A second valid token exists when the consent page reloads after creation.
+        other = (await web.post("/api/v1/tokens", json={"name": "Other", "scope_mode": "all"})).json()
         await page.get_by_role("button", name="创建访问令牌").click()
         await page.get_by_label("令牌名称").fill("Browser grant")
         await page.locator("dialog button[type=submit]").click()
         approve = page.get_by_role("button", name="同意授权")
         await expect(approve).to_be_enabled()
+        picker = page.get_by_label("绑定访问令牌")
+        await expect(picker.locator("option:checked")).to_contain_text("Browser grant")
+        chosen = await picker.input_value()
+        for token in (disabled, expired):
+            await expect(picker.locator(f'option[value="{token["id"]}"]')).to_have_js_property("disabled", True)
+        await picker.select_option(other["id"])
+        await expect(page.get_by_text("全部获授权服务（含未来新增）", exact=True)).to_be_visible()
+        await picker.select_option(chosen)
+        await expect(page.get_by_text("未选择服务", exact=False)).to_be_visible()
+        await expect(page.get_by_text("没有可用的访问令牌", exact=True)).to_have_count(0)
         await expect(page.locator("code.secret")).to_have_count(0)
         await approve.click()
         await page.wait_for_url(redirect + "?**")
         assert "code=" in page.url and "iss=" in page.url
+        grants = (await web.get(f"/api/v1/tokens/{chosen}/oauth-grants")).json()
+        assert [row["client_name"] for row in grants["items"]] == ["Consent browser"]
+        assert (await web.get(f"/api/v1/tokens/{other['id']}/oauth-grants")).json()["total"] == 0
         await page.goto(url + "/#/tokens")
         await expect(page.get_by_text("OAuth 客户端", exact=True)).to_be_visible()
         await page.goto(url + "/#/settings?settings_tab=mcp-oauth")
