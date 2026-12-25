@@ -36,25 +36,29 @@ sys.path.insert(0, str(Path(args.source).resolve()))
 from sqlalchemy import insert
 from starlette.requests import Request
 
-from mcp_manager.artifact_store import ArtifactStore
-from mcp_manager.catalog import Catalog, alias
-from mcp_manager.catalog_models import (
+from mcp_manager.storage.artifact_store import ArtifactStore
+from mcp_manager.catalog.catalog import Catalog
+from mcp_manager.core.services import alias
+from mcp_manager.persistence.catalog_models import (
     ArtifactObject,
     CatalogEntry,
     CatalogGeneration,
     CatalogHead,
     CatalogTerm,
 )
-from mcp_manager.catalog_retrieval import index_document
-from mcp_manager.catalog_store import digest, scope_key, searchable_text
-from mcp_manager.catalog_types import ArtifactRef, CatalogScope
+from mcp_manager.catalog.catalog_retrieval import index_document
+from mcp_manager.persistence.catalog_types import digest, scope_key
+from mcp_manager.catalog.catalog_store import searchable_text
+from mcp_manager.core.artifacts import ArtifactRef
+from mcp_manager.persistence.catalog_types import CatalogScope
 from mcp_manager.config import Settings
-from mcp_manager.credentials import CredentialStore
-from mcp_manager.database import Database, McpServer, now
+from mcp_manager.upstream_oauth.credentials import CredentialStore
+from mcp_manager.bootstrap.database import Database
+from mcp_manager.database import McpServer, now
 from mcp_manager.db_types import strict_json_dumps
-from mcp_manager.embeddings import EmbeddingIndex
-from mcp_manager.gateway import Gateway
-from mcp_manager.runtime import Runtime
+from mcp_manager.search.embeddings import EmbeddingIndex
+from mcp_manager.gateway.gateway import Gateway
+from mcp_manager.gateway.runtime import Runtime
 
 
 def stable(value):
@@ -113,8 +117,8 @@ async def seed(db, artifacts):
     derived = getattr(db, "derived", None)
     index = derived or db
     if derived:
-        from mcp_manager.catalog_control import CatalogControl
-        from mcp_manager.derived_models import CatalogServer
+        from mcp_manager.persistence.catalog_control import CatalogControl
+        from mcp_manager.persistence.derived_models import CatalogServer
         for start in range(0, len(servers), 250):
             async with derived.locked() as session:
                 await session.execute(insert(CatalogServer), [{
@@ -169,7 +173,7 @@ async def seed(db, artifacts):
         for offset in range(0, len(terms), 5000):
             async with index.locked() as session:
                 if derived:
-                    from mcp_manager.catalog_terms import insert_term_rows
+                    from mcp_manager.catalog.catalog_terms import insert_term_rows
                     await insert_term_rows(session, terms[offset:offset + 5000])
                 else:
                     await session.execute(insert(CatalogTerm), terms[offset:offset + 5000])
@@ -388,7 +392,7 @@ async def main():
             assert all(item["gateway_name"].startswith("service-00002__") for item in isolated["tools"])
             report["acl_checks"] = {"narrowed": narrowed["total"], "different_owner": isolated["total"]}
         if args.call_samples:
-            from mcp_manager.logs import LogStore
+            from mcp_manager.audit.logs import LogStore
             logs = LogStore(data)
             catalog.logs = logs
             if args.profile:

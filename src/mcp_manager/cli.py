@@ -15,8 +15,9 @@ from sqlalchemy import func, select
 
 from .about import VERSION
 from .config import Settings, default_home
-from .database import Base, Database, SystemSetting
-from .home_migration import initialize_home, migrate_home, reconcile_data
+from .database import Base, SystemSetting
+from .bootstrap.database import Database
+from .bootstrap.home_migration import initialize_home, migrate_home, reconcile_data
 from .server import serve as run_server
 
 
@@ -215,12 +216,12 @@ def main():
 
 
 async def run_stdio(args):
-    from .bridge import run_bridge
+    from .gateway.bridge import run_bridge
     await run_bridge(args.url, args.token)
 
 
 async def storage_command(config, action, *, dry_run=False):
-    from .storage_migration import storage_status
+    from .maintenance.storage_migration import storage_status
     with FileLock(str(config.data_dir / "runtime.lock"), timeout=0) as runtime_guard:
         db = Database(config)
         try:
@@ -241,7 +242,7 @@ async def upgrade(config):
 
 
 async def rebuild(config):
-    from .logs import LogStore
+    from .audit.logs import LogStore
     with FileLock(str(config.data_dir / "runtime.lock"), timeout=0):
         store = LogStore(config.data_dir)
         try:

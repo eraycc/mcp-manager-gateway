@@ -43,6 +43,14 @@ Node 前端单元测试独立运行：
 node --test tests/frontend/core.test.mjs tests/frontend/translation.test.mjs
 ~~~
 
+## 测试目录
+
+- `tests/backend/<领域>/` 对应后端子包，公共配置、数据库和迁移测试在 `tests/backend/core/`。
+- `tests/browser/` 收纳控制台场景，`tests/deployment/` 收纳部署和打包验证，`tests/live/` 收纳外部服务用例。
+- `tests/contracts/`、`tests/performance/`、`tests/frontend/` 分别保留契约、性能和 Node 测试。共享夹具与选测策略保留在 `tests/`。
+
+运行 `uv run pytest -q tests/backend/upstream_oauth/` 只检查该目录。跨目录检查认证相关行为可运行 `uv run pytest -q --domain oauth`。目录只帮助定位，测试层级和业务域仍由清单、夹具和标记决定。新增或移动文件时同步维护 `tests/suite_manifest.py` 的相对路径、跨测试导入和冒烟节点。
+
 ## 分类规则
 
 主要层为 `unit`、`integration`、`browser`、`performance`、`live`，每项只允许一个。业务域为 `auth`、`catalog`、`gateway`、`oauth`、`runtime`、`storage`、`imports`、`ui`、`deployment`、`core`，可多选；`smoke` 是附加标记。

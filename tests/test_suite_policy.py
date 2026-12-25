@@ -9,26 +9,30 @@ pytest_plugins = ["pytester"]
 
 
 def test_layers_keep_small_capacity_regressions_and_static_budgets_daily():
-    assert layer_for("test_runtime_capacity.py") == "unit"
-    assert layer_for("test_password_capacity.py", ["db_app"]) == "integration"
+    assert layer_for("backend/gateway/test_runtime_capacity.py") == "unit"
+    assert layer_for("backend/identity/test_password_capacity.py", ["db_app"]) == "integration"
     assert layer_for("performance/test_browser_budget.py") == "unit"
-    assert layer_for("test_browser_large_proposals.py", ["db_app"]) == "integration"
+    assert layer_for("browser/test_browser_large_proposals.py", ["db_app"]) == "integration"
     assert layer_for("performance/test_catalog_capacity.py") == "performance"
     assert layer_for("test_new_unclassified_regression.py") == "integration"
-    assert layer_for("test_mysql_live.py", ["db_settings", "db_backend"]) == "integration"
+    assert layer_for("deployment/test_mysql_live.py", ["db_settings", "db_backend"]) == "integration"
 
 
 def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path, monkeypatch):
-    assert affected_selection(["src/mcp_manager/identity.py"]) is None
-    assert affected_selection(["src/mcp_manager/embedding_models.py"]) is None
-    assert affected_selection(["src/mcp_manager/oauth_config.py"]) is None
+    assert affected_selection(["src/mcp_manager/identity/identity.py"]) is None
+    assert affected_selection(["src/mcp_manager/identity/access.py"]) is None
+    assert affected_selection(["src/mcp_manager/core/errors.py"]) is None
+    for package in ("bootstrap", "persistence", "maintenance", "protocol", "api"):
+        assert affected_selection([f"src/mcp_manager/{package}/catalog_change.py"]) is None
+    assert affected_selection(["src/mcp_manager/persistence/embedding_models.py"]) is None
+    assert affected_selection(["src/mcp_manager/upstream_oauth/oauth_config.py"]) is None
     assert affected_selection(["src/mcp_manager/new_module.py"]) is None
     assert affected_selection(["tests/conftest.py"]) is None
     domains, tests = affected_selection(["src/mcp_manager/static/capability-browser.js"])
     assert domains == {"ui"} and not tests
-    domains, tests = affected_selection(["tests/test_gateway.py"])
-    assert "test_browser_capability_text_wrap.py" in tests
-    assert "test_gateway.py" in tests
+    domains, tests = affected_selection(["tests/backend/gateway/test_gateway.py"])
+    assert "browser/test_browser_capability_text_wrap.py" in tests
+    assert "backend/gateway/test_gateway.py" in tests
     assert affected_selection(["README.md"]) == (set(), set())
 
     responses = iter(["a" * 40 + "\n", "wiki/demo/示例 文件.svg\0", ""])
@@ -99,3 +103,24 @@ def test_negative_marker_expressions_never_opt_in_to_stress_tests():
     assert not marker_requested(config("not (performance and catalog)"), "performance")
     assert marker_requested(config("performance and not browser"), "performance")
     assert marker_requested(config("not (not performance)"), "performance")
+
+
+def test_manifest_points_to_current_files():
+    from suite_manifest import (
+        BROWSER_FILES,
+        DOMAINS,
+        LIVE_FILES,
+        PERFORMANCE_FILES,
+        SMOKE_NODES,
+        TEST_IMPORTS,
+        UNIT_FILES,
+    )
+
+    registered = set(DOMAINS) | BROWSER_FILES | LIVE_FILES | PERFORMANCE_FILES | UNIT_FILES
+    registered.update(node.partition("::")[0] for node in SMOKE_NODES)
+    registered.update(TEST_IMPORTS)
+    for imports in TEST_IMPORTS.values():
+        registered.update(imports)
+    root = Path(__file__).parent
+    missing = sorted(key for key in registered if not (root / key).is_file())
+    assert not missing

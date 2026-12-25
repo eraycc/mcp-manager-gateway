@@ -1,5 +1,5 @@
 """Opt-in stress input retained from the ordinary audit-boundary regression."""
-from mcp_manager.logs import LogStore
+from mcp_manager.audit.logs import LogStore
 
 
 async def test_audit_hundred_thousand_character_input_is_bounded(tmp_path):

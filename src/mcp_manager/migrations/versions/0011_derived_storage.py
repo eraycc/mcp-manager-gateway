@@ -14,7 +14,7 @@ def upgrade():
     connection = op.get_bind()
     inspector = sa.inspect(connection)
     if "catalog_control" not in inspector.get_table_names():
-        from mcp_manager.catalog_control import CatalogControl
+        from mcp_manager.persistence.catalog_control import CatalogControl
         CatalogControl.__table__.create(connection)
     for name in ("job_results", "proposal_test_entries"):
         inspector = sa.inspect(connection)
@@ -37,7 +37,7 @@ def upgrade():
         from datetime import datetime
         from pathlib import Path
 
-        from mcp_manager.catalog_control import CatalogControl
+        from mcp_manager.persistence.catalog_control import CatalogControl
         root = Path(op.get_context().config.attributes["storage_data_dir"]).resolve()
         path = (root / evidence["path"]).resolve()
         if not path.is_relative_to(root) or path.is_symlink():

@@ -13,34 +13,34 @@ from filelock import FileLock, Timeout
 from jsonschema import ValidationError
 from sqlalchemy import select
 
-from . import (
-    audit_api,
-    catalog_api,
-    credentials_api,
-    embedding_api,
-    identity,
-    leases_api,
-    oauth_metadata,
-    operations_api,
-    outbound_api,
-    proposals,
-    storage_api,
-)
-from .audit_context import AuditContextMiddleware
-from .catalog import Catalog
+from .api import audit_api
+from .catalog import catalog_api
+from .api import credentials_api
+from .api import embedding_api
+from .identity import identity
+from .gateway import leases_api
+from .upstream_oauth import oauth_metadata
+from .operations import operations_api
+from .network import outbound_api
+from .proposals import proposals
+from .api import storage_api
+from .audit.audit_context import AuditContextMiddleware
+from .catalog.catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
-from .credentials import CredentialStore
-from .database import ApiToken, Database, McpServer, User, get_setting, now
-from .embeddings import EmbeddingIndex
-from .job_store import JobStore
-from .jobs import Jobs
-from .logs import LogStore
-from .oauth import OAuth
-from .oauth import public_router as oauth_public_router
-from .oauth import router as oauth_router
-from .runtime import GatewayError, Lease, Runtime, RuntimeCapacity
-from .storage_maintenance import StorageMaintenance
-from .transports import connect, load_transport_plugins
+from .upstream_oauth.credentials import CredentialStore
+from .database import ApiToken, McpServer, User, get_setting, now
+from .bootstrap.database import Database
+from .search.embeddings import EmbeddingIndex
+from .jobs.job_store import JobStore
+from .jobs.jobs import Jobs
+from .audit.logs import LogStore
+from .upstream_oauth.oauth import OAuth
+from .upstream_oauth.oauth import public_router as oauth_public_router
+from .upstream_oauth.oauth import router as oauth_router
+from .core.errors import GatewayError
+from .gateway.runtime import Lease, Runtime, RuntimeCapacity
+from .storage.storage_maintenance import StorageMaintenance
+from .protocol.transports import connect, load_transport_plugins
 
 
 async def _reap_runtime(app):
@@ -259,7 +259,7 @@ async def _scheduled_refresh(app):
 
 
 async def _build_embeddings(app):
-    from .embedding_api import load_embedding_config
+    from .search.embedding_config import load_embedding_config
 
     app.state.embeddings.schedule_pending_build(await load_embedding_config(app.state))
 
@@ -281,7 +281,7 @@ async def _log_retention(app):
         audit_days = await get_setting(state.db, "audit_log_retention_days", 0)
         if audit_days:
             await state.logs.audits.retain(audit_days, at=now())
-        from .retention import run_startup_cache_cleanup
+        from .maintenance.retention import run_startup_cache_cleanup
 
         if not state.cache_cleanup_done:
             await run_startup_cache_cleanup(state)
@@ -349,7 +349,7 @@ def create_app(config=None):
             state.db = Database(config)
             base.push_async_callback(state.db.close)
             await state.db.initialize(runtime_guard=lock)
-            from .storage_governance import initialize_policy
+            from .storage.storage_governance import initialize_policy
             await initialize_policy(state.db)
             state.logs = LogStore(config.data_dir)
             base.push_async_callback(state.logs.close)
@@ -361,7 +361,7 @@ def create_app(config=None):
             state.identity_rates = identity.IdentityRateLimiter(
                 max_entries=config.identity_rate_limit_entries,
             )
-            from .outbound import _current_loader, load_config
+            from .network.outbound import _current_loader, load_config
 
             outbound_token = _current_loader.set(lambda: load_config(state))
             base.callback(_current_loader.reset, outbound_token)
@@ -413,17 +413,17 @@ def create_app(config=None):
             state.refresh_next = None
             state.retention_next = 0
             state.cache_cleanup_done = False
-            from .retention import cache_changed
+            from .maintenance.retention import cache_changed
 
             state.catalog.on_cache_change = lambda server_id: cache_changed(state, server_id)
             state.catalog.index.on_publish = state.catalog.on_cache_change
             state.storage = StorageMaintenance(state)
-            from .storage_governance import StorageGovernance
+            from .storage.storage_governance import StorageGovernance
             state.storage_governance = StorageGovernance(state)
             workers.push_async_callback(state.storage_governance.close)
             await state.storage_governance.refresh()
             await state.storage.startup()
-            from .storage_governor import StorageGovernor
+            from .maintenance.storage_governor import StorageGovernor
 
             state.storage_governor = StorageGovernor(state)
             workers.push_async_callback(state.storage_governor.close)
@@ -518,15 +518,15 @@ def create_app(config=None):
     ):
         app.include_router(router)
     try:
-        from .gateway import install_gateway
+        from .gateway.gateway import install_gateway
         install_gateway(app)
     except ModuleNotFoundError as exc:
-        if exc.name != "mcp_manager.gateway":
+        if exc.name != "mcp_manager.gateway.gateway":
             raise
     from .cors import GatewayCORSMiddleware
     app.add_middleware(GatewayCORSMiddleware, root_app=app)
     app.add_middleware(AuditContextMiddleware)
-    from .outbound import OutboundContextMiddleware
+    from .network.outbound import OutboundContextMiddleware
     app.add_middleware(OutboundContextMiddleware, root_app=app)
     frontend = PACKAGE_ROOT / "static"
     if frontend.exists():
