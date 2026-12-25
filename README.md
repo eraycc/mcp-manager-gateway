@@ -78,6 +78,8 @@ MMG publishes native skills, eligible resource-based skills and its built-in [ag
 
 OAuth keeps pre-registration, CIMD and DCR. Automatic metadata discovery requires PKCE S256. New forms let you choose offline access for background refresh. [OAuth settings](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/oauth.md)
 
+**Third-party account login** supports GitHub, LinuxDO, Discord, Telegram, WeChat website login, OpenID Connect and custom OAuth providers. Configure providers in System Settings. Sign-in and new account registration are independently controlled and off by default. Existing users can link accounts in their profile. [Setup and account recovery](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/third-party-login.md) · [Module layout](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/development/module-layout.md)
+
 **MCP client sign-in** is off by default. Set a public HTTPS `PUBLIC_URL`, require token authentication, and enable MCP OAuth in System Settings. Connect to `https://gateway.example.com/mcp` with OAuth and bind one of your own access tokens. Its permissions apply immediately. Unbind a client under Access Tokens. Disabling OAuth revokes every grant. [Client sign-in guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/mcp-oauth.md) · [Incremental tests](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/development/testing.md)
 
 ### Backups

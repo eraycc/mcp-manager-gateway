@@ -15,6 +15,7 @@
 
 - [服务管理与测试](guides/manage-services.md)
 - [Skills over MCP（Beta）与客户端排障](guides/skills-over-mcp.md)
+- [第三方登录、注册与用户绑定](guides/third-party-login.md)
 - [MCP 客户端登录、令牌绑定与授权管理](guides/mcp-oauth.md)
 - [OAuth 预注册、CIMD、DCR 与公网 HTTPS](guides/oauth.md)
 - [连接管理与租期断开](guides/manage-connections.md)
@@ -40,6 +41,7 @@
 - [能力目录与审批诊断 API](reference/catalog-api.md)
 - [CLI 参考](reference/cli.md)
 - [传输插件](development/transport-plugins.md)
+- [模块边界与维护路径](development/module-layout.md)
 - [参与开发](development/contributing.md)
 - [测试分组、耗时与精简规则](development/testing.md)
 
