@@ -43,6 +43,7 @@ uv build
 - 真实外部服务测试标为 `live`，需显式选择且仍需原有凭据/环境开关；`--suite all` 不隐式运行 live。
 - `--suite quick/backend/browser`、`--domain <name>` 和 `--changed-from <GIT_REF>` 可做定向验证。未知源码或基础授权/配置/数据库/运行时改动应保守扩大到日常回归。
 - 分类维护在 `tests/suite_manifest.py`，不得仅按文件名中的 capacity/scale/browser 排除测试。新增未分类测试默认进入 integration，并覆盖所有业务域，避免漏测。
+- 可选 TestScope 的记录与增量命令见 `wiki/development/testing.md`。smart 结果仅为增量验证。默认命令不得隐式缩小覆盖范围。
 - 每次运行保存 setup/call/teardown JSON 耗时报告；默认路径为 `.pytest_cache/d/mmg/timings.json`，可用 `--timing-report <PATH>` 保留独立报告。
 - 用例合并、删除和缩小数据须列明保留的断言、边界与替代位置；授权隔离、撤权竞态、未知结果不重放等关键回归不得因耗时直接删除。
 - 分组及完整命令详见 `wiki/development/testing.md`。报告必须区分定向、日常功能、性能、live 和数据库后端矩阵的验证结果。

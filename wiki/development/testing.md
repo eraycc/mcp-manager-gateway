@@ -51,6 +51,19 @@ node --test tests/frontend/core.test.mjs tests/frontend/translation.test.mjs
 
 运行 `uv run pytest -q tests/backend/upstream_oauth/` 只检查该目录。跨目录检查认证相关行为可运行 `uv run pytest -q --domain oauth`。目录只帮助定位，测试层级和业务域仍由清单、夹具和标记决定。新增或移动文件时同步维护 `tests/suite_manifest.py` 的相对路径、跨测试导入和冒烟节点。
 
+## TestScope 增量选测
+
+使用 Python 3.12 以上环境。首次或依赖关系变化后，在干净的基线上记录一次日常回归。随后使用 smart 做本地增量验证。
+
+~~~console
+uv run --with testscope==0.5.0 pytest -q -p testscope.plugin --testscope-record
+uv run --with testscope==0.5.0 pytest -q --suite smart
+~~~
+
+记录命令会实际执行测试。局部记录仅适合试验，未记录的节点仍会运行。请使用可信的本地工作区，勿提交或共享 `.testscope/`。项目默认禁用插件自动选测，保留 `uv run pytest -q` 的日常覆盖。smart 只读取已记录的依赖，一次计算后分发给 worker，不调用外部模型。
+
+smart 在本次收集范围内保留受影响、新增、上次失败、契约、冒烟和关键授权测试。静态资源变化同时覆盖 UI。缺少有效记录、核心变更、未知路径等情形退回日常范围。不要叠加 `--domain`、`--changed-from`、数据库矩阵、性能或 live 选项。显式文件路径、`-k` 和 `-m` 仍会限制范围。数据库、时间和网络变化无法仅靠源码追踪保证覆盖，合并前仍需独立验证。
+
 ## 分类规则
 
 主要层为 `unit`、`integration`、`browser`、`performance`、`live`，每项只允许一个。业务域为 `auth`、`catalog`、`gateway`、`oauth`、`runtime`、`storage`、`imports`、`ui`、`deployment`、`core`，可多选；`smoke` 是附加标记。
