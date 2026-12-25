@@ -14,6 +14,7 @@ from weakref import WeakValueDictionary
 
 from ..core.errors import GatewayError, oauth_http_401
 from ..core.services import ServerSpec
+from .principals import matches_token
 from .protocol_errors import is_connection_failure, is_request_error
 
 LOGGER = logging.getLogger(__name__)
@@ -852,10 +853,10 @@ class Runtime:
         owned.extend(i for i in self.instances.values() if i not in owned
                      and i.spec.isolation == "session"
                      and (user_id is None or i.admitted_user == user_id)
-                     and (token_id is None or i.admitted_token == token_id))
+                     and (token_id is None or matches_token(i.admitted_token, token_id)))
         for lease in list(self.leases.values()):
             if (user_id is None or lease.user_id == user_id) and (
-                    token_id is None or lease.token_id == token_id):
+                    token_id is None or matches_token(lease.token_id, token_id)):
                 await self.release(lease.id)
         for instance in owned:
             await self._stop_instance(instance, clear_refs=True)

@@ -80,7 +80,7 @@ export async function leases(main,signal,actor){
   },
   columns:[
    ['租期 ID',r=>el('div',{},el('span',{class:'code',title:r.id},r.id.slice(0,8)),button('复制 ID',async()=>{await navigator.clipboard.writeText(r.id);toast('已复制 ID')}))],
-   ['调用方',r=>el('div',{},r.username,el('span',{class:'subtext'},r.token_name||'无令牌名称'),isAdmin&&r.user_id!==actor.id?el('span',{class:'subtext danger'},'他人租期'):null)],
+   ['调用方',r=>el('div',{},r.username,el('span',{class:'subtext'},(r.token_name||'无令牌名称')+(r.client_name?' · OAuth '+r.client_name:'')),isAdmin&&r.user_id!==actor.id?el('span',{class:'subtext danger'},'他人租期'):null)],
    ['引用 MCP / 实例',r=>instanceCell(r.instances)],
    ['类型',r=>badge(r.kind)],
    ['状态',r=>el('div',{class:'lease-activity',title:'当前执行数是瞬时值。累计仅统计本租期派发的下游业务调用（含失败尝试），目录搜索与维护刷新不计入；租期释放或网关重启后重置。'},el('div',{class:'lease-activity-summary'},badge(statusLabels[r.status]||r.status),el('span',{class:'subtext'},'累计下游调用 '+(r.call_count||0)+' 次')),el('span',{class:'subtext'},'当前执行 '+(r.in_flight||0)+' · 等待派发 '+(r.queued_calls||0)),el('span',{class:'subtext'},r.last_call_at?'最近调用 '+date(r.last_call_at):'尚无下游调用'))],

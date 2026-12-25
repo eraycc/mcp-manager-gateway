@@ -21,6 +21,8 @@ from sqlalchemy.exc import IntegrityError
 
 from ..audit.audit_context import audited, bind_actor, enrich
 from ..database import ApiToken, AuthSession, SystemSetting, User, get_setting, now, uid
+from ..persistence.mcp_oauth import Grant
+from ..persistence.oauth_grants import revoke_grants
 from .access import (
     AUDIENCE,
     ISSUER,
@@ -270,6 +272,7 @@ async def bootstrap(request: Request):
     async with db.session() as s:
         initialized = bool(await s.scalar(select(func.count()).select_from(User)))
     return {"initialized": initialized,
+            "mcp_oauth_enabled": await get_setting(db, "mcp_oauth_enabled", False),
             "registration_enabled": await get_setting(db, "registration_enabled", True),
             "title": await get_setting(db, "title", "MCP Manager")}
 
@@ -528,6 +531,7 @@ async def batch_users(data: Batch, request: Request, user=ADMIN_USER):
     async with request.app.state.db.locked() as s:
         await revalidate_user(request, s, require_admin=True)
         targets = (await s.scalars(select(User).where(User.id.in_(data.ids)))).all()
+        revoked = await invalidate_users(s, targets) if data.action in {"delete", "disable"} else []
         for target in targets:
             if data.action == "delete":
                 await remove_user(s, target)
@@ -537,6 +541,8 @@ async def batch_users(data: Batch, request: Request, user=ADMIN_USER):
                     target.auth_version += 1
         await s.flush()
         await last_admin(s)
+    for token_id in revoked:
+        await revoke_token_leases(request, token_id)
     return {"ok": True, "count": len(targets)}
 
 
@@ -562,7 +568,10 @@ async def patch_user(user_id: str, data: UserPatch, request: Request, user=ADMIN
             target.auth_version += 1
         await commit_user(s)
         await last_admin(s)
+        revoked = await invalidate_users(s, [target]) if target.disabled else []
         result = public(target)
+    for token_id in revoked:
+        await revoke_token_leases(request, token_id)
     if old_role != target.role:
         await request.app.state.logs.audit("user.role_change", user.id,
             {"old_role": old_role, "new_role": target.role}, target_type="user", target_id=user_id,
@@ -579,9 +588,12 @@ async def delete_user(user_id: str, request: Request, user=ADMIN_USER):
         if not target:
             raise HTTPException(404, "User not found")
         enrich(target_name=target.username)
+        revoked = await invalidate_users(s, [target])
         await remove_user(s, target)
         await s.flush()
         await last_admin(s)
+    for token_id in revoked:
+        await revoke_token_leases(request, token_id)
     return {"ok": True}
 
 
@@ -638,6 +650,13 @@ async def tokens(request: Request, q: str = "", page: int = 1, page_size: int = 
         "page_size": page_size,
         "total_pages": math.ceil(total / page_size),
     }
+    if await get_setting(db, "mcp_oauth_enabled", False):
+        async with db.session() as session:
+            ids = [item["id"] for item in result["items"]]
+            counts = dict((await session.execute(select(Grant.api_token_id, func.count()).where(
+                Grant.api_token_id.in_(ids), Grant.status == "active").group_by(Grant.api_token_id))).all())
+        for item in result["items"]:
+            item["oauth_count"] = counts.get(item["id"], 0)
     logs = getattr(request.app.state, "logs", None)
     counts = await logs.token_counts([x["id"] for x in result["items"]]) if logs else {}
     for item in result["items"]:
@@ -668,6 +687,12 @@ async def create_token(data: TokenCreate, request: Request, response: Response, 
         await s.flush()
         response.headers["Cache-Control"] = "no-store"
         return dict(public(token), token=secret)
+
+
+async def invalidate_users(session, users):
+    ids = [user.id for user in users]
+    await revoke_grants(session, "owner_disabled", Grant.user_id.in_(ids))
+    return list(await session.scalars(select(ApiToken.id).where(ApiToken.user_id.in_(ids))))
 
 
 async def revoke_token_leases(request, token_id):
@@ -710,6 +735,7 @@ async def patch_token(token_id: str, data: TokenPatch, request: Request, user=CU
         values = data.model_dump(exclude_unset=True)
         if values.get("enable_mcp_proposal") and (user.role != "admin" or owner.role != "admin"):
             raise HTTPException(403, "Only administrators may enable MCP proposals")
+        already_expired = expired(token.expires_at)
         scope_changed = ((data.scope_mode is not None and data.scope_mode != token.scope_mode)
                          or (data.mcp_ids is not None and set(data.mcp_ids) != set(token.mcp_ids)))
         enrich(target_name=token.name, details={"changed_fields": sorted(values), "changes": {
@@ -722,7 +748,9 @@ async def patch_token(token_id: str, data: TokenPatch, request: Request, user=CU
             await scope_check(db, owner, token.scope_mode, token.mcp_ids)
         await s.flush()
         result = public(token)
-        revoke = (token.disabled or expired(token.expires_at) or scope_changed
+        if already_expired or token.disabled or expired(token.expires_at):
+            await revoke_grants(s, "token_disabled", Grant.api_token_id == token.id)
+        revoke = (already_expired or token.disabled or expired(token.expires_at) or scope_changed
                   or "discovery_mode" in values or "enable_resource_tools" in values
                   or "enable_mcp_proposal" in values)
     if revoke:
@@ -748,6 +776,7 @@ async def rotate_token(token_id: str, request: Request, response: Response, user
     async with request.app.state.db.locked() as s:
         user = await revalidate_user(request, s)
         token = await owned_token(s, token_id, user)
+        await revoke_grants(s, "token_rotated", Grant.api_token_id == token.id)
         secret, token.token_hash, token.prefix = mint_token()
         token.token_secret = encrypt_token_secret(request.app.state.config, secret)
         result = dict(public(token), token=secret)

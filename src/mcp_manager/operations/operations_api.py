@@ -11,15 +11,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 
-from ..identity.access import admin_user, current_user, effective_mcp_ids, web_authorizer
 from ..database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
+from ..identity.access import admin_user, current_user, effective_mcp_ids, web_authorizer
+from ..mcp_oauth import policy as oauth_policy
 from .translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
 from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, ignore_update, update_status
 
 router = APIRouter(prefix="/api/v1")
 USER = Depends(current_user)
 ADMIN = Depends(admin_user)
-DEFAULTS = {"title": "MCP Manager", "registration_enabled": True, "jwt_days": 30,
+DEFAULTS = {**oauth_policy.DEFAULTS, "title": "MCP Manager", "registration_enabled": True, "jwt_days": 30,
             "token_auth_enabled": True, "anonymous_scope_mode": "selected", "anonymous_mcp_ids": [],
             "idle_seconds": 86400, "connection_ttl_seconds": 43200, "refresh_enabled": False, "refresh_cron": "0 3 * * *",
             "bridge_heartbeat_seconds": 90, "bridge_missed_heartbeats": 3,
@@ -323,6 +324,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
     audit_changes = {}
     async with request.app.state.db.locked() as s:
         user = await web_authorizer(request)(s)
+        disconnected = await oauth_policy.configure(request.app.state, s, data)
         interval = await s.get(SystemSetting, "bridge_heartbeat_seconds")
         # Normalize only a still-legacy pair, under the write lock. Unrelated
         # PATCHes must not overwrite concurrent changes to the heartbeat policy.
@@ -340,6 +342,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
             else:
                 s.add(SystemSetting(key=key, value=value))
     invalidate_setting_cache(request.app.state.db, data)
+    await oauth_policy.disconnect(request.app.state, disconnected)
     if "publishSkills" in data:
         request.app.state.protocol.publish_skills = data["publishSkills"]
     if "publishMmgGuide" in data:

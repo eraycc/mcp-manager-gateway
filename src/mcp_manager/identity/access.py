@@ -21,7 +21,7 @@ def expired(value):
 
 def public(obj):
     result = {c.name: getattr(obj, c.name) for c in obj.__table__.columns
-              if c.name not in {"password_hash", "token_hash", "token_secret", "auth_version", "service_order_customized"}}
+              if not c.name.endswith("_hash") and c.name not in {"password_hash", "token_hash", "token_secret", "auth_version", "service_order_customized"}}
     result = {key: value.replace(tzinfo=UTC) if isinstance(value, datetime) and value.tzinfo is None else value
               for key, value in result.items()}
     if isinstance(obj, ApiToken):
@@ -142,6 +142,9 @@ async def authenticate_token(request: Request, *, target_id: str | None = None):
     digest = hashlib.sha256(secret.encode()).hexdigest()
     async with db.session() as s:
         token = await s.scalar(select(ApiToken).where(ApiToken.token_hash == digest))
+        resolve = getattr(request.app.state, "resolve_oauth", None)
+        if not token and secret.startswith("mmgo_") and resolve:
+            token = await resolve(request, s, digest)
         user = await s.get(User, token.user_id) if token else None
         if not token or token.disabled or expired(token.expires_at) or not user or user.disabled:
             raise HTTPException(401, "Token revoked or expired")

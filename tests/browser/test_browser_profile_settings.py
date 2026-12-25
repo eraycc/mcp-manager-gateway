@@ -308,3 +308,70 @@ async def test_settings_about_helpers_and_responsive_title(running_gateway):
         await page.screenshot(path=str(shots / "settings-about-mobile.png"), full_page=True)
         assert errors == []
         await browser.close()
+
+
+async def test_mcp_oauth_consent_after_login(running_gateway):
+    from urllib.parse import urlencode
+
+    app, web, url, *_ = running_gateway
+    app.state.config.mcp_oauth_development = True
+    settings = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
+    assert settings.status_code == 200
+    redirect = url + "/callback"
+    client = (await web.post("/oauth/register", json={
+        "client_name": "Consent browser", "redirect_uris": [redirect], "token_endpoint_auth_method": "none",
+    })).json()
+    params = urlencode({"client_id": client["client_id"], "redirect_uri": redirect, "response_type": "code",
+                        "code_challenge_method": "S256", "code_challenge": "x" * 43, "state": "browser"})
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page()
+        page.set_default_timeout(7000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        await page.route(redirect + "*", lambda route: route.fulfill(body="Callback"))
+        await page.goto(url + "/oauth/authorize?" + params)
+        await page.locator('input[autocomplete="username"]').fill("admin")
+        await page.locator('input[autocomplete="current-password"]').fill("password12345")
+        await page.locator(".auth form button[type=submit]").click()
+        await expect(page.get_by_text("Consent browser", exact=True)).to_be_visible()
+        await page.get_by_role("button", name="创建访问令牌").click()
+        await page.get_by_label("令牌名称").fill("Browser grant")
+        await page.locator("dialog button[type=submit]").click()
+        approve = page.get_by_role("button", name="同意授权")
+        await expect(approve).to_be_enabled()
+        await expect(page.locator("code.secret")).to_have_count(0)
+        await approve.click()
+        await page.wait_for_url(redirect + "?**")
+        assert "code=" in page.url and "iss=" in page.url
+        await page.goto(url + "/#/tokens")
+        await expect(page.get_by_text("OAuth 客户端", exact=True)).to_be_visible()
+        await page.goto(url + "/#/settings?settings_tab=mcp-oauth")
+        await expect(page.get_by_label("启用 MCP OAuth 认证", exact=True)).to_be_checked()
+        update = page.get_by_role("dialog", name="发现新版本")
+        if await update.is_visible():
+            await update.get_by_role("button", name="关闭", exact=True).click()
+        panel = page.locator(".oauth-management")
+        await expect(panel.get_by_text("Consent browser", exact=True)).to_be_visible()
+        await panel.get_by_role("button", name="预注册客户端", exact=True).click()
+        editor = page.get_by_role("dialog", name="预注册客户端", exact=True)
+        await editor.get_by_label("客户端名称").fill("Private integration")
+        await editor.get_by_label("精确回调地址").fill(redirect)
+        await editor.get_by_label("令牌端点认证方法").select_option("client_secret_basic")
+        await editor.get_by_role("button", name="保存", exact=True).click()
+        created = page.get_by_role("dialog", name="客户端已创建")
+        await expect(created.get_by_text("Client Secret", exact=True)).to_be_visible()
+        await created.get_by_role("button", name="关闭", exact=True).click()
+        await expect(panel.get_by_text("Private integration", exact=True)).to_be_visible()
+        await expect(panel.get_by_text("Client Secret", exact=True)).to_have_count(0)
+        await panel.get_by_label("管理内容").select_option("grants")
+        await expect(panel.get_by_text("Browser grant", exact=True)).to_be_visible()
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await expect(panel).to_be_visible()
+        assert await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        await panel.get_by_role("button", name="解绑", exact=True).click()
+        await page.get_by_role("button", name="确认解绑", exact=True).click()
+        await expect(panel.get_by_text("没有匹配的授权记录")).to_be_visible()
+        assert not errors
+        await browser.close()

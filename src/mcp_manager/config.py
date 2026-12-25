@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     forwarded_allow_ips: str = "127.0.0.1"
     secret_key: str = ""
     cookie_secure: bool = False
+    mcp_oauth_development: bool = False
     public_url: str = "http://127.0.0.1:8765"
     runtime_global_calls: int = 64
     runtime_user_calls: int = 16

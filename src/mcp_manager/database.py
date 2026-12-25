@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .config import Settings
-from .persistence.base import Base, now, uid
 from .db_types import UTCDateTime, engine_options, exact_string
+from .persistence.base import Base, now, uid
 
 
 class User(Base):
@@ -185,7 +185,9 @@ async def get_setting(db: SessionStore, key: str, default: Any = None) -> Any:
         cache = db._setting_cache = {}
     cached = cache.get(key)
     current = time.monotonic()
-    if cached and cached[0] > current:
+    # A cached anonymous policy must never outlive an OAuth activation on another worker.
+    fresh = key in {"token_auth_enabled", "mcp_oauth_enabled"}
+    if not fresh and cached and cached[0] > current:
         return copy.deepcopy(cached[1])
     async with db.session() as session:
         item = await session.get(SystemSetting, key)
@@ -208,7 +210,10 @@ async def set_setting(db: SessionStore, key: str, value: Any) -> None:
 
 
 # Register auxiliary models after Base and the identity models exist (shared Alembic metadata).
-from .persistence import catalog_control  # noqa: F401
-from .persistence import catalog_models  # noqa: F401
-from .persistence import embedding_models  # noqa: F401
-from .persistence import job_models  # noqa: F401
+from .persistence import (  # noqa: F401
+    catalog_control,
+    catalog_models,
+    embedding_models,
+    job_models,
+    mcp_oauth,
+)

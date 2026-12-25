@@ -252,7 +252,7 @@ def pytest_collection_modifyitems(config, items):
         if suite == "smart" and chosen:
             from smart_selection import selected
 
-            protected = smoke or key.startswith("contracts/") or key in {
+            protected = smoke or key.startswith(("contracts/", "backend/mcp_oauth/")) or key in {
                 "test_import_boundaries.py", "backend/identity/test_web_authorization.py",
                 "backend/gateway/test_discovery_revocation.py", "backend/gateway/test_protocol_error_recovery.py",
                 "backend/upstream_oauth/test_oauth_user_isolation.py",

@@ -252,6 +252,7 @@ DOMAINS = {
     "backend/gateway/test_stop_restart.py": ["runtime"],
     "backend/storage/test_storage_maintenance.py": ["storage"],
     "backend/storage/test_storage_retention.py": ["catalog","storage"],
+    "backend/mcp_oauth/test_server.py": ["auth","storage","gateway","oauth"],
     "backend/identity/test_token_management.py": ["auth","storage","deployment"],
     "backend/gateway/test_tool_annotation_summaries.py": ["core"],
     "backend/gateway/test_tool_header_compat.py": ["gateway","storage"],
