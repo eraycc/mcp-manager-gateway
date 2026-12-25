@@ -180,7 +180,7 @@ def affected_selection(paths):
         if path.startswith((
             "src/mcp_manager/core/", "src/mcp_manager/identity/", "src/mcp_manager/bootstrap/",
             "src/mcp_manager/persistence/", "src/mcp_manager/maintenance/", "src/mcp_manager/protocol/",
-            "src/mcp_manager/api/", "src/mcp_manager/mcp_oauth/",
+            "src/mcp_manager/api/", "src/mcp_manager/mcp_oauth/", "src/mcp_manager/identity_providers/",
         )):
             return None
         if path.startswith("src/mcp_manager/static/"):
@@ -252,7 +252,7 @@ def pytest_collection_modifyitems(config, items):
         if suite == "smart" and chosen:
             from smart_selection import selected
 
-            protected = smoke or key.startswith(("contracts/", "backend/mcp_oauth/")) or key in {
+            protected = smoke or key.startswith(("contracts/", "backend/mcp_oauth/", "backend/identity_providers/")) or key in {
                 "test_import_boundaries.py", "backend/identity/test_web_authorization.py",
                 "backend/gateway/test_discovery_revocation.py", "backend/gateway/test_protocol_error_recovery.py",
                 "backend/upstream_oauth/test_oauth_user_isolation.py",

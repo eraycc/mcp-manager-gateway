@@ -1,0 +1,190 @@
+"""Real DB, cookies, CSRF, settings and sessions. Only the remote provider is simulated."""
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+ADMIN = "/api/v1/oauth-identity-providers"
+ME = "/api/v1/me/oauth-bindings"
+ROOT = "/api/auth/oauth"
+SETTINGS = "/api/v1/settings"
+BOOT = "/api/v1/bootstrap"
+PENDING = ROOT + "/pending"
+ORIGIN = "https://gateway.example.com"
+
+
+async def configure(h):
+    web = h.web
+    h.app.state.config.public_url = ORIGIN
+    web.base_url = "https://test"
+    response = await web.get(ADMIN)
+    assert response.status_code == 200
+    rows = {p["slug"]: p for p in response.json()["items"]}
+    assert set(rows) == {"github", "discord", "wechat", "telegram", "linuxdo", "oidc"}
+    assert not (await web.get(BOOT)).json()["oauth_providers"]
+    assert not any(p["enabled"] for p in rows.values())
+    path = ADMIN + "/" + rows["discord"]["id"]
+    config = {"client_id": "app", "client_secret": "sample-test-only", "enabled": True}
+    assert (await web.patch(path, json=config, headers={"X-CSRF-Token": ""})).status_code == 403
+    response = await web.patch(path, json=config)
+    assert response.status_code == 200 and "sample-test-only" not in response.text
+    assert response.json()["has_client_secret"]
+    assert (await web.patch(path, json={"client_secret": ""})).json()["has_client_secret"]
+    assert (await web.delete(path)).status_code == 409
+    response = await web.patch(SETTINGS, json={"oauth_login_enabled": True, "registration_enabled": False,
+                                               "oauth_registration_enabled": True})
+    assert response.status_code == 200
+    providers = (await web.get(BOOT)).json()["oauth_providers"]
+    assert [p["slug"] for p in providers] == ["discord"]
+    assert "client_id" not in providers[0] and "token_endpoint" not in providers[0]
+    return rows["discord"]["id"]
+
+
+async def start(web):
+    response = await web.get(ROOT + "/discord/start")
+    assert response.status_code == 302
+    params = parse_qs(urlsplit(response.headers["location"]).query)
+    assert params["redirect_uri"] == [ORIGIN + ROOT + "/discord/callback"]
+    assert params["code_challenge_method"] == ["S256"]
+    return {"state": params["state"][0], "code": "sample"}
+
+
+@pytest.fixture
+def remote(monkeypatch):
+    from mcp_manager.identity_providers import protocol
+
+    async def respond(url, **kwargs):
+        if url.endswith("/token"):
+            assert kwargs["data"]["code_verifier"]
+            return {"access_token": "test-only", "token_type": "bearer"}
+        assert url.endswith("/users/@me")
+        return {"id": "105", "username": "third", "global_name": "Third", "email": "test@example.org"}
+
+    monkeypatch.setattr(protocol, "request_json", respond)
+
+
+async def test_custom_configuration(db_app):
+    web = db_app.web
+    await configure(db_app)
+    info = {"name": "Custom", "slug": "my-sso", "authorization_endpoint": "https://id.example.org/auth",
+            "token_endpoint": "https://id.example.org/token", "userinfo_endpoint": "https://id.example.org/me",
+            "client_id": "test", "auth_style": "none", "user_id_field": "data.user.id", "enabled": True}
+    for patch in ({"slug": "pending"}, {"token_endpoint": "https://127.0.0.1/key"},
+                  {"user_id_field": "eval()"}, {"use_pkce": False}):
+        assert (await web.post(ADMIN, json=info | patch)).status_code == 422
+    created = await web.post(ADMIN, json=info)
+    assert created.status_code == 201
+    path = ADMIN + "/" + created.json()["id"]
+    assert (await web.patch(path, json={"slug": "rename"})).status_code == 422
+    assert (await web.delete(path)).status_code == 200
+
+
+async def test_first_login_and_last_method_guard(db_app, remote):
+    web = db_app.web
+    await configure(db_app)
+    await web.post("/api/v1/auth/logout")
+    params = await start(web)
+    callback = ROOT + "/discord/callback"
+    result = await web.get(callback, params=params)
+    assert result.headers["location"] == "/#/oauth-register"
+    assert (await web.get(callback, params=params)).status_code == 400
+    profile = (await web.get(PENDING)).json()
+    assert profile["username"] == "third"
+    body = {"username": "third", "email": profile["email"], "csrf": profile["csrf"]}
+    assert (await web.post(PENDING, json=body | {"csrf": "wrong"})).status_code == 403
+    assert (await web.post(PENDING, json=body)).status_code == 200
+    me = (await web.get("/api/v1/me")).json()
+    assert me["role"] == "user" and not me["has_password"]
+    assert (await web.get(ADMIN)).status_code == 403
+    binding = (await web.get(ME)).json()["items"][0]
+    assert binding["provider_user_id"] == "105"
+    path = ME + "/" + binding["id"]
+    web.headers["X-CSRF-Token"] = web.cookies["mcp_csrf"]
+    assert (await web.request("DELETE", path, json={})).status_code == 409
+    await web.post("/api/v1/auth/logout")
+    assert (await web.post("/api/v1/auth/login", json={"username": "third", "password": ""})).status_code == 401
+    result = await web.get(callback, params=await start(web))
+    assert result.headers["location"] == "/#/dashboard"
+    web.headers["X-CSRF-Token"] = web.cookies["mcp_csrf"]
+    password = "test-password-123"
+    assert (await web.patch("/api/v1/me", json={"password": password})).status_code == 200
+    assert (await web.request("DELETE", path, json={"current_password": "wrong"})).status_code == 403
+    assert (await web.request("DELETE", path, json={"current_password": password})).status_code == 200
+
+
+async def test_binding_and_session_boundary(db_app, remote):
+    import httpx
+
+    web = db_app.web
+    pid = await configure(db_app)
+    path = ME + "/" + pid + "/start"
+    assert (await web.post(path, json={})).status_code == 403
+    response = await web.post(path, json={"current_password": "password12345"})
+    params = {"state": parse_qs(urlsplit(response.json()["url"]).query)["state"][0], "code": "demo"}
+    callback = ROOT + "/discord/callback"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(db_app.app), base_url="https://test") as other:
+        await other.post("/api/v1/auth/login", json={"username": "admin", "password": "password12345"})
+        assert (await other.get(callback, params=params)).status_code == 403
+    assert (await web.get(callback, params=params)).headers["location"] == "/#/profile"
+    row = (await web.get(ME)).json()["items"][0]
+    assert row["provider_user_id"] == "105"
+    assert (await web.get(ADMIN + "/" + pid)).json()["binding_count"] == 1
+    await web.patch(SETTINGS, json={"oauth_registration_enabled": False})
+    result = await web.get(callback, params=await start(web))
+    assert result.headers["location"] == "/#/dashboard"
+    web.headers["X-CSRF-Token"] = web.cookies["mcp_csrf"]
+    user_id = (await web.get("/api/v1/me")).json()["id"]
+    pending = await start(web)
+    await web.patch(ADMIN + "/" + pid, json={"enabled": False})
+    assert (await web.get(callback, params=pending)).status_code == 400
+    assert (await web.get("/api/v1/me")).status_code == 200
+    links = f"/api/v1/users/{user_id}/oauth-bindings"
+    assert not (await web.get(links)).json()["items"][0]["active"]
+    assert (await web.delete(links + "/" + row["id"])).status_code == 200
+    assert not (await web.get(ME)).json()["items"]
+
+
+async def test_browser_bound_state_and_pending_recheck(db_app, remote):
+    import httpx
+
+    web = db_app.web
+    await configure(db_app)
+    params = await start(web)
+    callback = ROOT + "/discord/callback"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(db_app.app), base_url="https://test") as other:
+        assert (await other.get(callback, params=params)).status_code == 400
+    assert (await web.get(ROOT + "/github/callback", params=params)).status_code == 400
+    assert (await web.get(callback, params=params)).status_code == 302
+    info = (await web.get(PENDING)).json()
+    await web.patch("/api/v1/me", json={"email": "Test@example.org"})
+    data = {"username": "someone", "csrf": info["csrf"], "email": "test@example.org"}
+    assert (await web.post(PENDING, json=data)).status_code == 409
+    await web.patch(SETTINGS, json={"oauth_registration_enabled": False})
+    assert (await web.post(PENDING, json=data | {"email": ""})).status_code == 403
+    assert (await web.get("/api/v1/users")).json()["total"] == 1
+
+
+async def test_third_party_login_resumes_mcp_consent(db_app, remote):
+    web = db_app.web
+    pid = await configure(db_app)
+    start_link = await web.post(ME + "/" + pid + "/start", json={"current_password": "password12345"})
+    token = parse_qs(urlsplit(start_link.json()["url"]).query)["state"][0]
+    result = await web.get(ROOT + "/discord/callback", params={"state": token, "code": "demo"})
+    assert result.status_code == 302
+    await web.patch(SETTINGS, json={"mcp_oauth_enabled": True})
+    client = (await web.post("/oauth/register", json={
+        "client_name": "External tool", "redirect_uris": ["https://client.example.org/cb"],
+        "token_endpoint_auth_method": "none",
+    })).json()
+    await web.post("/api/v1/auth/logout")
+    response = await web.get("/oauth/authorize", params={
+        "client_id": client["client_id"], "response_type": "code", "redirect_uri": client["redirect_uris"][0],
+        "code_challenge_method": "S256", "code_challenge": "A" * 43,
+    })
+    consent = response.headers["location"]
+    request_id = parse_qs(urlsplit(consent).fragment.split("?")[1])["request_id"][0]
+    auth = await web.get(ROOT + "/discord/start", params={"request_id": request_id})
+    state = parse_qs(urlsplit(auth.headers["location"]).query)["state"][0]
+    callback = await web.get(ROOT + "/discord/callback", params={"state": state, "code": "mock"})
+    assert callback.headers["location"] == consent
+    preview = await web.get("/api/v1/oauth-consent", params={"request_id": request_id})
+    assert preview.json()["username"] == "admin" and preview.json()["client_name"] == "External tool"

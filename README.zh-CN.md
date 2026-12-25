@@ -78,6 +78,8 @@ MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 
 
 OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时要求声明 PKCE S256。新表单可选择是否为后台刷新申请离线访问。[OAuth 设置](wiki/guides/oauth.md)
 
+**第三方账号登录**支持 GitHub、LinuxDO、Discord、Telegram、微信网站扫码、OpenID Connect 和自定义 OAuth 平台。在「系统设置 → 第三方登录」配置平台。登录和注册独立控制，默认关闭。已有用户可在个人资料中绑定。[接入与账号恢复](wiki/guides/third-party-login.md) · [模块边界与维护路径](wiki/development/module-layout.md)
+
 **MCP 客户端登录**默认关闭。配置公网 HTTPS `PUBLIC_URL`，关闭匿名访问后，在「系统设置 → MCP OAuth 认证」启用。客户端选择 OAuth 连接 `https://gateway.example.com/mcp`，授权时绑定自己的访问令牌。修改权限即时生效，在访问令牌页可单独解绑。关闭总开关将撤销全部授权。[客户端登录指南](wiki/guides/mcp-oauth.md) · [增量测试](wiki/development/testing.md)
 
 ### 备份

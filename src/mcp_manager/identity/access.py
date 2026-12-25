@@ -21,9 +21,11 @@ def expired(value):
 
 def public(obj):
     result = {c.name: getattr(obj, c.name) for c in obj.__table__.columns
-              if not c.name.endswith("_hash") and c.name not in {"password_hash", "token_hash", "token_secret", "auth_version", "service_order_customized"}}
+              if not c.name.endswith(("_hash", "_encrypted")) and c.name not in {"password_hash", "token_hash", "token_secret", "auth_version", "service_order_customized"}}
     result = {key: value.replace(tzinfo=UTC) if isinstance(value, datetime) and value.tzinfo is None else value
               for key, value in result.items()}
+    if isinstance(obj, User):
+        result["has_password"] = bool(obj.password_hash)
     if isinstance(obj, ApiToken):
         result["secret_available"] = bool(obj.token_secret)
     return result

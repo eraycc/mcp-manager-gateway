@@ -375,3 +375,75 @@ async def test_mcp_oauth_consent_after_login(running_gateway):
         await expect(panel.get_by_text("没有匹配的授权记录")).to_be_visible()
         assert not errors
         await browser.close()
+
+
+async def test_provider_console_and_registration(running_gateway, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    from mcp_manager.identity_providers import protocol
+
+    app, _web, url, *_ = running_gateway
+    app.state.config.mcp_oauth_development = True
+
+    async def remote(endpoint, **kwargs):
+        if endpoint.endswith("/token"):
+            return {"access_token": "fixture"}
+        return {"id": "808", "username": "visitor", "global_name": "Guest"}
+
+    monkeypatch.setattr(protocol, "request_json", remote)
+    make_url = protocol.authorization_url
+
+    def local_authorize(*args):
+        parsed = urlsplit(make_url(*args))
+        assert parsed.hostname == "discord.com"
+        return url + "/test-idp?" + parsed.query
+
+    monkeypatch.setattr(protocol, "authorization_url", local_authorize)
+    async with async_playwright() as pw:
+        binary = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=binary if os.path.exists(binary) else None)
+        page = await browser.new_page()
+        page.set_default_timeout(6000)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        await login(page, url)
+        await page.goto(url + "/#/settings?settings_tab=third-party")
+        panel = page.locator("#settings_tab-panel-third-party")
+        await panel.get_by_label("启用第三方登录", exact=True).check()
+        await panel.get_by_label("允许第三方注册", exact=True).check()
+        await panel.locator('[data-provider="discord"]').get_by_role("button", name="配置").click()
+        editor = page.get_by_role("dialog", name="配置 Discord")
+        await editor.get_by_label("Client ID", exact=True).fill("test-app")
+        await editor.get_by_label("Client Secret", exact=True).fill("test-secret")
+        await editor.get_by_label("启用此平台", exact=True).check()
+        await editor.get_by_role("button", name="保存", exact=True).click()
+        await expect(editor).to_have_count(0)
+        async with page.expect_response(lambda r: r.url.endswith("/api/v1/settings") and r.request.method == "PATCH"):
+            await page.get_by_role("button", name="保存设置", exact=True).click()
+        guest = await browser.new_page(viewport={"width": 390, "height": 844})
+        guest.set_default_timeout(7000)
+        guest.on("pageerror", lambda exc: errors.append(str(exc)))
+
+        from starlette.responses import RedirectResponse
+        from starlette.routing import Route
+
+        async def authorize(request):
+            params = parse_qs(request.url.query)
+            return RedirectResponse(params["redirect_uri"][0] + "?code=mock&state=" + params["state"][0], 302)
+
+        app.router.routes.insert(0, Route("/test-idp", authorize))
+        await guest.goto(url)
+        await expect(guest.get_by_role("button", name="使用 Discord 登录")).to_be_visible()
+        await guest.get_by_role("button", name="创建账户", exact=True).click()
+        await guest.get_by_role("button", name="使用 Discord 注册").click()
+        await expect(guest.get_by_label("用户名", exact=True)).to_have_value("visitor")
+        await guest.get_by_role("button", name="确认创建账户").click()
+        await expect(guest.locator(".stats")).to_be_visible()
+        await guest.goto(url + "/#/profile")
+        await expect(guest.locator(".idp-links")).to_contain_text("808")
+        assert await guest.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        await page.goto(url + "/#/users")
+        await page.locator("tr", has_text="visitor").get_by_role("button", name="编辑").click()
+        await expect(page.locator("dialog .idp-links")).to_contain_text("808")
+        assert not errors
+        await browser.close()
