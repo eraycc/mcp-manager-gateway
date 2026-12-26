@@ -137,7 +137,9 @@ async def exchange(session, data, settings, resource):
     # clients do not schedule an immediate refresh.
     result = {"token_type": "Bearer", "scope": scope, "expires_in": min(access_ttl, 315360000) if access_ttl else 315360000}
     for kind, prefix in (("access", "mmgo_"), ("refresh", "mmgr_")):
-        if kind == "refresh" and not refresh and not old.allow_refresh:
+        if kind == "refresh" and not refresh and (not old.allow_refresh or (
+                settings.get("mcp_oauth_require_offline_access")
+                and "offline_access" not in scope.split())):
             continue
         plain = prefix + secrets.token_urlsafe(48)
         result[kind + "_token"] = plain

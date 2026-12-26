@@ -21,6 +21,9 @@ DEFAULTS = {
     "mcp_oauth_refresh_token_ttl_seconds": 2592000,
     "mcp_oauth_dcr_allowed_redirect_hosts": [],
     "mcp_oauth_cimd_pinned": {},
+    # False (compatible): always issue refresh tokens. True (strict): only
+    # when the granted scope contains offline_access.
+    "mcp_oauth_require_offline_access": False,
 }
 RESOURCE_PATH = OAUTH_MCP_PATH
 PRM = "/.well-known/oauth-protected-resource" + RESOURCE_PATH

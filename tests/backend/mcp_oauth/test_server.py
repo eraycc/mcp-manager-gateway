@@ -79,8 +79,8 @@ async def authorize(web, client, **changes):
     })
 
 
-async def bind(web, client, token_id):
-    auth = await authorize(web, client)
+async def bind(web, client, token_id, **changes):
+    auth = await authorize(web, client, **changes)
     assert auth.status_code == 302
     rid = parse_qs(urlsplit(auth.headers["location"]).fragment.split("?")[1])["request_id"][0]
     consent = {"request_id": rid, "api_token_id": token_id, "decision": "approve"}
@@ -508,3 +508,20 @@ async def test_unknown_dcr_client_id_reregisters(oauth):
     third = "mmgc_" + "C" * 43
     auth = await authorize(web, third)
     assert auth.status_code == 400 and auth.json()["error"] == "invalid_client"
+
+
+async def test_require_offline_access_toggle(oauth):
+    web = oauth
+    client = (await web.post("/oauth/register", json=PUBLIC)).json()["client_id"]
+    token = (await web.post("/api/v1/tokens", json={"name": "offline"})).json()
+    # Compatible default: refresh token issued without offline_access scope.
+    pair = (await web.post("/oauth/token", data=await bind(web, client, token["id"], scope="mcp"))).json()
+    assert pair["refresh_token"].startswith("mmgr_")
+    await switch(web, mcp_oauth_require_offline_access=True)
+    # Strict: no offline_access, no refresh token.
+    pair = (await web.post("/oauth/token", data=await bind(web, client, token["id"], scope="mcp"))).json()
+    assert pair["access_token"].startswith("mmgo_") and "refresh_token" not in pair
+    # Strict with offline_access: refresh token issued.
+    pair = (await web.post("/oauth/token", data=await bind(
+        web, client, token["id"], scope="mcp offline_access"))).json()
+    assert pair["refresh_token"].startswith("mmgr_")

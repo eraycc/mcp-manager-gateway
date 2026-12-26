@@ -34,6 +34,9 @@ export function oauthSettings(original,fields,_anonymous,signal){
   control.input.oninput();control.node.append(hint);
   fields[key]=[control.input,'number'];policies.append(control.node);
  }
+ const strict=toggle('mcp_oauth_require_offline_access','严格离线访问（offline_access）');
+ policies.append(el('div',{class:'oauth-method'},strict.node,
+  el('small',{class:'muted'},'开启后仅当客户端申请 offline_access 时才发刷新令牌；关闭时兼容模式，始终发。ChatGPT 只申请 mcp，开启后其连接会在访问令牌过期后中断。')));
  const hosts='mcp_oauth_dcr_allowed_redirect_hosts';
  const allowed=field('DCR 回调主机白名单',original[hosts].join('\n'),'textarea','每行一个小写主机名，不填协议或路径。留空允许所有合法回调。');
  allowed.input.placeholder='client.example.com';fields[hosts]=[allowed.input,'hosts'];policies.append(allowed.node);
