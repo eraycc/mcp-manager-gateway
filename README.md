@@ -98,4 +98,4 @@ Back up `DATA_DIR`, the database, the MMG home `.env`, and the original key toge
 - **Deployment** · HTTPS, CDN client IPs, databases, and version upgrades. [Deployment and upgrades](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/deployment-and-upgrades.md) · [SQLite and MySQL](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/database-deployment.md)
 - [Troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/troubleshooting/common-issues.md) · [Contributing](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/development/contributing.md) · [Full Wiki](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/README.md)
 
-Copyright 2026 eraycc. Licensed under the [GNU General Public License v3.0](https://github.com/eraycc/mcp-manager-gateway/blob/master/LICENSE).
+Copyright 2026 eraycc. Licensed under the [GNU Affero General Public License v3.0](https://github.com/eraycc/mcp-manager-gateway/blob/master/LICENSE).

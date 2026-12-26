@@ -98,4 +98,4 @@ OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时�
 - **部署** · HTTPS、CDN 访客 IP、数据库和版本升级。 [部署与升级](wiki/operations/deployment-and-upgrades.md) · [SQLite 与 MySQL](wiki/database-deployment.md)
 - [常见问题](wiki/troubleshooting/common-issues.md) · [参与开发](wiki/development/contributing.md) · [完整 Wiki](wiki/README.md)
 
-Copyright 2026 eraycc。采用 [GNU General Public License v3.0](LICENSE)。
+Copyright 2026 eraycc。采用 [GNU Affero General Public License v3.0](LICENSE)。
