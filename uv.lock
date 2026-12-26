@@ -721,7 +721,7 @@ skills = [
 
 [[package]]
 name = "mcp-manager-gateway"
-version = "1.8.1"
+version = "1.8.2"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
