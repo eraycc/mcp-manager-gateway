@@ -2,11 +2,12 @@
 import pytest
 from sqlalchemy import func, select
 
+from mcp_manager.bootstrap.database import Database
 from mcp_manager.cli import migrate_database
 from mcp_manager.config import Settings
 from mcp_manager.database import ApiToken, User
-from mcp_manager.bootstrap.database import Database
 from mcp_manager.identity.token_secrets import decrypt_token_secret, encrypt_token_secret
+from mcp_manager.persistence.login_models import Binding, Provider
 
 
 @pytest.mark.asyncio
@@ -32,6 +33,12 @@ async def test_sqlite_roundtrip_is_bounded_verified_and_preserves_secrets(tmp_pa
         ]
         session.add_all(users)
         await session.flush()
+        github = await session.scalar(select(Provider).where(Provider.slug == "github"))
+        github.enabled = True
+        github.settings = {"client_id": "roundtrip"}
+        github.client_secret_encrypted = encrypt_token_secret(config, "provider-test-credential")
+        provider_id, revision = github.id, github.revision
+        session.add(Binding(user_id=users[0].id, provider_id=provider_id, provider_user_id="fixture", snapshot={}))
         session.add(
             ApiToken(
                 user_id=users[0].id,
@@ -47,6 +54,8 @@ async def test_sqlite_roundtrip_is_bounded_verified_and_preserves_secrets(tmp_pa
     assert report.verified is True
     assert report.max_batch_rows <= 5
     assert report.table_counts["users"] == 13
+    assert report.table_counts["oauth_identity_providers"] == 6
+    assert report.table_counts["user_oauth_bindings"] == 1
     assert report.source_preserved is True
     assert report.table_hashes["users"]
 
@@ -61,6 +70,10 @@ async def test_sqlite_roundtrip_is_bounded_verified_and_preserves_secrets(tmp_pa
         token = await session.scalar(select(ApiToken).where(ApiToken.name == "迁移令牌"))
         assert decrypt_token_secret(target_config, token.token_secret) == "mcpm_secret-value"
         assert await session.scalar(select(func.count()).select_from(User)) == 13
+        github = await session.get(Provider, provider_id)
+        assert github.enabled and github.revision == revision and github.settings == {"client_id": "roundtrip"}
+        assert decrypt_token_secret(target_config, github.client_secret_encrypted) == "provider-test-credential"
+        assert (await session.scalar(select(Binding))).provider_id == provider_id
     await target.close()
 
 
@@ -91,3 +104,61 @@ async def test_nonempty_target_is_refused_without_changing_source(tmp_path):
     async with source.session() as session:
         assert list(await session.scalars(select(User.username))) == ["source-user"]
     await source.close()
+
+
+@pytest.mark.asyncio
+async def test_target_with_only_a_configured_provider_is_refused(tmp_path):
+    source = Settings(data_dir=tmp_path / "data", database_url=f"sqlite:///{tmp_path}/source.sqlite",
+                      secret_key="test-only")
+    target = Settings(data_dir=source.data_dir, database_url=f"sqlite:///{tmp_path}/target.sqlite",
+                      secret_key=source.secret_key)
+    db = Database(target)
+    await db.initialize()
+    async with db.locked() as session:
+        github = await session.scalar(select(Provider).where(Provider.slug == "github"))
+        github.settings = {"client_id": "already-configured"}
+        github_id = github.id
+    await db.close()
+
+    with pytest.raises(ValueError, match="not empty"):
+        await migrate_database(source, target.database_url)
+    db = Database(target)
+    async with db.session() as session:
+        assert (await session.get(Provider, github_id)).settings == {"client_id": "already-configured"}
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_copy_restores_target_presets_and_allows_retry(tmp_path, monkeypatch):
+    from mcp_manager import cli
+
+    source = Settings(data_dir=tmp_path / "data", database_url=f"sqlite:///{tmp_path}/source.sqlite",
+                      secret_key="test-only")
+    target = Settings(data_dir=source.data_dir, database_url=f"sqlite:///{tmp_path}/target.sqlite",
+                      secret_key=source.secret_key)
+    db = Database(target)
+    await db.initialize()
+    async with db.session() as session:
+        original = set(await session.scalars(select(Provider.id)))
+    await db.close()
+    assert len(original) == 6
+
+    update = cli._update_table_hash
+
+    def fail_copy(digest, table, rows):
+        if table is Provider.__table__:
+            raise RuntimeError("interrupted copy")
+        update(digest, table, rows)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cli, "_update_table_hash", fail_copy)
+        with pytest.raises(RuntimeError, match="interrupted copy"):
+            await migrate_database(source, target.database_url, batch_size=2)
+
+    db = Database(target)
+    async with db.session() as session:
+        assert set(await session.scalars(select(Provider.id))) == original
+    await db.close()
+    report = await migrate_database(source, target.database_url, batch_size=2)
+    assert report.verified and report.table_counts["oauth_identity_providers"] == 6
+    assert report.max_batch_rows <= 2

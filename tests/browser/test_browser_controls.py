@@ -1,9 +1,11 @@
 """Sidebar, drag, authorization and job regressions in temporary Chrome."""
+import json
+import tomllib
 from pathlib import Path
 
 import pytest
-from playwright.async_api import async_playwright, expect
 from backend.gateway.test_gateway import running_gateway  # noqa: F401
+from playwright.async_api import async_playwright, expect
 
 
 @pytest.mark.asyncio
@@ -106,7 +108,17 @@ async def test_frontend_controls(running_gateway):  # noqa: F811
         await page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).first.click()
         await page.goto(url + "/#/profile")
         await page.get_by_role("tab", name="Codex / 客户端配置", exact=True).click()
-        await expect(page.get_by_text('"command": "mcp-manager"', exact=False)).to_be_visible()
+        examples = page.locator("#connect_tab-panel-codex pre")
+        await expect(examples).to_have_count(2)
+        await expect(examples.last).to_be_visible()
+        config = tomllib.loads(await examples.first.inner_text())
+        assert config["mcp_servers"]["manager"] == {
+            "url": url + "/mcp", "bearer_token_env_var": "MCP_MANAGER_TOKEN",
+        }
+        assert json.loads(await examples.last.inner_text())["mcpServers"]["mmg"] == {
+            "type": "stdio", "command": "mmg", "args": ["stdio", "--url", url + "/mcp"],
+            "env": {"MCP_MANAGER_TOKEN": "<你的令牌>"},
+        }
         await page.get_by_role("tab", name="本地 stdio", exact=True).click()
         await expect(page.get_by_text("mcp-manager stdio --url", exact=False)).to_be_visible()
         assert "uv run" not in await page.locator("main").inner_text()

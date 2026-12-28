@@ -4,9 +4,10 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from starlette.requests import Request
 
-from mcp_manager.database import McpServer
 from mcp_manager.core.errors import GatewayError
+from mcp_manager.database import McpServer
 
 
 async def resource_fixture(harness):
@@ -30,7 +31,10 @@ async def resource_fixture(harness):
         "enabled": True, "base_url": "https://example.invalid", "model": "synthetic-model"
     })
     assert configured.status_code == 200
-    request = SimpleNamespace(app=harness.app, headers={"Authorization": "Bearer " + token["token"]})
+    request = Request({
+        "type": "http", "method": "POST", "path": "/mcp", "app": harness.app,
+        "headers": [(b"authorization", ("Bearer " + token["token"]).encode())],
+    })
     return row, token, SimpleNamespace(request=request)
 
 

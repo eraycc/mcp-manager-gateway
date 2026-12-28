@@ -11,13 +11,14 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from filelock import FileLock
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from .about import VERSION
-from .config import Settings, default_home
-from .database import Base, SystemSetting
 from .bootstrap.database import Database
 from .bootstrap.home_migration import initialize_home, migrate_home, reconcile_data
+from .config import Settings, default_home
+from .database import Base, SystemSetting
+from .persistence.login_models import Provider
 from .server import serve as run_server
 
 
@@ -82,6 +83,44 @@ async def _read_table_batches(connection, table, batch_size):
         yield _without_runtime_lock(table, rows)
 
 
+# Migration 0015 inserts these rows even when initializing a brand-new target.
+# Keep this signature tied to the migration, not to editable provider templates.
+_PROVIDER_SEEDS = {
+    "github": ("GitHub", 10), "linuxdo": ("LinuxDO", 20), "discord": ("Discord", 30),
+    "telegram": ("Telegram", 40), "wechat": ("微信", 50), "oidc": ("OpenID Connect", 60),
+}
+
+
+async def _prepare_empty_target(dst):
+    """Reject user data before replacing generated IDs in the copy transaction."""
+    refusal = "Target database is not empty; migration refused"
+    providers = Provider.__table__
+    for table in Base.metadata.sorted_tables:
+        if table.name == "_catalog_clock" or table is providers:
+            continue
+        query = select(1).select_from(table).limit(1)
+        if table.name == SystemSetting.__tablename__:
+            query = query.where(table.c.key.not_in(("_identity_lock", "_storage_layout")))
+        if await dst.scalar(query):
+            raise ValueError(refusal)
+
+    rows = (await dst.execute(select(providers).limit(len(_PROVIDER_SEEDS) + 1).with_for_update())).mappings().all()
+    if not rows:
+        return
+    if len(rows) != len(_PROVIDER_SEEDS) or {row["slug"] for row in rows} != _PROVIDER_SEEDS.keys():
+        raise ValueError(refusal)
+    stamp = rows[0]["created_at"]
+    for row in rows:
+        if (row["preset_key"] != row["slug"]
+                or (row["name"], row["sort_order"]) != _PROVIDER_SEEDS[row["slug"]]
+                or row["enabled"] or row["settings"] != {} or row["client_secret_encrypted"] is not None
+                or row["created_at"] != stamp or row["updated_at"] != stamp):
+            raise ValueError(refusal)
+    # All dependent tables are empty. Copy the source providers with their
+    # original IDs so account bindings and pending flows retain their references.
+    await dst.execute(providers.delete().where(providers.c.id.in_([row["id"] for row in rows])))
+
+
 async def migrate_database(config, target_url, *, batch_size=250):
     if type(batch_size) is not int or not 1 <= batch_size <= 250:
         raise ValueError("Migration batch_size must be between 1 and 250")
@@ -97,12 +136,7 @@ async def migrate_database(config, target_url, *, batch_size=250):
             await source.initialize(runtime_guard=runtime_guard)
             await target.initialize(runtime_guard=runtime_guard)
             async with source.engine.connect() as src, target.engine.begin() as dst:
-                for table in (table for table in Base.metadata.sorted_tables if table.name != "_catalog_clock"):
-                    query = select(func.count()).select_from(table)
-                    if table.name == SystemSetting.__tablename__:
-                        query = query.where(table.c.key.not_in(("_identity_lock", "_storage_layout")))
-                    if await dst.scalar(query):
-                        raise ValueError("Target database is not empty; migration refused")
+                await _prepare_empty_target(dst)
                 source_hashes = {}
                 for table in (table for table in Base.metadata.sorted_tables if table.name != "_catalog_clock"):
                     digest = hashlib.sha256()

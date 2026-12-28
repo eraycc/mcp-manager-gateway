@@ -84,7 +84,7 @@ OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时�
 
 ### 备份
 
-备份或迁移时一起保留 `DATA_DIR`、数据库、MMG 主目录的 `.env` 和原密钥。密钥默认保存在 `secret.key` 文件中；若你显式配置了 `SECRET_KEY` 环境变量，则保留该值。缺少原密钥将无法解密已有的加密凭据。 [备份与迁移指南](wiki/operations/backup-and-migration.md)
+`migrate-db` 需要空目标库。系统自动创建且未修改的六个登录平台预设不影响迁移。备份或迁移时一起保留 `DATA_DIR`、数据库、MMG 主目录的 `.env` 和原密钥。密钥默认保存在 `secret.key` 文件中；若你显式配置了 `SECRET_KEY` 环境变量，则保留该值。缺少原密钥将无法解密已有的加密凭据。 [备份与迁移指南](wiki/operations/backup-and-migration.md)
 
 ### 升级
 

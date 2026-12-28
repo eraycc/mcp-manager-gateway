@@ -4,8 +4,8 @@ from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 from mcp import Client
-from backend.catalog.test_bug1_catalog import console
 
+from backend.catalog.test_bug1_catalog import console
 from mcp_manager import about
 from mcp_manager.gateway import bridge
 
@@ -76,7 +76,8 @@ def test_project_identity_survives_path_metadata_failure(tmp_path, monkeypatch):
 async def test_gateway_identity_is_project_metadata_in_modern_and_legacy_modes(tmp_path):
     async with console(tmp_path) as (app, web, _actor):
         async with Client(app.state.protocol, cache=None) as modern:
-            assert modern.protocol_version == "2026-07-28"
+            protocol_version = modern.protocol_version
+            assert protocol_version == "2026-07-28"
             assert modern.server_info.name == PROJECT_NAME
             assert modern.server_info.version == PROJECT_VERSION
 
@@ -87,8 +88,12 @@ async def test_gateway_identity_is_project_metadata_in_modern_and_legacy_modes(t
 
         script = await web.get("/app.js")
         assert script.status_code == 200
-        assert "server/discover" in script.text
-        assert "2026-07-28" in script.text
+        assert "./mcp-connection-guide.js" in script.text
+        guide = await web.get("/mcp-connection-guide.js")
+        assert guide.status_code == 200
+        assert "server/discover" in guide.text
+        assert protocol_version in guide.text
+        assert "2025-03-26" not in guide.text
         assert "2025-03-26" not in script.text
 
 
