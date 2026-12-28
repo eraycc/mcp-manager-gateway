@@ -4,7 +4,7 @@ import {copyMcpValue} from './mcp-copy.js';
 
 const path='/oauth-mcp-clients';
 const pinnedPath='/oauth-mcp-cimd-pinned';
-const kinds={preregistered:'预注册', dcr:'动态注册', cimd:'元数据文档'};
+const kinds={preregistered:'预注册', dcr:'动态注册', cimd:'CIMD 元数据文档'};
 const reasons={local_disabled:'本机和局域网访问已关闭',owner_disabled:'账户停用',token_disabled:'令牌失效',token_rotated:'令牌已轮换',
  client_changed:'客户端变更',server_disabled:'服务已关闭',refresh_reuse:'检测到刷新令牌重用',unbound:'已解绑'};
 
@@ -188,6 +188,13 @@ export function management(original,signal,updateOrigin){
  selectAll.input.onchange=()=>activeSelection().togglePage(selectAll.input.checked);
  const create=button('预注册客户端',()=>view.input.value==='pinned'?pinnedEditor(()=>load(1)):editor(()=>load(1)),'primary');
  const tip=el('small',{class:'muted'});
+ const showCimd=button('查看 CIMD 授权',()=>{
+  view.input.value='grants';
+  kind.input.value='cimd';
+  status.input.value='';
+  query.input.value='';
+  return load(1);
+ });
  const load=async(next=page,limit=size)=>{
   const grants=view.input.value==='grants',pinned=view.input.value==='pinned',id=++epoch;
   page=next;size=limit;
@@ -202,9 +209,10 @@ export function management(original,signal,updateOrigin){
   kind.input.querySelector('[value="cimd"]').hidden=!grants;
   if(!grants&&kind.input.value==='cimd')kind.input.value='';
   query.node.firstChild.textContent='客户端名、ID、用户名或令牌名';
-  tip.textContent=grants?'授权记录包括 CIMD。解绑仅影响选中的令牌和客户端。':pinned?
-   '按 client_id 精确预置客户端元数据。可查看完整 JSON 或编辑更新。':
-   'CIMD 通过公开文档识别，请在授权记录中查看。预注册需要先启用并保存设置。';
+  showCimd.hidden=grants;
+  tip.textContent=grants?'这里列出预注册、DCR 动态注册和 CIMD 客户端与用户令牌的授权关系。可按接入方式和授权状态筛选。':pinned?
+   '这里保存管理员预置的 CIMD 文档。预置文档不会创建注册或授权记录。可查看完整 JSON 或编辑更新。':
+   '这里只列出预注册和 DCR 动态注册的客户端。CIMD 通过元数据文档识别客户端，无需注册。用户同意授权后，可在「授权记录」中查看。';
   if(pinned){
    const data=await api(pinnedPath,{signal});
    if(id!==epoch||signal.aborted)return;
@@ -234,7 +242,7 @@ export function management(original,signal,updateOrigin){
  const reset=()=>run(()=>load(1));
  for(const item of [view,kind,status,user])item.input.onchange=reset;
  query.input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();reset()}};
- root.append(el('div',{class:'oauth-row'},el('h2',{},'客户端与授权'),create),tip,
+ root.append(el('div',{class:'oauth-row'},el('h2',{},'客户端与授权'),create),el('div',{class:'oauth-row'},tip,showCimd),
   el('div',{class:'oauth-filters'},view.node,kind.node,status.node,user.node,query.node,button('查询',reset)),
   selectAll.node,batch,grantBatch,list,foot);
  return {node:root,activate(){if(!started){started=true;reset()}}};
