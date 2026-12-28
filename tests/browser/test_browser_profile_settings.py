@@ -311,8 +311,7 @@ async def test_settings_about_helpers_and_responsive_title(running_gateway):
 
 
 async def test_profile_mcp_oauth_guide(running_gateway):
-    app, web, url, *_ = running_gateway
-    app.state.config.mcp_oauth_development = True
+    _app, web, url, *_ = running_gateway
     async with async_playwright() as pw:
         executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
         browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
@@ -321,12 +320,24 @@ async def test_profile_mcp_oauth_guide(running_gateway):
         await page.goto(url + "/#/profile?connect_tab=oauth")
         guide = page.locator("#connect_tab-panel-oauth")
         await expect(guide).to_contain_text("管理员尚未开启")
+        await expect(guide).to_contain_text("局域网")
         await expect(guide.get_by_role("button", name="配置 MCP OAuth")).to_be_visible()
         await expect(guide.get_by_role("button", name="复制 MCP 地址")).to_have_count(0)
         settings = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
         assert settings.status_code == 200
         await page.get_by_role("tab", name="HTTP 接入").click()
+        http = page.locator("#connect_tab-panel-http pre").first
+        assert await http.evaluate("n => JSON.parse(n.textContent).mcpServers.mmg") == {
+            "type": "http", "url": url + "/mcp", "headers": {"Authorization": "Bearer <你的令牌>"},
+        }
+        await page.get_by_role("tab", name="本地 stdio").click()
+        stdio = page.locator("#connect_tab-panel-stdio pre").first
+        assert await stdio.evaluate("n => JSON.parse(n.textContent).mcpServers.mmg") == {
+            "type": "stdio", "command": "mmg", "args": ["stdio", "--url", url + "/mcp"],
+            "env": {"MCP_MANAGER_TOKEN": "<你的令牌>"},
+        }
         await page.get_by_role("tab", name="OAuth MCP 认证").click()
+        await expect(guide).to_contain_text("codex mcp login mmg")
         await expect(guide).to_contain_text(url + "/oauth/mcp")
         await expect(guide).to_contain_text("没有可用的访问令牌")
         await expect(guide).to_contain_text("无需粘贴令牌明文")
@@ -343,8 +354,7 @@ async def test_profile_mcp_oauth_guide(running_gateway):
 async def test_mcp_oauth_consent_after_login(running_gateway):
     from urllib.parse import urlencode
 
-    app, web, url, *_ = running_gateway
-    app.state.config.mcp_oauth_development = True
+    _app, web, url, *_ = running_gateway
     settings = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
     assert settings.status_code == 200
     disabled = (await web.post("/api/v1/tokens", json={"name": "Disabled"})).json()
@@ -402,6 +412,10 @@ async def test_mcp_oauth_consent_after_login(running_gateway):
         await expect(page.get_by_text("OAuth 客户端", exact=True)).to_be_visible()
         await page.goto(url + "/#/settings?settings_tab=mcp-oauth")
         await expect(page.get_by_label("启用 MCP OAuth 认证", exact=True)).to_be_checked()
+        await expect(page.get_by_label("允许本机和局域网访问", exact=True)).to_be_checked()
+        await expect(page.get_by_label("DCR 动态注册", exact=True)).to_be_checked()
+        await expect(page.get_by_text("自动识别 HTTPS 客户端文档，适合通用 AI Agent")).to_be_visible()
+        await expect(page.get_by_text("允许客户端自行注册，适合作为向后兼容的回退方案")).to_be_visible()
         update = page.get_by_role("dialog", name="发现新版本")
         if await update.is_visible():
             await update.get_by_role("button", name="关闭", exact=True).click()
@@ -425,6 +439,19 @@ async def test_mcp_oauth_consent_after_login(running_gateway):
         assert await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         await panel.get_by_role("button", name="解绑", exact=True).click()
         await page.get_by_role("button", name="确认解绑", exact=True).click()
+        await expect(panel.get_by_text("没有匹配的授权记录")).to_be_visible()
+        await panel.get_by_label("管理内容").select_option("clients")
+        await expect(panel.get_by_text("Private integration", exact=True)).to_be_visible()
+        await panel.get_by_label("全选本页").check()
+        await panel.get_by_role("button", name="批量禁用").click()
+        await page.get_by_role("button", name="确认禁用").click()
+        await expect(panel.get_by_text("已禁用", exact=True)).to_have_count(2)
+        await panel.get_by_label("管理内容").select_option("grants")
+        await panel.get_by_label("授权状态").select_option("revoked")
+        await expect(panel.get_by_text("Browser grant", exact=True)).to_be_visible()
+        await panel.get_by_label("全选本页").check()
+        await panel.get_by_role("button", name="批量删除记录").click()
+        await page.get_by_role("button", name="确认删除", exact=True).click()
         await expect(panel.get_by_text("没有匹配的授权记录")).to_be_visible()
         assert not errors
         await browser.close()
@@ -499,4 +526,50 @@ async def test_provider_console_and_registration(running_gateway, monkeypatch):
         await page.locator("tr", has_text="visitor").get_by_role("button", name="编辑").click()
         await expect(page.locator("dialog .idp-links")).to_contain_text("808")
         assert not errors
+        await browser.close()
+
+
+async def test_edit_pinned_cimd_and_local_switch(running_gateway):
+    import json
+
+    _, web, url, *_ = running_gateway
+    path = "/api/v1/oauth-mcp-cimd-pinned"
+    doc = {"client_id": "https://agent.example.org/agent.json", "client_name": "Desktop Agent",
+           "token_endpoint_auth_method": "none", "redirect_uris": ["http://127.0.0.1:8999/cb"],
+           "custom_field": {"extended": True}}
+    assert (await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})).status_code == 200
+    assert (await web.post(path, json={"document": doc})).status_code == 200
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page(viewport={"width": 390, "height": 844})
+        page.set_default_timeout(7000)
+        await login(page, url)
+        await page.goto(url + "/#/settings?settings_tab=mcp-oauth")
+        panel = page.locator(".oauth-management")
+        await panel.get_by_label("管理内容").select_option("pinned")
+        await panel.get_by_role("button", name="查看详情", exact=True).click()
+        detail = page.get_by_role("dialog", name="预置文档详情")
+        assert json.loads(await detail.locator("pre").inner_text()) == doc
+        await detail.get_by_role("button", name="关闭").click()
+        await panel.get_by_role("button", name="编辑", exact=True).click()
+        editor = page.get_by_role("dialog", name="编辑预置文档")
+        textarea = editor.locator("textarea")
+        assert json.loads(await textarea.input_value()) == doc
+        assert await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        await textarea.fill(json.dumps(doc | {"client_id": "https://other.example.org/a.json"}))
+        await editor.get_by_role("button", name="保存修改").click()
+        await expect(editor.get_by_role("alert")).to_contain_text("client_id")
+        await textarea.fill(json.dumps(doc | {"client_name": "Desktop Agent 2"}))
+        await editor.get_by_role("button", name="保存修改").click()
+        await expect(panel.get_by_text("Desktop Agent 2", exact=True)).to_be_visible()
+        local = page.get_by_label("允许本机和局域网访问", exact=True)
+        await local.uncheck()
+        page.once("dialog", lambda d: asyncio.create_task(d.accept()))
+        async with page.expect_response(lambda r: r.url.endswith("/api/v1/settings") and r.request.method == "PATCH") as save:
+            await page.get_by_role("button", name="保存设置", exact=True).click()
+        assert (await save.value).status == 200
+        await page.reload()
+        await expect(local).not_to_be_checked()
+        await expect(page.get_by_text("当前 PUBLIC_URL 是本地地址", exact=False)).to_be_visible()
         await browser.close()

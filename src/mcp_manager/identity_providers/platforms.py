@@ -96,7 +96,6 @@ class Options(BaseModel):
 
 IDENTITY = {"protocol", "client_id", "issuer", "authorization_endpoint", "token_endpoint", "userinfo_endpoint",
             "jwks_uri", "user_id_field"}
-EDITABLE = {"client_id", "icon_url", "homepage_url", "description"}
 
 
 def public_url(url):
@@ -176,7 +175,7 @@ def validate(row, changes, count):
     except (ValueError, ValidationError):
         raise HTTPException(422, "请检查 HTTPS 地址、字段路径和平台参数") from None
     changed = {key for key in changes if getattr(old, key) != getattr(cfg, key)}
-    if count and changed & {"protocol", "client_id", "user_id_field"}:
+    if count and changed & IDENTITY:
         raise HTTPException(409, "已有绑定，修改身份来源请新建平台")
     if ((cfg.protocol == "oidc" and cfg.user_id_field != "sub")
             or (row.preset_key == "oidc" and cfg.protocol != "oidc")):
@@ -198,7 +197,8 @@ def validate(row, changes, count):
     result = cfg.model_dump()
     template = TEMPLATES.get(row.preset_key, {})
     if template and row.preset_key != "oidc":
-        customized = sorted(key for key in template if result[key] != Options(**template).model_dump()[key])
+        defaults = preset_defaults(row)
+        customized = sorted(key for key in template if result[key] != defaults[key])
         if customized:
             result["_customized"] = customized
     return result

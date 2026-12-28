@@ -4,7 +4,7 @@ import binascii
 import hashlib
 import re
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from urllib.parse import parse_qsl, unquote_plus
 
 from fastapi import HTTPException
@@ -15,15 +15,14 @@ from ..identity.access import expired
 from ..persistence.mcp_oauth import Authorization, Client, Code, Grant, Token
 from ..persistence.oauth_grants import revoke_grants
 from .clients import Invalid, validate_scope
-from .policy import current, digest
+from .lifetimes import allows_refresh, expires_at
+from .policy import digest, require
 from .policy import resource as oauth_resource
 
 
 async def resolve(request, session, hashed):
-    settings = await current(session)
-    if settings["mcp_oauth_enabled"] is not True:
-        return None
     try:
+        await require(request.app.state, session)
         resource = oauth_resource(request.app.state)
     except HTTPException:
         return None
@@ -127,27 +126,24 @@ async def exchange(session, data, settings, resource):
     if expired(old.expires_at) or (refresh and old.revoked_at):
         raise Invalid("invalid_grant")
     scope = validate_scope(data.get("scope", old.scope), set(old.scope.split()) & set(grant.scope.split()))
+    if refresh and not allows_refresh(settings, old.scope):
+        raise Invalid("invalid_grant")
     family = old.family_id if refresh else old.id
     if refresh:
         old.revoked_at = now()
     else:
         old.consumed_at = now()
     access_ttl = settings["mcp_oauth_access_token_ttl_seconds"]
-    # expires_in is advisory; a permanent token reports a nominal decade so
-    # clients do not schedule an immediate refresh.
-    result = {"token_type": "Bearer", "scope": scope, "expires_in": min(access_ttl, 315360000) if access_ttl else 315360000}
+    # For permanent credentials keep a long client-side renewal hint.
+    result = {"token_type": "Bearer", "scope": scope, "expires_in": access_ttl or 315360000}
+    issue_refresh = (refresh or old.allow_refresh) and allows_refresh(settings, scope)
     for kind, prefix in (("access", "mmgo_"), ("refresh", "mmgr_")):
-        if kind == "refresh" and not refresh and (not old.allow_refresh or (
-                settings.get("mcp_oauth_require_offline_access")
-                and "offline_access" not in scope.split())):
+        if kind == "refresh" and not issue_refresh:
             continue
         plain = prefix + secrets.token_urlsafe(48)
         result[kind + "_token"] = plain
         ttl = settings[f"mcp_oauth_{kind}_token_ttl_seconds"]
-        # 0 (or an absurdly large TTL) means no expiry; store a far-future
-        # sentinel because the column is not nullable.
-        expires = (now() + timedelta(seconds=ttl) if 0 < ttl < 253402300800
-                   else datetime(9999, 12, 31, tzinfo=UTC))
+        expires = expires_at(now(), ttl)
         item = Token(id=uid(), grant_id=grant.id, kind=kind, token_hash=digest(plain),
                      family_id=family, parent_id=old.id if refresh else None, scope=scope,
                      resource=resource, expires_at=expires)

@@ -16,6 +16,10 @@ from ..upstream_oauth.oauth_config import metadata_url
 from ..upstream_oauth.oauth_http import OAuthHTTPTransport
 from .policy import LOOPBACK, METHODS, SCOPES, checked_url, digest
 
+DCR_LIMIT = 10000
+DELETED_KINDS = {"dcr": "dcr_deleted", "preregistered": "pre_deleted"}
+# Older SQLite databases may contain the long preregistered tombstone.
+HIDDEN_KINDS = (*DELETED_KINDS.values(), "preregistered_deleted")
 GRANTS = ["authorization_code", "refresh_token"]
 
 
@@ -97,11 +101,17 @@ def describe(row):
                 "response_types": row.response_types, "grant_types": row.grant_types}
 
 
+async def admit_dcr(session, data, settings):
+    """Apply the same current policy to new, restored and cached registrations."""
+    fields = validate(data, settings["mcp_oauth_dcr_allowed_redirect_hosts"])
+    if await session.scalar(select(func.count()).where(Client.kind == "dcr")) >= DCR_LIMIT:
+        raise Invalid()
+    return fields
+
+
 async def register(session, data, settings, owner=None):
     kind = "preregistered" if owner else "dcr"
-    fields = validate(data, () if owner else settings["mcp_oauth_dcr_allowed_redirect_hosts"])
-    if not owner and await session.scalar(select(func.count()).where(Client.kind == "dcr")) >= 10000:
-        raise Invalid()
+    fields = validate(data) if owner else await admit_dcr(session, data, settings)
     secret = secrets.token_urlsafe(48) if fields["token_endpoint_auth_method"] != "none" else None
     row = Client(**fields, client_id="mmgc_" + secrets.token_urlsafe(32), created_by=owner, kind=kind,
                  client_secret_hash=digest(secret) if secret else None)

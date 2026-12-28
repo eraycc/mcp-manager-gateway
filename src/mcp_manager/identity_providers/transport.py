@@ -15,6 +15,25 @@ class ExchangeError(ValueError):
     pass
 
 
+BODY_LIMIT = 256 * 1024
+
+
+def decode_body(raw, encoding):
+    """Bound decompression and reject incomplete or trailing streams."""
+    if encoding == "identity":
+        return raw
+    decoder = zlib.decompressobj(31 if encoding == "gzip" else zlib.MAX_WBITS)
+    try:
+        decoded = decoder.decompress(raw, BODY_LIMIT + 1)
+    except zlib.error:
+        raise ExchangeError("invalid_compression") from None
+    if len(decoded) > BODY_LIMIT:
+        raise ExchangeError("too_large")
+    if not decoder.eof or decoder.unused_data:
+        raise ExchangeError("invalid_compression")
+    return decoded
+
+
 async def request_json(url, *, data=None, params=None, headers=None, wechat=False):
     # Use the transport directly. The high-level HTTPX client logs full URLs,
     # including query credentials required by the WeChat website API.
@@ -46,18 +65,10 @@ async def request_json(url, *, data=None, params=None, headers=None, wechat=Fals
                         raise ExchangeError("mime_" + (mime[:48] or "none"))
                     raw = bytearray()
                     async for chunk in response.aiter_raw():
-                        if len(raw) + len(chunk) > 262144:
+                        if len(raw) + len(chunk) > BODY_LIMIT:
                             raise ExchangeError("too_large")
                         raw.extend(chunk)
-                    # Some edges (Telegram's JWKS) gzip despite identity.
-                    # Decompress with a hard cap so a hostile endpoint cannot
-                    # expand a small payload into unbounded memory.
-                    if encoding in ("gzip", "deflate"):
-                        wbits = 31 if encoding == "gzip" else zlib.MAX_WBITS
-                        raw = zlib.decompressobj(wbits).decompress(bytes(raw), 262145)
-                    if len(raw) > 262144:
-                        raise ExchangeError("too_large")
-                    value = json.loads(raw)
+                    value = json.loads(decode_body(raw, encoding))
                     if not isinstance(value, (dict, list)):
                         raise ExchangeError("not_json_object")
                     return value

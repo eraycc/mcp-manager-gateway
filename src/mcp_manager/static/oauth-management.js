@@ -1,14 +1,17 @@
-import {api,button,check,date,dialog,el,field,formDialog,renderPagination,run,selectField,toast} from './core.js';
+import {api,button,check,date,dialog,el,field,formDialog,pretty,renderPagination,run,selectField,toast} from './core.js';
+import {batchSelection} from './oauth-batch.js';
+import {copyMcpValue} from './mcp-copy.js';
 
 const path='/oauth-mcp-clients';
 const pinnedPath='/oauth-mcp-cimd-pinned';
 const kinds={preregistered:'预注册', dcr:'动态注册', cimd:'元数据文档'};
-const reasons={owner_disabled:'账户停用',token_disabled:'令牌失效',token_rotated:'令牌已轮换',
+const reasons={local_disabled:'本机和局域网访问已关闭',owner_disabled:'账户停用',token_disabled:'令牌失效',token_rotated:'令牌已轮换',
  client_changed:'客户端变更',server_disabled:'服务已关闭',refresh_reuse:'检测到刷新令牌重用',unbound:'已解绑'};
 
 export function copyValue(label,value){
- return el('div',{class:'oauth-value'},el('span',{class:'muted'},label),el('code',{},value),
-  button('复制',async()=>{await navigator.clipboard.writeText(value);toast(label+'已复制')}));
+ const code=el('code',{translate:'no'},value);
+ return el('div',{class:'oauth-value'},el('span',{class:'muted'},label),code,
+  button('复制',()=>copyMcpValue(code,label)));
 }
 
 export function revokeBinding(item,refresh){
@@ -120,25 +123,44 @@ function clientCard(row,reload,selection){
    el('pre',{},row.redirect_uris.join('\n'))));
 }
 
-function pinnedEditor(reload){
- const doc=field('CIMD 文档 JSON（粘贴客户端元数据文档全文）','','textarea',
-  '按文档内的 client_id 精确预置。服务器无法访问客户端域名时使用，校验与在线拉取一致。');
- doc.input.required=true;doc.input.rows=10;
- formDialog('预置 CIMD 文档',[doc.node],async()=>{
+async function pinnedEditor(reload,row=null,viewOnly=false){
+ const source=row?await api(pinnedPath+'/detail?client_id='+encodeURIComponent(row.client_id)):null;
+ const original=source?pretty(source.document):'';
+ if(viewOnly){
+  const preview=el('pre',{class:'oauth-document',translate:'no'},original);
+  dialog('预置文档详情',el('div',{class:'stack'},copyValue('Client ID',row.client_id),preview,
+   button('复制完整 JSON',()=>copyMcpValue(preview,'文档'))));
+  return;
+ }
+ const doc=field('CIMD 文档 JSON',original,'textarea',
+  row?'请保留原 client_id 和需要的自定义字段。更换客户端标识请新建文档。':
+   '粘贴客户端公开元数据全文。请勿填入客户端密钥或令牌。');
+ doc.input.required=true;doc.input.rows=14;doc.input.spellcheck=false;doc.input.classList.add('oauth-document');
+ const parts=row?[copyValue('Client ID',row.client_id),doc.node]:[doc.node];
+ formDialog(row?'编辑预置文档':'预置 CIMD 文档',parts,async()=>{
   let document;
   try{document=JSON.parse(doc.input.value)}catch{throw Error('JSON 格式不正确')}
-  await api(pinnedPath,{method:'POST',body:{document}});
-  await reload();toast('已预置文档');
- },{saveLabel:'保存预置'});
+  if(row&&document?.client_id!==row.client_id)throw Error('编辑时不能修改 client_id，请新建预置文档。');
+  try{
+   await api(pinnedPath,row?{method:'PATCH',body:{document,client_id:row.client_id,revision:source.revision}}:
+    {method:'POST',body:{document,create_only:true}});
+  }catch(error){
+   if(error.status===400)throw Error('文档校验失败，请检查 HTTPS client_id、回调地址、认证方式和文档大小。');
+   throw error;
+  }
+  await reload();toast(row?'已更新预置文档':'已预置文档');
+ },{saveLabel:row?'保存修改':'保存预置'});
 }
 
 function pinnedCard(row,reload){
  return el('article',{class:'oauth-record'},
   el('div',{class:'oauth-row'},el('strong',{},el('bdi',{},row.client_name||'（文档无效）')),
    el('span',{class:'badge blue'},'管理预置'),
+   button('查看详情',()=>pinnedEditor(reload,row,true)),
+   button('编辑',()=>pinnedEditor(reload,row)),
    button('删除',()=>{
     formDialog('删除预置文档',[el('p',{},'删除「'+row.client_name+'」的预置文档？'),
-     el('p',{class:'notice'},'之后将恢复在线拉取；服务器仍访问不了该域名时，此客户端将无法授权。')],async()=>{
+     el('p',{class:'notice'},'之后将恢复在线拉取。若网关无法访问该域名，此客户端将无法授权。')],async()=>{
      await api(pinnedPath+'?client_id='+encodeURIComponent(row.client_id),{method:'DELETE'});
      await reload();toast('已删除预置');
     },{saveLabel:'确认删除'});
@@ -157,67 +179,13 @@ export function management(original,signal,updateOrigin){
  const list=el('div',{class:'stack','aria-live':'polite'}),foot=el('div',{class:'pagination'});
  const batch=el('div',{class:'oauth-row oauth-batch',hidden:true});
  const grantBatch=el('div',{class:'oauth-row oauth-batch',hidden:true});
- const grantSelected=new Map();
- const grantSelection={has:id=>grantSelected.has(id),delete:id=>{grantSelected.delete(id);syncGrantBatch()},
-  toggle:(row,on)=>{on?grantSelected.set(row.id,row.client_name):grantSelected.delete(row.id);syncGrantBatch()}};
- function syncGrantBatch(){
-  grantBatch.hidden=!grantSelected.size||view.input.value!=='grants';
-  grantBatch.replaceChildren(el('span',{},'已选 '+grantSelected.size+' 条授权记录'),
-   button('批量删除记录',()=>{
-    const names=[...grantSelected.values()];
-    formDialog('批量删除授权记录',[
-     el('p',{},'将删除 '+names.length+' 条授权记录：'+names.slice(0,5).join('、')+(names.length>5?' 等':'')+'。'),
-     el('p',{class:'notice'},'已授权的会先解绑再删除记录，不影响已注册客户端。')],async()=>{
-     let failed=0;
-     for(const id of [...grantSelected.keys()]){
-      try{await api('/oauth-mcp-grants/'+id,{method:'DELETE'});grantSelected.delete(id)}
-      catch{failed++}
-     }
-     syncGrantBatch();await load();
-     toast(failed?'已删除，'+failed+' 条失败':'已批量删除授权记录',failed?'warning':'success');
-    },{saveLabel:'确认删除'});
-   },'danger'),
-   button('清空选择',()=>{grantSelected.clear();syncGrantBatch();run(()=>load())}));
-  const onPage=pageRows.filter(row=>grantSelected.has(row.id)).length;
-  if(view.input.value==='grants'){
-   selectAll.input.checked=pageRows.length>0&&onPage===pageRows.length;
-   selectAll.input.indeterminate=onPage>0&&onPage<pageRows.length;
-  }
- }
  const selectAll=check('全选本页');
  let page=1,size=10,epoch=0,started=false,pageRows=[];
- // Selection survives paging and filtering until the batch action runs.
- const selected=new Map();
- const selection={has:id=>selected.has(id),delete:id=>{selected.delete(id);syncBatch()},
-  toggle:(row,on)=>{on?selected.set(row.id,row.client_name):selected.delete(row.id);syncBatch()}};
- function syncBatch(){
-  batch.hidden=!selected.size||view.input.value!=='clients';
-  batch.replaceChildren(el('span',{},'已选 '+selected.size+' 个客户端'),
-   button('批量禁用',()=>batchChange(false)),button('批量删除',()=>batchChange(true),'danger'),
-   button('清空选择',()=>{selected.clear();syncBatch();run(()=>load())}));
-  const onPage=pageRows.filter(row=>selected.has(row.id)).length;
-  selectAll.input.checked=pageRows.length>0&&onPage===pageRows.length;
-  selectAll.input.indeterminate=onPage>0&&onPage<pageRows.length;
- }
- function batchChange(remove){
-  const action=remove?'删除':'禁用',names=[...selected.values()];
-  formDialog('批量'+action+'客户端',[
-   el('p',{},'将'+action+' '+names.length+' 个客户端：'+names.slice(0,5).join('、')+(names.length>5?' 等':'')+'。'),
-   el('p',{class:'notice'},'其现有授权将立即撤销，重新启用也不会恢复。')],async()=>{
-   let failed=0;
-   for(const id of [...selected.keys()]){
-    try{await api(path+'/'+id,remove?{method:'DELETE'}:{method:'PATCH',body:{disabled:true}});selected.delete(id)}
-    catch{failed++}
-   }
-   syncBatch();await load();
-   toast(failed?'已'+action+'，'+failed+' 个失败':'已批量'+action,failed?'warning':'success');
-  },{saveLabel:'确认'+action});
- }
- selectAll.input.onchange=()=>{
-  const target=view.input.value==='grants'?grantSelected:selected;
-  for(const row of pageRows)selectAll.input.checked?target.set(row.id,row.client_name):target.delete(row.id);
-  syncBatch();syncGrantBatch();run(()=>load());
- };
+ const shared={selectAll:selectAll.input,rows:()=>pageRows,reload:()=>load()};
+ const selection=batchSelection({...shared,grants:false,bar:batch});
+ const grantSelection=batchSelection({...shared,grants:true,bar:grantBatch});
+ const activeSelection=()=>view.input.value==='grants'?grantSelection:selection;
+ selectAll.input.onchange=()=>activeSelection().togglePage(selectAll.input.checked);
  const create=button('预注册客户端',()=>view.input.value==='pinned'?pinnedEditor(()=>load(1)):editor(()=>load(1)),'primary');
  const tip=el('small',{class:'muted'});
  const load=async(next=page,limit=size)=>{
@@ -226,15 +194,16 @@ export function management(original,signal,updateOrigin){
   status.node.hidden=!grants;
   kind.node.hidden=pinned;query.node.hidden=pinned;user.node.hidden=grants||pinned;
   selectAll.node.hidden=pinned;
-  if(grants||pinned)batch.hidden=true;else syncBatch();
-  if(!grants)grantBatch.hidden=true;else syncGrantBatch();
+  batch.hidden=grantBatch.hidden=true;
+  selectAll.input.disabled=true;
+  list.replaceChildren();foot.replaceChildren();
   create.hidden=grants||!original.mcp_oauth_enabled||(!pinned&&!original.mcp_oauth_preregistered_enabled);
   create.textContent=pinned?'预置文档':'预注册客户端';
   kind.input.querySelector('[value="cimd"]').hidden=!grants;
   if(!grants&&kind.input.value==='cimd')kind.input.value='';
   query.node.firstChild.textContent='客户端名、ID、用户名或令牌名';
   tip.textContent=grants?'授权记录包括 CIMD。解绑仅影响选中的令牌和客户端。':pinned?
-   '按 client_id 精确预置客户端元数据文档，服务器无法访问客户端域名（如 ChatGPT）时使用。':
+   '按 client_id 精确预置客户端元数据。可查看完整 JSON 或编辑更新。':
    'CIMD 通过公开文档识别，请在授权记录中查看。预注册需要先启用并保存设置。';
   if(pinned){
    const data=await api(pinnedPath,{signal});
@@ -258,7 +227,7 @@ export function management(original,signal,updateOrigin){
   if(page>1&&data.total_pages<page)return load(Math.max(1,data.total_pages));
   pageRows=data.items;
   list.replaceChildren(...data.items.map(row=>grants?grantCard(row,()=>load(),grantSelection):clientCard(row,()=>load(),selection)));
-  if(grants)syncGrantBatch();else syncBatch();
+  activeSelection().sync();selectAll.input.disabled=false;
   if(!data.items.length)list.append(el('p',{class:'oauth-empty'},grants?'没有匹配的授权记录':'没有匹配的客户端'));
   renderPagination(foot,data,(p,n)=>run(()=>load(p,n)));
  };

@@ -1,20 +1,21 @@
 """Console queries and mutations. Never serialize credential or session records."""
-import json
 import math
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import delete, func, or_, select
 
-from ..database import ApiToken, SystemSetting, User, invalidate_setting_cache
+from ..database import ApiToken, User
 from ..identity.access import revalidate_user
 from ..identity.identity import owned_token
 from ..persistence.mcp_oauth import Client, Code, Grant, Token
 from ..persistence.oauth_grants import revoke_grants
-from . import clients
+from . import clients, pinned_documents
 from .http import OAuthRoute, audit, body
-from .policy import disconnect, issuer, require
+from .origins import local_kind
+from .policy import current, disconnect, issuer, require
 
 router = APIRouter(route_class=OAuthRoute)
+PINNED = "/api/v1/oauth-mcp-cimd-pinned"
 CLIENTS = "/api/v1/oauth-mcp-clients"
 GRANTS = "/api/v1/tokens/{token_id}/oauth-grants"
 
@@ -39,7 +40,8 @@ async def registered(request: Request, q: str = "", kind: str = "", user: str = 
     state = request.app.state
     async with state.db.session() as session:
         await revalidate_user(request, session, require_admin=True)
-        query = select(Client).where(Client.kind.not_in(("dcr_deleted", "preregistered_deleted"))).order_by(Client.created_at.desc(), Client.id)
+        settings = await current(session)
+        query = select(Client).where(Client.kind.not_in(clients.HIDDEN_KINDS)).order_by(Client.created_at.desc(), Client.id)
         if kind:
             query = query.where(Client.kind == kind)
 
@@ -75,7 +77,8 @@ async def registered(request: Request, q: str = "", kind: str = "", user: str = 
         } for row, in rows]
     try:
         info["origin"] = issuer(state)
-        info["ready"] = True
+        info["local"] = local_kind(info["origin"])
+        info["ready"] = not info["local"] or settings["mcp_oauth_allow_local"]
     except HTTPException:
         info.update(origin="", ready=False)
     return info
@@ -116,18 +119,16 @@ async def modify(client_id: str, request: Request):
     async with state.db.locked() as session:
         admin = await revalidate_user(request, session, require_admin=True)
         row = await session.get(Client, client_id)
-        if not row:
+        if not row or row.kind in clients.HIDDEN_KINDS:
             raise HTTPException(404, "Unknown client")
-        if remove and row.kind in ("dcr", "preregistered"):
+        if remove:
             # Tombstone: DCR clients (ChatGPT) cache their client_id and
             # never re-register, so keep the registration restorable on the
             # next authorize instead of failing invalid_client forever.
             # Grants are still revoked below; consent is required again.
             # A preregistered tombstone instead blocks the DCR auto-restore
             # path, so deleting one stays final.
-            row.kind, row.disabled = row.kind + "_deleted", True
-        elif remove:
-            await session.delete(row)
+            row.kind, row.disabled = clients.DELETED_KINDS[row.kind], True
         else:
             if type(data.get("disabled", False)) is not bool:
                 raise clients.Invalid()
@@ -174,75 +175,6 @@ async def unbind(token_id: str, grant_id: str, request: Request):
     return {"ok": True}
 
 
-PINNED = "/api/v1/oauth-mcp-cimd-pinned"
-
-
-def _pinned_item(url, document, source):
-    try:
-        fields = clients.document_fields(document, url)
-    except clients.Invalid:
-        fields = {"client_name": "", "redirect_uris": []}
-    return {"client_id": url, "client_name": fields["client_name"],
-            "redirect_uris": fields["redirect_uris"], "source": source}
-
-
-@router.get(PINNED)
-async def pinned(request: Request):
-    state = request.app.state
-    async with state.db.session() as session:
-        await revalidate_user(request, session, require_admin=True)
-    documents = await clients.pinned_documents(state)
-    return {"items": [_pinned_item(url, doc, source)
-                      for url, (doc, source) in sorted(documents.items())]}
-
-
-@router.post(PINNED)
-async def pin(request: Request):
-    state = request.app.state
-    data = await body(request)
-    document = data.get("document")
-    if not isinstance(document, dict) or len(json.dumps(document)) > 8192:
-        raise clients.Invalid()
-    url = document.get("client_id")
-    if not isinstance(url, str) or len(url) > 512 or "?" in url:
-        raise clients.Invalid()
-    try:
-        clients.checked_url(url)
-        clients.metadata_url(url)
-    except ValueError:
-        raise clients.Invalid() from None
-    item = _pinned_item(url, document, "managed")
-    if not item["client_name"]:
-        raise clients.Invalid()
-    async with state.db.locked() as session:
-        admin = await revalidate_user(request, session, require_admin=True)
-        row = await session.get(SystemSetting, "mcp_oauth_cimd_pinned")
-        managed = row.value if row and isinstance(row.value, dict) else {}
-        value = managed | {url: document}
-        if row:
-            row.value = value
-        else:
-            session.add(SystemSetting(key="mcp_oauth_cimd_pinned", value=value))
-    invalidate_setting_cache(state.db, ["mcp_oauth_cimd_pinned"])
-    await audit(request, "cimd.pin", admin.id, client_host=url.split("/")[2])
-    return item
-
-
-@router.delete(PINNED)
-async def unpin(request: Request, client_id: str = ""):
-    state = request.app.state
-    async with state.db.locked() as session:
-        admin = await revalidate_user(request, session, require_admin=True)
-        row = await session.get(SystemSetting, "mcp_oauth_cimd_pinned")
-        managed = row.value if row and isinstance(row.value, dict) else {}
-        if client_id not in managed:
-            raise HTTPException(404, "Unknown pinned document")
-        row.value = {k: v for k, v in managed.items() if k != client_id}
-    invalidate_setting_cache(state.db, ["mcp_oauth_cimd_pinned"])
-    await audit(request, "cimd.unpin", admin.id)
-    return {"ok": True}
-
-
 @router.delete("/api/v1/oauth-mcp-grants/{grant_id}")
 async def delete_grant(grant_id: str, request: Request):
     """Delete one authorization record; the registered client stays.
@@ -262,4 +194,51 @@ async def delete_grant(grant_id: str, request: Request):
         await session.delete(grant)
     await disconnect(state, keys)
     await audit(request, "grant.delete", admin.id, grant_id=grant_id)
+    return {"ok": True}
+
+
+@router.get(PINNED)
+async def pinned(request: Request):
+    state = request.app.state
+    async with state.db.session() as session:
+        await revalidate_user(request, session, require_admin=True)
+    return await pinned_documents.listing(state)
+
+
+@router.get(PINNED + "/detail")
+async def pinned_detail(request: Request, client_id: str):
+    async with request.app.state.db.session() as session:
+        await revalidate_user(request, session, require_admin=True)
+        return await pinned_documents.detail(session, client_id)
+
+
+@router.post(PINNED)
+@router.patch(PINNED)
+async def pin(request: Request):
+    state = request.app.state
+    data = await body(request)
+    document = data.get("document")
+    item = pinned_documents.validate(document)
+    expected = None
+    if request.method == "PATCH":
+        expected = data.get("revision")
+        if not isinstance(expected, str) or data.get("client_id") != item["client_id"]:
+            raise clients.Invalid("invalid_request")
+    async with state.db.locked() as session:
+        admin = await revalidate_user(request, session, require_admin=True)
+        await pinned_documents.update(session, item["client_id"], document, expected=expected,
+                                      create_only=data.get("create_only") is True)
+    pinned_documents.invalidate(state)
+    await audit(request, "cimd.pin", admin.id, client_host=item["client_id"].split("/")[2])
+    return item
+
+
+@router.delete(PINNED)
+async def unpin(request: Request, client_id: str = ""):
+    state = request.app.state
+    async with state.db.locked() as session:
+        admin = await revalidate_user(request, session, require_admin=True)
+        await pinned_documents.update(session, client_id)
+    pinned_documents.invalidate(state)
+    await audit(request, "cimd.unpin", admin.id)
     return {"ok": True}

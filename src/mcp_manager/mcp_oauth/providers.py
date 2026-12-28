@@ -5,14 +5,12 @@ bound to the exact client that obtained consent, even after a mode is closed.
 """
 import re
 import secrets
-from urllib.parse import urlsplit
 
-from fastapi import HTTPException
 from sqlalchemy import select
 
 from ..database import now
 from ..persistence.mcp_oauth import Client
-from .clients import Invalid, cimd, describe, validate
+from .clients import Invalid, admit_dcr, cimd, describe, matches, redirect
 from .policy import digest, require
 
 
@@ -27,55 +25,40 @@ class RegisteredClient:
         return row
 
     async def identify(self, state, client_id, redirect_uri=None):
-        async with state.db.session() as session:
+        async with state.db.locked() as session:
             settings = await require(state, session)
             row = await session.scalar(select(Client).where(Client.client_id == client_id))
-            if row is None:
-                row = await self._reregister(state, session, settings, client_id, redirect_uri)
-            if row.client_id != client_id:
+            if row is not None and row.client_id != client_id:
                 raise Invalid("invalid_client")
-            if row.kind == "dcr_deleted":
-                # Restore a deleted DCR registration for clients that cache
-                # their client_id; consent is still required for new grants.
-                try:
-                    await require(state, session, "dcr")
-                except HTTPException:
-                    raise Invalid("invalid_client") from None
-                row.kind, row.disabled = "dcr", False
-                await session.commit()
+            if row is None or row.kind == "dcr_deleted":
+                row = await self._restore(session, settings, row, client_id, redirect_uri)
             elif row.disabled or row.kind.endswith("_deleted"):
                 raise Invalid("invalid_client")
             await require(state, session, row.kind)
             return describe(row)
 
     @staticmethod
-    async def _reregister(state, session, settings, client_id, redirect_uri):
-        """Re-register an unknown DCR id under the open-DCR rules.
-
-        Clients that cache their client_id (ChatGPT) never re-register after
-        the server-side record is deleted. While DCR is open, anyone may
-        register the same redirect URI anyway, so restoring the id grants
-        nothing extra: the redirect host allowlist still applies and fresh
-        consent is still required.
-        """
-        if not redirect_uri or not re.fullmatch(r"mmgc_[A-Za-z0-9_-]{43}", client_id):
+    async def _restore(session, settings, row, client_id, redirect_uri):
+        if (not settings["mcp_oauth_dcr_enabled"] or not redirect_uri
+                or not re.fullmatch(r"mmgc_[A-Za-z0-9_-]{43}", client_id)):
             raise Invalid("invalid_client")
         try:
-            await require(state, session, "dcr")
-        except HTTPException:
-            raise Invalid("invalid_client") from None
-        try:
-            fields = validate({"client_name": urlsplit(redirect_uri).hostname or "OAuth client",
-                               "redirect_uris": [redirect_uri],
-                               "token_endpoint_auth_method": "none",
-                               "scope": "mcp offline_access"},
-                              settings["mcp_oauth_dcr_allowed_redirect_hosts"])
+            if row is not None:
+                if not matches(redirect_uri, row.redirect_uris):
+                    raise Invalid()
+                await admit_dcr(session, describe(row), settings)
+                row.kind, row.disabled = "dcr", False
+            else:
+                fields = await admit_dcr(session, {
+                    "client_name": redirect(redirect_uri).hostname,
+                    "redirect_uris": [redirect_uri], "token_endpoint_auth_method": "none",
+                }, settings)
+                row = Client(**fields, client_id=client_id, kind="dcr")
+                session.add(row)
+            await session.flush()
+            return row
         except Invalid:
             raise Invalid("invalid_client") from None
-        row = Client(**fields, client_id=client_id, kind="dcr")
-        session.add(row)
-        await session.commit()
-        return row
 
     async def revalidate(self, session, snapshot):
         row = await self.lookup(session, snapshot["client_id"])

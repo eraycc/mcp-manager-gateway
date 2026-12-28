@@ -42,6 +42,7 @@ async def configure(h):
 async def start(web):
     response = await web.get(ROOT + "/discord/start")
     assert response.status_code == 302
+    assert "Max-Age=1800" in response.headers["set-cookie"]
     params = parse_qs(urlsplit(response.headers["location"]).query)
     assert params["redirect_uri"] == [ORIGIN + ROOT + "/discord/callback"]
     assert params["code_challenge_method"] == ["S256"]
@@ -128,6 +129,12 @@ async def test_binding_and_session_boundary(db_app, remote):
     row = (await web.get(ME)).json()["items"][0]
     assert row["provider_user_id"] == "105"
     assert (await web.get(ADMIN + "/" + pid)).json()["binding_count"] == 1
+    for field in ("issuer", "authorization_endpoint", "userinfo_endpoint", "jwks_uri", "token_endpoint"):
+        update = {field: "https://other.example.org/new"}
+        if field == "token_endpoint":
+            update["client_secret"] = "new-test-secret"
+        assert (await web.patch(ADMIN + "/" + pid, json=update)).status_code == 409
+    assert (await web.patch(ADMIN + "/" + pid, json={"scopes": "identify"})).status_code == 200
     await web.patch(SETTINGS, json={"oauth_registration_enabled": False})
     result = await web.get(callback, params=await start(web))
     assert result.headers["location"] == "/#/dashboard"

@@ -326,7 +326,7 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
     async with request.app.state.db.locked() as s:
         user = await web_authorizer(request)(s)
         if data.get("oauth_login_enabled") is True:
-            oauth_policy.issuer(request.app.state)
+            oauth_policy.identity_issuer(request.app.state)
         disconnected = await oauth_policy.configure(request.app.state, s, data)
         interval = await s.get(SystemSetting, "bridge_heartbeat_seconds")
         # Normalize only a still-legacy pair, under the write lock. Unrelated

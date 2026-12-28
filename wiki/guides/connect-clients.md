@@ -4,6 +4,35 @@ MMG 对外提供一个统一网关。每个 Agent 只需要保存这一条连接
 
 支持 OAuth 的客户端可按[客户端登录指南](mcp-oauth.md)完成授权，并在访问令牌页面查看或解绑。
 
+## mcpServers 配置
+
+「个人资料 → 连接 MCP 客户端」中的 HTTP 接入与本地 stdio 页签会按当前访问地址生成 JSON。选择客户端支持的一种格式，替换令牌占位符。使用 OAuth 时请改用 [OAuth 登录](mcp-oauth.md)，无需将令牌明文写入客户端。
+
+~~~json
+{
+  "mcpServers": {
+    "mmg": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {"Authorization": "Bearer <你的令牌>"}
+    }
+  }
+}
+~~~
+
+~~~json
+{
+  "mcpServers": {
+    "mmg": {
+      "type": "stdio",
+      "command": "mmg",
+      "args": ["stdio", "--url", "http://127.0.0.1:8765/mcp"],
+      "env": {"MCP_MANAGER_TOKEN": "<你的令牌>"}
+    }
+  }
+}
+~~~
+
 ## Streamable HTTP
 
 统一端点：

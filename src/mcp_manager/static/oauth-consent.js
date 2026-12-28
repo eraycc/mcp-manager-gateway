@@ -48,7 +48,7 @@ export async function consent(main, create, signal, preferredToken) {
   el('p',{},'客户端主机或标识 ',el('code',{},info.client_host)),
   el('p',{},'回调主机 ',el('strong',{},info.redirect_host)),
   info.loopback?el('p',{class:'notice'},'回调将打开本机应用。请确认这是你刚刚启动的客户端。'):el('p',{},'请核对主机名，陌生客户端请拒绝。'),
-  el('p',{},'允许客户端发现并调用令牌范围内的工具。',info.scope.includes('offline_access')?'允许离线刷新。':''),
+  el('p',{},'允许客户端发现并调用令牌范围内的工具。',info.allow_refresh?'允许离线刷新，客户端可在你离线时继续访问。':'不发放刷新令牌，到期后需重新授权。'),
   el('p',{},'修改令牌权限将同步生效。可在访问令牌页随时解绑。'),
   selected?el('label',{},'绑定访问令牌',select):null,summary,
   el('div',{class:'oauth-row'},button('创建访问令牌',create,selected?'':'primary'),button('拒绝',()=>decide('deny')),approve));
