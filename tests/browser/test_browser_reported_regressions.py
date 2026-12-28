@@ -63,13 +63,14 @@ async def test_reported_console_regressions(running_gateway):  # noqa: F811
             await expect(tool.locator("td").first).to_have_css("text-overflow", "clip", timeout=1500)
             for record, method in ((tool, "gateway_call"), (gateway, "gateway_read_resource")):
                 cell = record.locator("td").nth(4)
-                await expect(cell).to_contain_text("网关工具 · " + method)
-                await expect(cell).to_contain_text("tools/call" if method == "gateway_call" else "resources/read")
+                await expect(cell.locator(".call-entry")).to_have_text(method)
+                protocol = "tools/call" if method == "gateway_call" else "resources/read"
+                await expect(cell.locator(".subtext")).to_have_text(protocol)
                 assert await cell.locator("div").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         await page.evaluate("document.body.style.zoom=''")
         await tool.get_by_role("button", name="详情", exact=True).click()
         popup = page.get_by_role("dialog", name="调用详情", exact=True)
-        await expect(popup.locator(".call-overview")).to_contain_text("gateway_call")
+        await expect(popup.locator(".call-overview .call-entry")).to_have_text("网关工具 · gateway_call")
         await expect(popup.locator("pre")).to_contain_text('"status": "success"')
         assert json.loads(await popup.locator("pre").inner_text())["id"] == identity
         assert not await popup.evaluate("(n)=>Array.from(n.querySelector('.dialog-body > .stack').childNodes).some(c=>c.nodeType===3 && c.textContent==='null')")

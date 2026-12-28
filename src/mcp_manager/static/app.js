@@ -312,10 +312,10 @@ async function proposals(main,signal){
 
 const callKinds={tool:'工具',resource:'普通资源',skill:'技能资源',prompt:'提示词',template:'资源模板',embedded:'临时资源'};
 const callSources={gateway:'网关工具',native:'原生协议',test:'控制台测试'};
-function callEntry(row){
+function callEntry(row,{showSource=false}={}){
  if(row.source!=='gateway')return callSources[row.source]||row.source||'—';
  const name=(row.call_kind||'tool')==='tool'?'gateway_call':'gateway_read_resource';
- return el('span',{class:'call-entry'},'网关工具 · ',el('code',{class:'code'},name));
+ return el('span',{class:'call-entry'},showSource?'网关工具 · ':null,el('code',{class:'code'},name));
 }
 function callMethod(row){
  if(row.method==='gateway_read_resource')return row.call_kind==='prompt'?'prompts/get':'resources/read';
@@ -428,7 +428,7 @@ function logOverview(row){
  const card=el('section',{class:'call-overview stack'},
   el('div',{class:'call-target'},el('div',{},el('span',{class:'call-kind '+(row.call_kind||'tool')},callType(row)),
    el('strong',{},row.mcp_name||row.mcp_id||'—')),el('code',{},callTarget(row))),
-  el('div',{class:'actions'},resultChip(row),callEntry(row),
+  el('div',{class:'actions'},resultChip(row),callEntry(row,{showSource:true}),
      el('code',{},callMethod(row)),(row.duration_ms??'—')+' ms'));
  const addresses=[['资源 URL',row.resource_uri],['上游 URL',row.upstream_uri],['模板 URL',row.uri_template]];
  const seen=new Set();
