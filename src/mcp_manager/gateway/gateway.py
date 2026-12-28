@@ -26,7 +26,7 @@ from ..core.errors import GatewayError
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
 from ..identity.access import authenticate_token, expired
-from ..mcp_oauth.policy import challenge
+from ..mcp_oauth.policy import challenge, transport_allowed
 from ..paging import McpPageBuilder, decode_cursor
 from ..persistence.oauth_grants import active_keys
 from ..proposals.proposals import list_proposals, resource_index, submit_proposals
@@ -1217,6 +1217,8 @@ class MCPAuthMiddleware:
         scope["app"] = self.root_app
         request = Request(scope, receive)
         try:
+            if scope["path"].rstrip("/") == OAUTH_MCP_PATH and not transport_allowed(request):
+                raise HTTPException(400, "HTTPS or a matching private origin required")
             user, token, _ = await authenticate_token(request)
             identity = owner(user, token, request)
             explicit = request.headers.get("X-MCP-Manager-Lease")

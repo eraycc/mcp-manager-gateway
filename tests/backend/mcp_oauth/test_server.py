@@ -54,12 +54,11 @@ async def test_discovery_and_gates(db_app):
     assert challenge.status_code == 401
     assert challenge.headers["www-authenticate"] == f'Bearer resource_metadata="{ISSUER}{PRM}", scope="mcp"'
     assert (await web.patch(SETTINGS, json={"token_auth_enabled": True})).status_code == 200
-    # Behind a TLS-terminating proxy the app may see plain http even though
-    # PUBLIC_URL is https. The canonical public URL is operator-declared, so
-    # a matching Host must not be rejected for the internal scheme; a foreign
-    # Host over http still is.
-    proxied = await web.get("http://gateway.example.com/oauth/authorize")
-    assert proxied.json().get("detail") != "HTTPS required"
+    # Host alone never establishes transport security.
+    for method, path in (("GET", "/oauth/authorize"), ("POST", "/oauth/token"), ("POST", "/oauth/mcp")):
+        reply = await web.request(method, ISSUER.replace("https:", "http:") + path,
+                                  headers={"X-Forwarded-Proto": "https"})
+        assert reply.status_code == 400
     foreign = await web.get("http://evil.example.com/oauth/authorize")
     assert foreign.status_code == 400 and foreign.json()["detail"] == "HTTPS required"
     meta = (await web.get(AS)).json()
@@ -483,6 +482,7 @@ async def test_deleted_dcr_client_reregisters_on_reconnect(oauth):
         (registered["client_id"], "dcr", 0)]
     preregistered = (await web.post(CLIENTS, json=PUBLIC)).json()
     assert (await web.delete(CLIENTS + "/" + preregistered["id"])).status_code == 200
+    assert (await web.delete(CLIENTS + "/" + preregistered["id"])).status_code == 404
     auth = await authorize(web, preregistered["client_id"])
     assert auth.status_code == 400 and auth.json()["error"] == "invalid_client"
 
@@ -518,6 +518,12 @@ async def test_require_offline_access_toggle(oauth):
     pair = (await web.post("/oauth/token", data=await bind(web, client, token["id"], scope="mcp"))).json()
     assert pair["refresh_token"].startswith("mmgr_")
     await switch(web, mcp_oauth_require_offline_access=True)
+    old = {"client_id": client, "grant_type": "refresh_token", "refresh_token": pair["refresh_token"]}
+    assert (await web.post("/oauth/token", data=old)).json() == {"error": "invalid_grant"}
+    auth = await authorize(web, client, scope="mcp")
+    rid = parse_qs(urlsplit(auth.headers["location"]).fragment.split("?")[1])["request_id"][0]
+    preview = (await web.get("/api/v1/oauth-consent", params={"request_id": rid})).json()
+    assert preview["allow_refresh"] is False
     # Strict: no offline_access, no refresh token.
     pair = (await web.post("/oauth/token", data=await bind(web, client, token["id"], scope="mcp"))).json()
     assert pair["access_token"].startswith("mmgo_") and "refresh_token" not in pair
@@ -525,3 +531,87 @@ async def test_require_offline_access_toggle(oauth):
     pair = (await web.post("/oauth/token", data=await bind(
         web, client, token["id"], scope="mcp offline_access"))).json()
     assert pair["refresh_token"].startswith("mmgr_")
+
+
+async def test_restore_obeys_current_registration_limits(oauth, monkeypatch):
+    from mcp_manager.mcp_oauth import clients
+
+    web = oauth
+    row = (await web.post("/oauth/register", json=PUBLIC)).json()
+    assert (await web.delete(CLIENTS + "/" + row["id"])).status_code == 200
+    await switch(web, mcp_oauth_dcr_allowed_redirect_hosts=["other.example.org"])
+    assert (await authorize(web, row["client_id"])).status_code == 400
+    assert (await web.get(CLIENTS)).json()["total"] == 0
+    await switch(web, mcp_oauth_dcr_allowed_redirect_hosts=[])
+    monkeypatch.setattr(clients, "DCR_LIMIT", 0)
+    assert (await web.post("/oauth/register", json=PUBLIC)).status_code == 400
+    for candidate in (row["client_id"], "mmgc_" + "a" * 43):
+        assert (await authorize(web, candidate)).status_code == 400
+    assert (await web.get(CLIENTS)).json()["total"] == 0
+
+
+async def test_local_oauth_requires_loopback_peer_and_origin(db_app):
+    import httpx
+
+    state = db_app.app.state
+    state.config.public_url = "http://127.0.0.1:8765"
+    assert (await db_app.web.get(SETTINGS)).json()["mcp_oauth_allow_local"] is True
+    await switch(db_app.web)
+    for peer, origin, status in [
+        ("127.0.0.1", state.config.public_url, 401),
+        ("192.0.2.1", state.config.public_url, 400),
+        ("127.0.0.1", "http://127.0.0.1:7777", 400),
+        ("127.0.0.1", "http://gateway.example.org", 400),
+    ]:
+        transport = httpx.ASGITransport(app=db_app.app, client=(peer, 12345))
+        async with httpx.AsyncClient(transport=transport, base_url=origin) as local:
+            assert (await local.post("/oauth/mcp")).status_code == status
+            reply = await local.post("/oauth/register", json=PUBLIC)
+            assert reply.status_code == (201 if status == 401 else 400)
+    state.config.public_url = "http://192.168.1.8:8765"
+    for peer, expected in (("192.168.1.9", 401), ("203.0.113.1", 400)):
+        transport = httpx.ASGITransport(app=db_app.app, client=(peer, 12345))
+        async with httpx.AsyncClient(transport=transport, base_url=state.config.public_url) as local:
+            assert (await local.post("/oauth/mcp")).status_code == expected
+    await switch(db_app.web, mcp_oauth_allow_local=False)
+    assert (await db_app.web.get(PRM)).status_code == 404
+    state.config.public_url = ISSUER
+    assert (await db_app.web.get(PRM)).status_code == 200
+    state.config.public_url = "http://example.org"
+    assert (await db_app.web.patch(SETTINGS, json={"mcp_oauth_allow_local": True})).status_code == 422
+
+
+async def test_long_finite_token_lifetimes(oauth):
+    web = oauth
+    client = (await web.post(CLIENTS, json=PUBLIC)).json()["client_id"]
+    token = (await web.post("/api/v1/tokens", json={"name": "long"})).json()
+    for seconds in (630720000, 252000000000, 253402300800):
+        await switch(web, mcp_oauth_access_token_ttl_seconds=seconds, mcp_oauth_refresh_token_ttl_seconds=seconds)
+        pair = (await web.post("/oauth/token", data=await bind(web, client, token["id"]))).json()
+        assert pair["expires_in"] == seconds
+        assert await probe(web, pair) != 401
+        assert (await web.post("/oauth/token", data={
+            "client_id": client, "grant_type": "refresh_token", "refresh_token": pair["refresh_token"],
+        })).status_code == 200
+
+
+async def test_edit_pinned_document_requires_current_revision(oauth):
+    web = oauth
+    path = "/api/v1/oauth-mcp-cimd-pinned"
+    cid = "https://agent.example.org/client.json"
+    document = PUBLIC | {"client_id": cid, "extra": {"capabilities": ["a", "b"]}}
+    assert (await web.post(path, json={"document": document})).status_code == 200
+    detail = await web.get(path + "/detail", params={"client_id": cid})
+    assert detail.status_code == 200
+    assert detail.json()["document"] == document
+    payload = {"client_id": cid, "revision": detail.json()["revision"], "document": document}
+    for change in ({"client_id": cid + "-new"}, {"redirect_uris": ["http://other.example/cb"]}):
+        assert (await web.patch(path, json=payload | {"document": document | change})).status_code == 400
+    updated = document | {"client_name": "Updated"}
+    assert (await web.patch(path, json=payload | {"document": updated})).status_code == 200
+    assert (await web.patch(path, json=payload)).status_code == 409
+    assert (await web.get(path + "/detail", params={"client_id": cid})).json()["document"] == updated
+    assert (await web.delete(path, params={"client_id": cid})).status_code == 200
+    assert (await web.patch(path, json=payload)).status_code == 404
+    await web.post("/api/v1/auth/logout")
+    assert (await web.get(path + "/detail", params={"client_id": cid})).status_code == 401

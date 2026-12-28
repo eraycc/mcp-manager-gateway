@@ -30,8 +30,8 @@ COOKIE_SECURE=false
 | `HOST` | 监听地址 |
 | `PORT` | 监听端口 |
 | `FORWARDED_ALLOW_IPS` | `mmg serve` 信任的入站代理 IP 或 CIDR，以逗号分隔，默认 `127.0.0.1`。参见[真实客户端 IP 配置](deployment-and-upgrades.md#real-client-ip) |
-| `PUBLIC_URL` | [第三方登录](../guides/third-party-login.md)和 [MCP 客户端授权](../guides/mcp-oauth.md)使用的公开 HTTPS 源地址，不含路径 |
-| `MCP_OAUTH_DEVELOPMENT` | 默认关闭。仅本机开发允许回环 HTTP 回调。外部身份平台端点仍须使用公网 HTTPS |
+| `PUBLIC_URL` | [第三方登录](../guides/third-party-login.md)和 [MCP 客户端授权](../guides/mcp-oauth.md)使用的固定源地址，不含路径。MCP 客户端可使用本机或私网 IP，远程访问需要 HTTPS |
+| `MCP_OAUTH_DEVELOPMENT` | 默认关闭。仅控制第三方账号登录的本机回调例外，外部平台端点仍需公网 HTTPS。MCP 客户端改由「系统设置 → MCP OAuth 认证 → 允许本机和局域网访问」控制，默认勾选，认证总开关默认关闭 |
 | `COOKIE_SECURE` | HTTPS 部署时设为 `true` |
 | `MCP_MANAGER_HOME` | 配置与默认数据根目录 |
 

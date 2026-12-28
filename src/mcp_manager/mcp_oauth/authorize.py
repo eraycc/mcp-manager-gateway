@@ -13,6 +13,7 @@ from ..identity.access import expired, revalidate_user
 from ..persistence.mcp_oauth import Authorization, Code, Grant
 from .clients import Invalid, matches, validate_scope
 from .http import OAuthRoute, audit, body, limit
+from .lifetimes import allows_refresh
 from .policy import LOOPBACK, digest, issuer, require
 from .policy import resource as oauth_resource
 from .providers import provider_for
@@ -29,8 +30,9 @@ def callback(params, **result):
 
 
 async def check_snapshot(state, session, client):
-    await require(state, session, client["kind"])
+    settings = await require(state, session, client["kind"])
     await provider_for(client["client_id"]).revalidate(session, client)
+    return settings
 
 
 @router.get("/oauth/authorize")
@@ -81,8 +83,8 @@ async def pending(request, session, rid):
             or row.params["issuer"] != issuer(request.app.state)
             or not secrets.compare_digest(row.params["browser"], digest(request.cookies.get("mmg_auth_" + rid, "")))):
         raise Invalid("invalid_request")
-    await check_snapshot(request.app.state, session, row.client_snapshot)
-    return row
+    settings = await check_snapshot(request.app.state, session, row.client_snapshot)
+    return row, settings
 
 
 def grants(user, row):
@@ -95,13 +97,14 @@ def grants(user, row):
 async def preview(request: Request, request_id: str):
     async with request.app.state.db.session() as session:
         user = await revalidate_user(request, session)
-        row = await pending(request, session, request_id)
+        row, settings = await pending(request, session, request_id)
         previous = await session.scalar(grants(user, row).order_by(Grant.updated_at.desc()))
         client = row.client_snapshot
         host = urlsplit(row.params["redirect_uri"]).hostname
         return {"client_name": client["client_name"], "client_host": client.get("client_host") or
                     urlsplit(client["client_uri"]).hostname or client["client_id"], "redirect_host": host,
                     "loopback": host in LOOPBACK, "scope": row.params["scope"], "username": user.username,
+                    "allow_refresh": ("refresh_token" in client["grant_types"] and allows_refresh(settings, row.params["scope"])),
                     "selected": previous.api_token_id if previous else None}
 
 
@@ -135,7 +138,7 @@ async def consent(request: Request):
     rid, decision = data.get("request_id"), data.get("decision")
     async with request.app.state.db.locked() as session:
         user = await revalidate_user(request, session)
-        row = await pending(request, session, rid)
+        row, _ = await pending(request, session, rid)
         row.consumed_at = now()
         if decision == "approve":
             url, grant_id = await approve(session, user, row, data.get("api_token_id"))

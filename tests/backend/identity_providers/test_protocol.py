@@ -160,3 +160,16 @@ async def test_telegram_real_world_shape(monkeypatch):
     state = SimpleNamespace(config=None)
     subject, profile = await protocol.exchange(state, row, flow, "demo")
     assert subject == "501" and profile["username"] == "guest"
+
+
+def test_bounded_compression_errors():
+    import gzip
+    import zlib
+
+    from mcp_manager.identity_providers.transport import decode_body
+
+    for encoding, encode in (("gzip", gzip.compress), ("deflate", zlib.compress)):
+        assert decode_body(encode(b"{}"), encoding) == b"{}"
+        for broken in (b"bad", encode(b"{}")[:-2], encode(b"x" * 262145)):
+            with pytest.raises(ExchangeError):
+                decode_body(broken, encoding)

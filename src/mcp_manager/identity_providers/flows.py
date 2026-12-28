@@ -20,6 +20,8 @@ from .bindings import bind, by_subject, confirm, step_up
 from .common import PrivateRoute, audit, limit, payload
 from .platforms import ME, ROOT, callback, flag, options
 
+FLOW_SECONDS = 30 * 60
+
 router = APIRouter(route_class=PrivateRoute)
 PENDING_COOKIE = "mmg_pending"
 
@@ -64,14 +66,14 @@ async def start(request: Request, slug: str = "", provider_id: str = "", request
                     provider_id=row.id, revision=row.revision, user_id=actor.id if actor else None,
                     session_id=request.state.session_id if binding else None, nonce=secrets.token_urlsafe(32),
                     redirect_uri=callback(state, row.slug), consent_id=request_id if not binding else "",
-                    expires_at=now() + timedelta(minutes=30),
+                    expires_at=now() + timedelta(seconds=FLOW_SECONDS),
                     code_verifier_encrypted=encrypt_token_secret(state.config, verifier) if options(row).use_pkce else None)
         session.add(flow)
         url = protocol.authorization_url(row, flow, token, verifier)
     if binding:
         return {"url": url}
     response = RedirectResponse(url, 302)
-    cookie(response, "mmg_login_" + token, browser, flow.redirect_uri.startswith("https:"), 600)
+    cookie(response, "mmg_login_" + token, browser, flow.redirect_uri.startswith("https:"), FLOW_SECONDS)
     return response
 
 
@@ -162,7 +164,9 @@ async def finish(slug: str, request: Request):
         failure = message
     except (jwt.PyJWTError, ValueError, TypeError, AttributeError, KeyError, OverflowError) as exc:
         status, message = 400, "第三方认证失败，请重试或联系管理员核对配置"
-        failure = str(exc)[:128] or type(exc).__name__
+        # Retain protocol diagnostics without auditing arbitrary exception text.
+        reason = str(exc) if isinstance(exc, protocol.ExchangeError) else ""
+        failure = reason if re.fullmatch(r"[A-Za-z0-9_+./-]{1,96}", reason) else type(exc).__name__
     await audit(request, "login_failed", slug[:48], result="rejected",
                 reason_code=failure[:128], error_type=failure[:128])
     if "text/html" in request.headers.get("accept", ""):

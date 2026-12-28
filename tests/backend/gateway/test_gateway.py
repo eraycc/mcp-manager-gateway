@@ -131,19 +131,33 @@ async def test_discovery_feature_switches_return_six_protocol_valid_tools(runnin
         assert all(type(value) is bool for value in annotations.values()), tool.name
 
 
-async def test_oauth_tools_call_and_live_scope(running_gateway):
+@pytest.mark.parametrize("registration", ["dcr", "preregistered", "cimd", "pinned"])
+async def test_oauth_tools_call_and_live_scope(running_gateway, registration, monkeypatch):
     import base64
     import hashlib
     from urllib.parse import parse_qs, urlsplit
 
-    app, web, url, _, _row = running_gateway
-    app.state.config.mcp_oauth_development = True
+    _app, web, url, _, _row = running_gateway
     assert (await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})).status_code == 200
     token_id = (await web.get("/api/v1/tokens")).json()["items"][0]["id"]
     redirect = "http://127.0.0.1:4657/oauth"
-    client_id = (await web.post("/oauth/register", json={
-        "redirect_uris": [redirect], "token_endpoint_auth_method": "none",
-    })).json()["client_id"]
+    metadata = {"client_name": "Local agent", "redirect_uris": [redirect], "token_endpoint_auth_method": "none"}
+    if registration in {"dcr", "preregistered"}:
+        endpoint = "/oauth/register" if registration == "dcr" else "/api/v1/oauth-mcp-clients"
+        client_id = (await web.post(endpoint, json=metadata)).json()["client_id"]
+    else:
+        from mcp_manager.mcp_oauth import clients
+
+        client_id = "https://agent.example.org/metadata.json"
+        document = metadata | {"client_id": client_id}
+        if registration == "pinned":
+            assert (await web.post("/api/v1/oauth-mcp-cimd-pinned", json={"document": document})).status_code == 200
+
+        async def fetch(uri):
+            assert registration == "cimd" and uri == client_id
+            return document, 60
+
+        monkeypatch.setattr(clients, "fetch_document", fetch)
     verifier = "v" * 64
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     params = {"client_id": client_id, "redirect_uri": redirect, "resource": url + "/oauth/mcp"}
@@ -151,6 +165,8 @@ async def test_oauth_tools_call_and_live_scope(running_gateway):
         "response_type": "code", "code_challenge": challenge, "code_challenge_method": "S256",
     })
     rid = parse_qs(urlsplit(auth.headers["location"]).fragment.split("?")[1])["request_id"][0]
+    preview = (await web.get("/api/v1/oauth-consent", params={"request_id": rid})).json()
+    assert preview["allow_refresh"] is True
     approved = await web.post("/oauth/authorize/consent", json={
         "request_id": rid, "decision": "approve", "api_token_id": token_id,
     })
@@ -181,6 +197,11 @@ async def test_oauth_tools_call_and_live_scope(running_gateway):
         assert patch.status_code == 200
         async with Client(streamable_http_client(url + "/oauth/mcp", http_client=http), cache=None) as client:
             assert not (await client.list_tools()).tools
+    if registration == "pinned":
+        for enabled in (False, True):
+            result = await web.patch("/api/v1/settings", json={"mcp_oauth_allow_local": enabled})
+            assert result.status_code == 200
+            assert (await web.post("/oauth/mcp", headers=headers)).status_code == 401
     for value in (pair["refresh_token"], "unknown"):
         assert (await web.post("/oauth/revoke", data={"client_id": client_id, "token": value})).status_code == 200
     assert (await web.post("/oauth/mcp", headers=headers)).status_code == 401

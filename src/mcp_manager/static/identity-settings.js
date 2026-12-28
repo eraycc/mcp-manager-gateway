@@ -145,12 +145,20 @@ function editor(row,origin,reload){
    toggle();
   };
   toggle();
+  if(row?.binding_count){
+   for(const key of ['client_id','issuer','authorization_endpoint','token_endpoint','userinfo_endpoint','jwks_uri','user_id_field','discovery_url']){
+    controls[key].input.readOnly=true;
+   }
+   controls.protocol.input.disabled=true;
+   discovery.querySelector('button').disabled=true;
+   sections.push(el('p',{class:'notice'},'已有账号绑定，身份来源和唯一 ID 字段已锁定。更换来源请新建平台。'));
+  }
  }
  sections.push(policy.node);
  if(row&&row.preset_key!=='custom'&&Object.keys(row.preset_defaults||{}).length){
   sections.push(el('div',{class:'idp-guide'},
    el('small',{class:'muted'},row.customized?.length?'协议字段已手动修改（'+row.customized.join('、')+'），与预设不一致。':'协议字段与预设一致。'),
-   button('重置为预设默认值',()=>{
+   row.binding_count?null:button('重置为预设默认值',()=>{
     if(!confirm('将协议与端点字段恢复为预设默认值？保存后生效。'))return;
     write(row.preset_defaults);
     toast('已填入预设默认值，保存后生效');

@@ -48,3 +48,12 @@
 .oauth-guide summary{cursor:pointer;color:var(--accent)}
 .oauth-guide details[open] p{margin-top:8px}
 .oauth-consent label,.oauth-consent select{min-width:0;max-width:100%}
+
+.oauth-method details{margin-top:10px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.oauth-method summary{cursor:pointer;color:var(--accent)}
+.oauth-method details[open] p{margin-top:8px}
+.oauth-guide pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.oauth-guide .oauth-value{min-width:0}
+
+.oauth-document{min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;tab-size:2}
+textarea.oauth-document{width:100%;min-height:220px;resize:vertical}
