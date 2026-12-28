@@ -279,3 +279,49 @@ async def test_provider_sort_order_applies_everywhere(db_app):
     assert [p["slug"] for p in items[:3]] == ["github", "telegram", "discord"]
     providers = (await web.get(BOOT)).json()["oauth_providers"]
     assert [p["slug"] for p in providers] == ["github", "telegram", "discord"]
+
+
+async def test_login_uses_configured_http_origin(db_app, remote):
+    web = db_app.web
+    cfg = db_app.app.state.config
+    cfg.public_url = "http://192.168.1.8:8765/"
+    origin = cfg.public_url.rstrip("/")
+    listing = (await web.get(ADMIN)).json()
+    assert listing["origin"] == origin
+    discord = next(p for p in listing["items"] if p["slug"] == "discord")
+    callback = ROOT + "/discord/callback"
+    assert discord["callback_url"] == origin + callback
+    path = ADMIN + "/" + discord["id"]
+    config = {"client_id": "sample", "client_secret": "test-only", "enabled": True}
+    assert (await web.patch(path, json=config)).status_code == 200
+    assert (await web.patch(path, json={"userinfo_endpoint": "http://provider.example/me"})).status_code == 422
+    assert (await web.patch(SETTINGS, json={"oauth_login_enabled": True, "oauth_registration_enabled": True,
+                                            "mcp_oauth_allow_local": False})).status_code == 200
+    await web.post("/api/v1/auth/logout")
+    response = await web.get(ROOT + "/discord/start", headers={"X-Forwarded-Host": "other.example"})
+    params = parse_qs(urlsplit(response.headers["location"]).query)
+    assert params["redirect_uri"] == [origin + callback]
+    assert "Secure" not in response.headers["set-cookie"]
+    result = await web.get(callback, params={"state": params["state"][0], "code": "sample"})
+    assert result.headers["location"] == "/#/oauth-register"
+
+
+def test_callback_origin_syntax():
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from mcp_manager.identity.oauth_common import issuer
+
+    cfg = SimpleNamespace(public_url="")
+    state = SimpleNamespace(config=cfg)
+    for origin in ("http://127.0.0.1:8765", "http://[::1]:8765", "http://office", "http://mmg.internal",
+                   "http://gateway.example.org", "https://gateway.example.org"):
+        cfg.public_url = origin + "/"
+        assert issuer(state) == origin
+    for bad in ("ftp://host", "http://", "http://user@host", "http://example.org/path",
+                "http://host:0", "http://host:", "http://host:65536", "http://host?next=", "http://host#",
+                "http://host\\other", "http://*.example.org", "http://0.0.0.0", "http://bad host"):
+        cfg.public_url = bad
+        with pytest.raises(HTTPException):
+            issuer(state)

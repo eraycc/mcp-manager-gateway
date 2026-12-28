@@ -463,7 +463,6 @@ async def test_provider_console_and_registration(running_gateway, monkeypatch):
     from mcp_manager.identity_providers import protocol
 
     app, _web, url, *_ = running_gateway
-    app.state.config.mcp_oauth_development = True
 
     async def remote(endpoint, **kwargs):
         if endpoint.endswith("/token"):
