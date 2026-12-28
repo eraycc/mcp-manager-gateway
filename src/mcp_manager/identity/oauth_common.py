@@ -42,12 +42,26 @@ def checked_url(url):
 
 
 def issuer(state):
+    """Validate the configured MMG return origin separately from outbound provider URLs."""
     value = state.config.public_url
     try:
-        parsed = checked_url(value)
-        if (len(value) > 500 or parsed.path not in ("", "/") or "?" in value
-                or (parsed.hostname in LOOPBACK and not getattr(state.config, "mcp_oauth_development", False))):
+        if (not isinstance(value, str) or len(value) > 500 or not value.isascii()
+                or any(c in value for c in "?#%\\") or any(ord(c) <= 32 or ord(c) == 127 for c in value)):
             raise ValueError
+        parsed = urlsplit(value)
+        host = parsed.hostname
+        if (parsed.scheme not in {"http", "https"} or not host or parsed.username is not None
+                or parsed.path not in ("", "/") or parsed.port == 0 or parsed.netloc.endswith(":")):
+            raise ValueError
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            if len(host) > 253 or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                                          for label in host.split(".")):
+                raise ValueError from None
+        else:
+            if address.is_unspecified or address.is_multicast:
+                raise ValueError
     except ValueError:
-        raise HTTPException(422, "OAuth requires a public HTTPS origin in PUBLIC_URL") from None
+        raise HTTPException(422, "PUBLIC_URL must be an HTTP or HTTPS origin without a path") from None
     return value.removesuffix("/")

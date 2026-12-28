@@ -1,4 +1,5 @@
 import {api,button,check,el,field,formDialog,run,selectField,toast} from './core.js';
+import {copyMcpValue} from './mcp-copy.js';
 import {mark} from './identity-login.js';
 
 const path='/oauth-identity-providers';
@@ -13,8 +14,9 @@ const guides={
 };
 
 function copyRow(label,value){
- return el('div',{class:'idp-copy'},el('small',{class:'muted'},label),el('code',{},value),
-  button('复制',async()=>{await navigator.clipboard.writeText(value);toast('已复制'+label)}));
+ const code=el('code',{translate:'no'},value);
+ return el('div',{class:'idp-copy'},el('small',{class:'muted'},label),code,
+  button('复制',()=>copyMcpValue(code,label)));
 }
 
 function guide(provider,origin){
@@ -193,8 +195,8 @@ export function identitySettings(original,fields,signal){
   const result=await api(path,{signal});
   origin=result.origin;
   count.textContent=result.items.filter(p=>p.enabled).length+' / '+result.items.length+' 已启用';
-  overview.replaceChildren(origin?copyRow('公开地址 PUBLIC_URL',origin):el('p',{class:'notice'},'请先设置公网 HTTPS 的 PUBLIC_URL，再启用第三方登录。'),
-   el('small',{class:'muted'},origin.startsWith('http:')?'仅用于本机开发，请勿作为生产配置。':'修改公开地址后，请同步更新每个平台登记的回调地址。'));
+  overview.replaceChildren(origin?copyRow('登录回调基址 PUBLIC_URL',origin):el('p',{class:'notice'},'请设置有效的 PUBLIC_URL，仅填写 HTTP 或 HTTPS 地址和端口，不包含路径。'),
+   el('small',{class:'muted'},origin.startsWith('http:')?'可使用本机或内网 HTTP 地址，须由第三方平台接受并能从登录浏览器访问。HTTP 会明文传输登录信息，建议使用 HTTPS。':'修改地址后，请同步更新每个平台登记的回调地址。'));
   const items=[...result.items].sort((a,b)=>a.sort_order-b.sort_order||a.slug.localeCompare(b.slug));
   grid.replaceChildren(...items.map(p=>{
    const state=p.enabled?'已启用':p.client_id?'已停用':'待配置';
