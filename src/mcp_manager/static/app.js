@@ -325,10 +325,17 @@ const callMethods=['gateway_call','tools/call','gateway_read_resource','resource
 const callTarget=row=>row.target_name||row.tool_name||row.upstream_uri||row.resource_uri||'—';
 const callType=row=>callKinds[row.call_kind||'tool']||row.call_kind;
 const callLabel=row=>(row.mcp_name||row.mcp_id||'—')+' / '+callType(row)+' · '+callTarget(row);
+function callText(tag,value,style=''){
+ return el(tag,{class:('call-text '+style).trim(),onmouseenter:event=>{
+  const node=event.currentTarget;
+  if(node.scrollWidth>node.clientWidth)node.title=node.textContent;
+  else node.removeAttribute('title');
+ },onmouseleave:event=>event.currentTarget.removeAttribute('title')},value);
+}
 const callResults={success:'成功',running:'进行中',tool_error:'工具失败',gateway_error:'网关失败',outcome_unknown:'结果未知',cancelled:'已取消'};
 function resultChip(row){
  const tone=['success','running','cancelled'].includes(row.status)?row.status:'failure';
- return el('span',{class:'call-status '+tone,title:row.status},callResults[row.status]||row.status);
+ return el('span',{class:'call-status '+tone},callResults[row.status]||row.status);
 }
 function callScope(params){
  const current=params.get('call_kind');
@@ -385,14 +392,14 @@ async function logs(main,signal){
  const disclosure=el('details',{class:'call-filters'},el('summary',{},active?'高级筛选 · '+active:'高级筛选'),advanced);
  main.append(el('div',{class:'call-switch'},callScope(p),disclosure));
  await tablePage(main,{path:'/logs',signal,columns:[
-  ['MCP 服务 / 调用目标',x=>el('div',{class:'call-target',title:callLabel(x)},
-    el('div',{},el('span',{class:'call-kind '+(x.call_kind||'tool')},callType(x)),el('strong',{},x.mcp_name||x.mcp_id||'—')),
-    el('code',{title:x.upstream_uri||x.resource_uri||callTarget(x)},callTarget(x)))],
-  ['入口 / 方法',x=>el('div',{},callEntry(x),el('span',{class:'subtext code'},callMethod(x)))],
-  ['用户 / 令牌',x=>el('div',{title:(x.username||'匿名')+' / '+(x.token_name||'—')},x.username||'匿名',el('span',{class:'subtext'},x.token_name||'—'))],
-  ['结果',x=>el('div',{},resultChip(x),x.error_code?el('span',{class:'subtext code',title:x.error_code},x.error_type&&x.error_type!=='GatewayError'?x.error_type:x.error_code):null)],
-  ['耗时',x=>(x.duration_ms??'—')+' ms'],
-  ['调用时间',x=>{const d=new Date(x.timestamp);return el('time',{datetime:x.timestamp},d.toLocaleTimeString('zh-CN',{hour12:false}),el('span',{class:'subtext'},d.toLocaleDateString('zh-CN')))}]
+  ['调用时间',x=>{const d=new Date(x.timestamp);return el('time',{datetime:x.timestamp},d.toLocaleTimeString('zh-CN',{hour12:false}),el('span',{class:'subtext'},d.toLocaleDateString('zh-CN')))}],
+  ['用户 / 令牌',x=>el('div',{},callText('span',x.username||'匿名'),callText('span',x.token_name||'—','subtext'))],
+  ['MCP 服务 / 调用目标',x=>el('div',{class:'call-target'},
+    el('div',{},el('span',{class:'call-kind '+(x.call_kind||'tool')},callType(x)),callText('strong',x.mcp_name||x.mcp_id||'—')),
+    callText('code',callTarget(x)))],
+  ['入口 / 方法',x=>el('div',{},callEntry(x),callText('span',callMethod(x),'subtext code'))],
+  ['结果',x=>el('div',{},resultChip(x),x.error_code?callText('span',x.error_type&&x.error_type!=='GatewayError'?x.error_type:x.error_code,'subtext code'):null)],
+  ['耗时',x=>callText('div',(x.duration_ms??'—')+' ms')]
  ],filters:[
   ['call_kind','调用类型',[['resources','所有资源'],...Object.entries(callKinds)]],['source','调用入口',Object.entries(callSources)],
   ['status','结果',[['success','成功'],['running','进行中'],['tool_error','工具失败'],['gateway_error','网关失败'],['outcome_unknown','结果未知'],['cancelled','已取消']]]

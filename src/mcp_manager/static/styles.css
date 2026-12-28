@@ -322,7 +322,7 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 
 
 /* Call history uses the same selection and pagination controls as the other lists. */
-.call-logs{container:call-log / inline-size;min-width:0}
+.call-logs{container:call-log / inline-size;min-width:0;max-width:1120px}
 .call-switch{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 14px}
 .call-scope{display:inline-flex;gap:3px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:11px}
 .call-scope button{border:0;min-width:78px;min-height:34px;color:var(--muted);font-weight:600}
@@ -339,24 +339,23 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 .call-logs .toolbar+.toolbar button:last-child{margin-left:auto;color:var(--danger)}
 .call-logs .table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .call-logs .table-scroll:focus-visible{outline-offset:-3px}
-.call-logs table{table-layout:fixed;min-width:1100px;white-space:nowrap}
-.call-logs :is(th,td){padding:5px 10px}
+.call-logs table{table-layout:fixed;min-width:960px;white-space:nowrap}
+.call-logs :is(th,td){padding:5px 7px}
 .call-logs th{height:40px;font-size:12px;font-weight:600}
 .call-logs td{height:56px;line-height:18px;overflow:hidden}
-.call-logs td>div:not(.actions),.call-logs .call-target strong,.call-logs .call-target code{
- min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
-}
-.call-logs :is(th,td):has(>input[type=checkbox]){width:46px;padding-inline:0;text-align:center;text-overflow:clip}
+.call-logs .call-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.call-logs :is(th,td):has(>input[type=checkbox]){width:36px;min-width:36px;padding-inline:0;text-align:center;text-overflow:clip}
 .call-logs .table-scroll input[type=checkbox]{display:block;margin:0 auto;cursor:pointer}
-.call-logs th:nth-last-child(6){width:250px}
+/* Count from the action column so the optional selection column does not shift the widths. */
+.call-logs th:nth-last-child(7){width:clamp(92px,9.4cqi,106px)}
+.call-logs th:nth-last-child(6){width:clamp(118px,13.8cqi,156px)}
+.call-logs th:nth-last-child(4){width:clamp(236px,22.2cqi,252px)}
+.call-logs th:nth-last-child(3){width:clamp(110px,10.5cqi,118px)}
+.call-logs th:nth-last-child(2){width:clamp(96px,9.2cqi,104px)}
+.call-logs th:last-child{width:64px}
 .call-entry{font-size:12px;white-space:nowrap}
 .call-entry code{font-family:Consolas,monospace;line-height:inherit}
 .call-overview .call-entry{white-space:normal;overflow-wrap:anywhere}
-.call-logs th:nth-last-child(5){width:14%}
-.call-logs th:nth-last-child(4){width:14%}
-.call-logs th:nth-last-child(3){width:9%}
-.call-logs th:nth-last-child(2){width:110px}
-.call-logs th:last-child{width:76px}
 .call-logs td{font-variant-numeric:tabular-nums}
 .call-logs td button{color:var(--accent);font-weight:600}
 .call-logs .subtext{font-size:12px;line-height:17px;margin-top:2px;max-width:none;white-space:nowrap}
@@ -379,7 +378,7 @@ dialog{max-width:calc(100vw - 28px);overflow:hidden}
 .call-url{display:grid;gap:8px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:9px;min-width:0}
 .call-url .actions{justify-content:space-between}
 .call-url button{font-size:12px;min-height:32px;padding:4px 10px}
-@container call-log (max-width:1100px){
+@container call-log (max-width:962px){
  .call-logs .table-scroll:not(.dragging) table{cursor:grab}
  .call-logs :is(button,select,input:not([type=checkbox])),.call-logs .toolbar+.toolbar button{min-height:44px}
  .call-logs input[type=checkbox]{height:20px;width:20px;margin:0;cursor:pointer}

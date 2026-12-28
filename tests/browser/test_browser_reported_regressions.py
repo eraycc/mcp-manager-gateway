@@ -28,7 +28,7 @@ async def test_reported_console_regressions(running_gateway):  # noqa: F811
     long_row = await app.state.logs.append({
         "mcp_name": "非常长的服务名称" * 32, "call_kind": "template", "source": "native",
         "username": "long_user" * 16, "token_name": "long_token" * 16, "target_name": long_name,
-        "resource_uri": address, "status": "gateway_error", "error_code": "long_error_code" * 6,
+        "resource_uri": "docs://example.org/" + long_name, "status": "gateway_error", "error_code": "long_error_code" * 6,
     })
     large_value = "完整结果" * 30000 + "END_OF_COMPLETE_RESULT"
     async with async_playwright() as pw:
@@ -45,11 +45,24 @@ async def test_reported_console_regressions(running_gateway):  # noqa: F811
         tool = page.locator(f'tr[data-row-id="{identity}"]')
         gateway = page.locator(f'tr[data-row-id="{gateway_resource}"]')
         await expect(tool).to_be_visible()
+        headers = page.locator(".call-logs thead th")
+        assert await headers.all_text_contents() == [
+            "", "调用时间", "用户 / 令牌", "MCP 服务 / 调用目标", "入口 / 方法", "结果", "耗时", "操作",
+        ]
+        short_text = tool.locator(".call-target code")
+        long_text = page.locator(f'tr[data-row-id="{long_row}"] .call-target code')
+        await short_text.hover()
+        await expect(short_text).to_have_css("text-overflow", "ellipsis")
+        assert await short_text.get_attribute("title") is None
+        await long_text.hover()
+        await expect(long_text).to_have_attribute("title", long_name)
+        await expect(long_text).to_have_css("text-overflow", "ellipsis")
+        assert await long_text.evaluate("e=>e.scrollWidth>e.clientWidth && e.clientWidth<=320")
         for zoom in (0.8, 0.9, 1, 1.25):
             await page.evaluate("zoom=>document.body.style.zoom=zoom", zoom)
             await expect(tool.locator("td").first).to_have_css("text-overflow", "clip", timeout=1500)
             for record, method in ((tool, "gateway_call"), (gateway, "gateway_read_resource")):
-                cell = record.locator("td").nth(2)
+                cell = record.locator("td").nth(4)
                 await expect(cell).to_contain_text("网关工具 · " + method)
                 await expect(cell).to_contain_text("tools/call" if method == "gateway_call" else "resources/read")
                 assert await cell.locator("div").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
@@ -79,8 +92,11 @@ async def test_reported_console_regressions(running_gateway):  # noqa: F811
             await expect(scroll.get_by_role("columnheader", name="调用时间")).to_be_visible()
             await scroll.evaluate("e=>e.scrollLeft=0")
             if width <= 768:
-                assert await scroll.evaluate("e=>e.scrollWidth>e.clientWidth")
-            elif width >= 1440:
+                assert await scroll.evaluate("e=>e.clientWidth<e.scrollWidth<=962")
+            widths = await headers.evaluate_all("cols=>cols.map(c=>c.getBoundingClientRect().width)")
+            assert widths[1] <= 110 and widths[-3] <= 128 and widths[-2] <= 108, widths
+            assert 190 <= widths[3] <= 310, widths
+            if width >= 1440:
                 assert await scroll.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
             filters = page.locator(".call-filters summary")
             await filters.click()
@@ -118,8 +134,12 @@ async def test_reported_console_regressions(running_gateway):  # noqa: F811
             await popup.get_by_role("button", name="关闭", exact=True).click()
         await page.get_by_label("调用入口", exact=True).select_option("native")
         await page.get_by_role("searchbox").fill("cf-cli")
+        before_filter = await headers.evaluate_all("cols=>cols.map(c=>c.getBoundingClientRect().width)")
         await page.get_by_role("button", name="搜索", exact=True).click()
         await page.wait_for_url("**/*source=native*")
+        await expect(tall).to_have_count(0)
+        await expect(headers).to_have_count(8)
+        assert await headers.evaluate_all("cols=>cols.map(c=>c.getBoundingClientRect().width)") == before_filter
         await page.get_by_role("button", name="选择全部筛选结果").click()
         await expect(entry.get_by_role("checkbox")).to_be_checked()
         await page.get_by_role("button", name="重置筛选").click()
