@@ -87,6 +87,16 @@ def migrate_call_index(conn):
     if version < 6:
         conn.execute("CREATE TABLE call_deletion_sources(path TEXT PRIMARY KEY,inode TEXT NOT NULL,offset INTEGER NOT NULL)")
         conn.execute("INSERT INTO call_schema_versions VALUES(6)")
+    if version < 7:
+        conn.commit()
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("ALTER TABLE calls ADD COLUMN call_kind TEXT NOT NULL DEFAULT 'tool'")
+            conn.execute("ALTER TABLE calls ADD COLUMN method TEXT NOT NULL DEFAULT 'tools/call'")
+            for field in ("target_name", "resource_uri", "upstream_uri", "uri_template", "error_code", "error_type"):
+                conn.execute(f"ALTER TABLE calls ADD COLUMN {field} TEXT")
+            conn.execute("CREATE INDEX calls_kind_time ON calls(call_kind,timestamp DESC,id DESC)")
+            conn.execute("INSERT INTO call_schema_versions VALUES(7)")
     from ..storage.storage_admission import migrate_admission_schema
     migrate_admission_schema(conn)
     conn.commit()

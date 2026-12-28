@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 from starlette.requests import Request
+
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 from backend.catalog.test_exact_route_scalability import gateway_context, invoke
-
 from mcp_manager.core.services import alias
 from mcp_manager.database import ApiToken
 
@@ -198,8 +198,8 @@ async def test_resource_cold_search_starts_one_background_build_and_recovers(db_
 def test_embedded_cache_binary_expiry_and_capacity():
     from mcp import types
 
-    from mcp_manager.persistence.catalog_types import CatalogScope
     from mcp_manager.gateway.embedded_resources import EmbeddedResources
+    from mcp_manager.persistence.catalog_types import CatalogScope
 
     cache = EmbeddedResources()
     cache.max_session_items = 2
@@ -355,3 +355,61 @@ async def test_star_resource_query_browses_all_kinds_with_bounded_pages(db_app, 
     filtered = await collect(" * ", total=1, kind="template", uri_prefix="fixture://sensor")
     assert [item["name"] for item in filtered] == ["sensor"]
     assert state.runtime.status() == []
+
+
+@pytest.mark.parametrize("native", [True, False])
+async def test_resource_log_classification_visibility_and_recovery(db_app, monkeypatch, native):
+    from types import SimpleNamespace
+
+    import httpx
+    from mcp.shared.exceptions import MCPError
+
+    row, _ = await resource_catalog(db_app)
+    ctx, _ = await enabled_context(db_app)
+    state = db_app.app.state
+    attempts = []
+
+    class Connection:
+        async def read_resource(self, uri):
+            return {"contents": [{"uri": uri, "text": "BODY_MUST_NOT_APPEAR"}]}
+
+    @asynccontextmanager
+    async def connect(spec):
+        attempts.append(spec.id)
+        if len(attempts) == 1:
+            raise httpx.ConnectError("ConnectError")
+        yield Connection()
+
+    monkeypatch.setattr(state.runtime, "connector", connect)
+
+    async def read(path):
+        uri = f"mcp-manager://{row.id}/fixture://" + path
+        if native:
+            return await state.gateway.read_resource(ctx, SimpleNamespace(uri=uri))
+        return await invoke(db_app, ctx, "gateway_read_resource", {"uri": uri})
+
+    if native:
+        with pytest.raises(MCPError):
+            await read("sensor/indoor")
+    else:
+        assert (await read("sensor/indoor")).is_error
+    assert state.catalog.cached(row)["startup_failure_count"] == 1
+    for path in ("sensor/indoor", "health", "weather?city=Paris&access_token=PRIVATE_VALUE#forecast"):
+        assert "BODY_MUST_NOT_APPEAR" in str(await read(path))
+    assert state.catalog.cached(row)["startup_failure_count"] == 0
+    source = "native" if native else "gateway"
+    params = {"source": source, "call_kind": "template", "q": "sensor", "mcp_id": row.id}
+    page = (await db_app.web.get("/api/v1/logs", params=params)).json()
+    assert page["total"] == 2
+    failed, = (item for item in page["items"] if item["status"] == "gateway_error")
+    assert failed["error_code"] == "startup_failed"
+    assert failed["error_type"] == "ConnectError"
+    assert (await state.logs.query(q="ConnectError", call_kind="resources"))["total"] == 1
+    assert failed["target_name"] == "sensor" and "indoor" in failed["resource_uri"]
+    data = (await db_app.web.get("/api/v1/logs/export", params=params)).json()
+    assert len(data) == 2 and "BODY_MUST_NOT_APPEAR" not in str(data)
+    assert (await state.logs.query(call_kind="resource", target_name="health"))["total"] == 1
+    assert await state.logs.detail(failed["id"], user_id="someone-else") is None
+    records = (await db_app.web.get("/api/v1/logs/export")).text
+    assert "PRIVATE_" not in records and "BODY_MUST_NOT_APPEAR" not in records
+    assert "fixture://weather?city=Paris&access_token=[REDACTED]#forecast" in records

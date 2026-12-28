@@ -19,6 +19,7 @@
 - [MCP 客户端登录、令牌绑定与授权管理](guides/mcp-oauth.md)
 - [OAuth 预注册、CIMD、DCR 与公网 HTTPS](guides/oauth.md)
 - [连接管理与租期断开](guides/manage-connections.md)
+- [调用日志与资源读取排障](guides/call-logs.md)
 - [审计日志查询、保留与清理](guides/audit-logs.md)
 - [配置与数据目录](operations/configuration.md)
 - [出站网络与代理](operations/outbound-proxy.md)

@@ -831,7 +831,7 @@ class Gateway:
             result = await catalog.call(
                 row, self.lease(request, user, token), original_name, arguments,
                 user=user, token=token, authorize=authorize, response_processor=process_response,
-                report_input_schema=discovery,
+                source="gateway" if discovery else "native", report_input_schema=discovery,
             )
         except ToolInputValidationError as exc:
             await authorize()
@@ -859,54 +859,83 @@ class Gateway:
         items = [skills.guide_catalog().skills[skills.GUIDE_URI]] if self.guide_enabled() else []
         return ListSkillsResult(skills=items, ttl_ms=0, cache_scope="private")
 
-    async def _skill(self, request, user, token, rows, uri, *, read=False):
+    def read_access(self, request, user, token, row):
+        """Revalidate the selected grant and target, independent of unrelated catalog updates."""
+        def signature(actor, key):
+            return (owner(actor, key, request), getattr(actor, "auth_version", None), getattr(actor, "role", None),
+                    getattr(key, "enable_resource_tools", None), getattr(key, "discovery_mode", None))
+
+        expected = signature(user, token)
+
+        async def authorize():
+            try:
+                actor, key, allowed = await self.principal(request, target_id=row.id)
+                fresh = await self.app.state.catalog.get(row.id, metadata_only=True)
+            except HTTPException:
+                raise GatewayError("permission_revoked", "Resource access revoked") from None
+            if (signature(actor, key) != expected or row.id not in allowed
+                    or fresh.mode == "disabled" or fresh.revision != row.revision):
+                raise GatewayError("permission_revoked", "Resource access or service configuration changed")
+
+        return authorize
+
+    async def _skill(self, request, user, token, rows, uri, *, log, health, read=False):
         if uri == skills.GUIDE_URI and self.guide_enabled():
+            log.target(skills.GUIDE_PROVIDER, name="mmg")
             return skills.read_guide() if read else skills.guide_entry()
-        server_id, source, path = skills.resolve_uri(uri)
+        server_id, original, path = skills.resolve_uri(uri)
         if not read and path != "SKILL.md":
             raise GatewayError("invalid_arguments", "Expected a SKILL.md URI")
         candidate = next((r for r in rows if r.id == server_id and r.mode != "disabled"), None)
         if not candidate or (not read and not self.skills_enabled()):
             raise GatewayError("invalid_arguments", "Unknown skill")
+        log.target(candidate, name=original.rsplit("/", 2)[-2])
+        log.upstream(original.removesuffix("SKILL.md") + path)
         catalog = self.app.state.catalog
         user_id = user.id if user else None
-        expected = await self.search_scope(request, user, token, rows)
         scope = await catalog.index_scope(candidate, user_id)
-        entry = await catalog.index.get_definition(scope, kind="skills", name=source)
+        generation = await catalog.index.current_generation(scope)
+        entry = await catalog.index.get_definition(scope, kind="skills", name=original)
         if entry is None and not await catalog.index.has_scope(scope):
-            entry = next((s for s in catalog.cached_view(candidate, user_id)["skills"] if s["uri"] == source), None)
+            entry = next((s for s in catalog.cached_view(candidate, user_id)["skills"] if s["uri"] == original), None)
+        access = self.read_access(request, user, token, candidate)
 
         async def authorize():
-            await self.revalidate_search_scope(request, expected)
+            await access()
             if not read and not self.skills_enabled():
                 raise GatewayError("permission_revoked", "Skill publication disabled")
+            if await catalog.index_scope(candidate, user_id) != scope:
+                raise GatewayError("credential_changed", "Skill credentials changed during read")
+            if await catalog.index.current_generation(scope) != generation:
+                raise GatewayError("permission_revoked", "Skill publication changed during read")
+            if not generation and entry is not None and entry not in catalog.cached_view(candidate, user_id)["skills"]:
+                raise GatewayError("permission_revoked", "Skill manifest changed during read")
 
-        await authorize()
         if entry is not None and not read:
+            await authorize()
             return skills.project(server_id, entry)
-        row = await catalog.get(server_id)
-        if row.revision != candidate.revision:
-            raise GatewayError("permission_revoked", "Skill service changed")
         if entry is None:
-            # A server may publish a partial list. Only an explicit, validated URI can
-            # trigger this lookup. Never pass an arbitrary URI to resources/read.
+            # Only an explicit validated URI can request a missing manifest.
             summary = await catalog.index.get_summary(scope)
             if summary.get("skills_declared") is not True or any(
                 item.get("capability") == "skills" for item in summary.get("capability_errors") or []
             ):
                 raise GatewayError("invalid_arguments", "Unknown skill")
-            entry = await catalog.runtime.perform(
-                await catalog.spec(row, user_id), self.lease(request, user, token).id,
-                "get_skill", source, authorize=authorize,
-            )
+        row = await catalog.get(server_id)
+        if row.revision != candidate.revision:
+            raise GatewayError("permission_revoked", "Skill service changed")
+        await health.bind(row, user_id)
+        spec, scope = await catalog.prepare_read(row, user_id, scope, generation, access)
+        await authorize()
+        lease = self.lease(request, user, token)
+        if entry is None:
+            entry = await catalog.runtime.perform(spec, lease.id, "get_skill", original, authorize=authorize)
             await authorize()
-            if entry.get("uri") != source:
+            if entry.get("uri") != original:
                 raise GatewayError("invalid_arguments", "Unknown skill")
             if not read:
                 return skills.project(server_id, entry)
-        result, mapped = await skills.read_file(
-            catalog, row, user_id, self.lease(request, user, token).id, entry, path, authorize,
-        )
+        result, mapped = await skills.read_file(catalog, row, spec, lease.id, entry, path, authorize)
         info = {"uri": mapped["uri"], "verified": mapped["resources"] != "dynamic"}
         if path == "SKILL.md":
             info["resources"] = mapped["resources"]
@@ -916,22 +945,46 @@ class Gateway:
         user, token, allowed = await self.principal(ctx.request)
         rows = await self.app.state.catalog.rows(ids=allowed, metadata_only=True)
         try:
-            entry = await self._skill(ctx.request, user, token, rows, params.uri)
-            return GetSkillResult(skill=Skill.model_validate(entry), cache_scope="private", ttl_ms=0)
+            from ..catalog.catalog_operations import operation
+
+            state = self.app.state
+            async with (
+                state.logs.resource_call(user, token, source="native", method="skills/get",
+                                          kind="skill", uri=params.uri) as log,
+                operation(state.catalog, kind="call") as health,
+            ):
+                entry = await self._skill(ctx.request, user, token, rows, params.uri, health=health, log=log)
+                result = GetSkillResult(skill=Skill.model_validate(entry), cache_scope="private", ttl_ms=0)
+                log.event["response_summary"] = {"manifest": True, "dynamic": entry["resources"] == "dynamic"}
+                return result
         except (GatewayError, ValueError, HTTPException):
             raise MCPError(code=-32602, message="Unknown or unavailable skill") from None
 
-    async def resource_value(self, request, user, token, rows, uri, arguments=None):
-        if uri.startswith("skill://"):
-            if arguments:
-                raise GatewayError("invalid_arguments", "Skill files do not take prompt arguments")
-            return await self._skill(request, user, token, rows, uri, read=True)
+    async def resource_value(self, request, user, token, rows, uri, arguments=None, *, source="gateway"):
         from ..catalog.catalog_operations import operation
 
-        async with operation(self.app.state.catalog, kind="call") as health:
-            return await self._resource_value(request, user, token, rows, uri, arguments, health=health)
+        state = self.app.state
+        skill = uri.startswith("skill://")
+        method = "resources/read" if source == "native" else "gateway_read_resource"
+        async with (
+            state.logs.resource_call(user, token, source=source, method=method,
+                                      kind="skill" if skill else "resource", uri=uri) as log,
+            operation(state.catalog, kind="call") as health,
+        ):
+            if skill:
+                if arguments:
+                    raise GatewayError("invalid_arguments", "Skill files do not take prompt arguments")
+                row, value = await self._skill(request, user, token, rows, uri, read=True, log=log, health=health)
+            else:
+                row, value = await self._resource_value(request, user, token, rows, uri, arguments,
+                                                        health=health, log=log)
+            log.response(value)
+            if source == "native":
+                value.pop("skill", None)
+                return row, types.ReadResourceResult.model_validate(value)
+            return row, value
 
-    async def _resource_value(self, request, user, token, rows, uri, arguments=None, *, health):
+    async def _resource_value(self, request, user, token, rows, uri, arguments=None, *, health, log):
         candidate = next((r for r in rows if uri.startswith("mcp-manager://" + r.id + "/")), None)
         if not candidate:
             raise ValueError("Resource not authorized")
@@ -945,7 +998,9 @@ class Gateway:
         await health.bind(row, user.id if user else None)
         prefix = "mcp-manager://" + row.id + "/"
         original = uri[len(prefix):]
+        log.target(row)
         if original.startswith("_embedded/"):
+            log.target(row, kind="embedded", name=original)
             health.discard = True
             if not await self.embedded_injection_enabled():
                 raise GatewayError("resource_not_found", "Temporary resource injection is disabled")
@@ -963,6 +1018,7 @@ class Gateway:
             if not await self.embedded_injection_enabled():
                 raise GatewayError("resource_not_found", "Temporary resource injection is disabled")
             return row, value
+        log.upstream(original)
         prompt_prefix = "prompt://" + row.slug + "/"
         if original.startswith(prompt_prefix):
             from ..protocol.prompt_resources import prompt_uri
@@ -975,15 +1031,17 @@ class Gateway:
             )
             if not resource:
                 name = unquote(original[len(prompt_prefix):])
+                log.target(row, kind="prompt", name=name)
                 definition = await catalog.index.has_capability(scope, kind="prompts", name=name) if indexed else next(
                     (item for item in catalog.cached_view(row, user.id if user else None)["prompts"]
                      if item["name"] == name), None
                 )
                 if original != prompt_uri(row, name) or not definition:
                     raise GatewayError("prompt_not_found", "Prompt not found in authorized catalog")
-                prompt = await self.get_prompt(
+                prompt = await self._get_prompt(
                     SimpleNamespace(request=request),
                     SimpleNamespace(name=alias(row.slug, name), arguments=arguments or {}),
+                    health=health, log=log, user=user, token=token, target_id=row.id,
                 )
                 value = prompt.model_dump(mode="json", by_alias=True, exclude_none=True)
                 text = await asyncio.to_thread(json.dumps, value, ensure_ascii=False)
@@ -991,11 +1049,20 @@ class Gateway:
         if arguments:
             raise GatewayError("invalid_arguments", "arguments are supported only for prompt URIs")
 
+        from .resource_discovery import describe_read
+
+        await describe_read(log, catalog, row, user.id if user else None, health.scope, original)
+        access = self.read_access(request, user, token, row)
+        user_id = user.id if user else None
+        spec, prepared = await catalog.prepare_scope(row, user_id, authorize=access)
+
         async def authorize_resource():
-            await self.ensure(request, row)
+            await access()
+            if await catalog.index_scope(row, user_id) != prepared:
+                raise GatewayError("credential_changed", "Resource credentials changed during read")
 
         result = await self.app.state.runtime.perform(
-            await catalog.spec(row, user.id if user else None),
+            spec,
             self.lease(request, user, token).id, "read_resource", original,
             authorize=authorize_resource,
         )
@@ -1129,15 +1196,13 @@ class Gateway:
         user, token, allowed = await self.principal(ctx.request)
         rows = await self.app.state.catalog.rows(ids=allowed, metadata_only=True)
         try:
-            _row, result = await self.resource_value(ctx.request, user, token, rows, str(params.uri))
+            _row, result = await self.resource_value(ctx.request, user, token, rows, str(params.uri), source="native")
         except (GatewayError, ValueError, HTTPException) as exc:
             code = getattr(exc, "code", "invalid_request")
             message = str(getattr(exc, "detail", exc))
             raise MCPError(code=-32602 if code == "invalid_arguments" else -32000,
                            message=message, data={"code": code}) from None
-        if str(params.uri).startswith("skill://"):
-            result.pop("skill", None)
-        return types.ReadResourceResult.model_validate(result)
+        return result
 
     async def ensure(self, request, row):
         _, _, allowed = await self.principal(request)
@@ -1151,14 +1216,23 @@ class Gateway:
     async def get_prompt(self, ctx, params):
         from ..catalog.catalog_operations import operation
 
-        async with operation(self.app.state.catalog, kind="call") as health:
-            return await self._get_prompt(ctx, params, health=health)
+        state = self.app.state
+        user, token, _ = await self.principal(ctx.request)
+        async with (
+            state.logs.resource_call(user, token, source="native", method="prompts/get",
+                                      kind="prompt", name=params.name) as log,
+            operation(state.catalog, kind="call") as health,
+        ):
+            result = await self._get_prompt(ctx, params, health=health, log=log, user=user, token=token)
+            log.event["response_summary"] = {"messages": len(result.messages)}
+            return result
 
-    async def _get_prompt(self, ctx, params, *, health):
+    async def _get_prompt(self, ctx, params, *, health, log, user, token, target_id=None):
         request = ctx.request
-        user, token, allowed = await self.principal(request)
+        current_user, current_token, allowed = await self.principal(request, target_id=target_id)
+        if owner(current_user, current_token, request) != owner(user, token, request):
+            raise GatewayError("permission_revoked", "Prompt access changed")
         catalog = self.app.state.catalog
-        identity = owner(user, token, request)
         ref = await catalog.index.resolve_gateway_name(
             params.name, allowed, owner=user.id if user else "anonymous", kind="prompts"
         )
@@ -1186,22 +1260,29 @@ class Gateway:
             candidate, definition = matches[0]
             original_name = definition["name"]
             row = await catalog.get(candidate.id)
-        from ..protocol.prompt_resources import validate_prompt_arguments
+        from ..protocol.prompt_resources import prompt_uri, validate_prompt_arguments
 
-        await health.bind(row, user.id if user else None)
+        user_id = user.id if user else None
+        log.target(row, kind="prompt", name=original_name)
+        log.upstream(prompt_uri(row, original_name))
+        await health.bind(row, user_id)
         validate_prompt_arguments(definition, params.arguments or {})
+        access = self.read_access(request, user, token, row)
+        spec, scope = await catalog.prepare_read(
+            row, user_id, expected_scope or health.scope, ref.generation if ref else None, access,
+        )
+
         async def authorize():
-            fresh_user, fresh_token, current_allowed = await self.principal(request, target_id=row.id)
-            fresh = await catalog.get(row.id, metadata_only=True)
-            if (identity != owner(fresh_user, fresh_token, request) or row.id not in current_allowed
-                    or fresh.mode == "disabled" or fresh.revision != row.revision):
-                raise GatewayError("permission_revoked", "Prompt access changed")
-            if expected_scope and await catalog.index_scope(fresh, fresh_user.id if fresh_user else None) != expected_scope:
+            await access()
+            if await catalog.index_scope(row, user_id) != scope:
                 raise GatewayError("credential_changed", "Prompt credentials changed")
+            if ref and await catalog.index.current_generation(scope) != ref.generation:
+                raise GatewayError("permission_revoked", "Prompt publication changed")
+
         await authorize()
         result = await self.app.state.runtime.perform(
-            await catalog.spec(row, user.id if user else None), self.lease(request, user, token).id,
-            "get_prompt", original_name, params.arguments or {}, authorize=authorize,
+            spec, self.lease(request, user, token).id, "get_prompt",
+            original_name, params.arguments or {}, authorize=authorize,
         )
         await authorize()
         return types.GetPromptResult.model_validate(result)

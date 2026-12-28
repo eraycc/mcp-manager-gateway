@@ -16,24 +16,23 @@ from jsonschema import Draft202012Validator, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from ..storage.artifact_store import ArtifactStore
+from ..core.blocking import run_blocking
+from ..core.errors import GatewayError
 from ..core.services import FAILURE_DEFAULTS, ServerSpec, catalog_owner, slug_base, validate_slug
-from .control_results import current_operation
-from .catalog_operations import tracked
-from .catalog_store import CatalogStore
-from ..persistence.catalog_types import scope_key
-from ..persistence.catalog_types import CatalogScope
-from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, credential_owner
 from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from ..db_types import strict_json_dumps
-from ..storage.derived_cache import DerivedCache
 from ..diagnostics import masked, restore, safe_gateway_error
 from ..identity.access import public as public_model
-from ..core.errors import GatewayError
+from ..persistence.catalog_types import CatalogScope, scope_key
 from ..protocol.schema_validation import LOCAL_SCHEMA_REGISTRY, ToolInputValidationError, validate_local
-from .service_order import prepend_service, remove_global_position
-from ..core.blocking import run_blocking
 from ..protocol.transports import validate_service_config
+from ..storage.artifact_store import ArtifactStore
+from ..storage.derived_cache import DerivedCache
+from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, credential_owner
+from .catalog_operations import tracked
+from .catalog_store import CatalogStore
+from .control_results import current_operation
+from .service_order import prepend_service, remove_global_position
 
 CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 
@@ -494,6 +493,17 @@ class Catalog:
                 if exc.code != "credential_changed" or attempt or not retry:
                     raise
                 # Preparation alone is retryable; no downstream business call has begun.
+
+    async def prepare_read(self, row, user_id, scope, generation, authorize):
+        """Only a renewal retaining this exact publication may cross the initial credential fence."""
+        spec, prepared = await self.prepare_scope(row, user_id, authorize=authorize)
+        if prepared != scope and (
+            row.auth_type != "oauth" or not generation
+            or (prepared.server_id, prepared.owner, prepared.revision) != (scope.server_id, scope.owner, scope.revision)
+            or await self.index.current_generation(prepared) != generation
+        ):
+            raise GatewayError("credential_changed", "MCP authorization changed during read preparation")
+        return spec, prepared
 
     @staticmethod
     def validate_metadata(values, partial=False):
@@ -1041,7 +1051,8 @@ class Catalog:
         event = {"user_id": user.id if user else None,
                  "username": user.username if user else "anonymous", "token_id": token.id if token else None,
                  "token_name": token.name if token else "", "mcp_id": row.id, "mcp_name": row.name,
-                 "tool_name": name, "arguments": arguments, "source": source, "status": "running",
+                 "call_kind": "tool", "method": "tools/call", "tool_name": name,
+                 "arguments": arguments, "source": source, "status": "running",
                  "lease_id": lease.id, "transport": "stdio-bridge" if lease.kind == "bridge" else "http"}
         started = time.monotonic()
         event["id"] = await self.logs.append(event)
@@ -1081,7 +1092,7 @@ class Catalog:
             raise
         except Exception as exc:
             event.update(status="outcome_unknown" if getattr(exc, "code", "") == "outcome_unknown"
-                         else "gateway_error", error=str(exc)[:2000])
+                         else "gateway_error", error=str(exc)[:2000], error_code=getattr(exc, "code", None))
             raise
         finally:
             event["duration_ms"] = round((time.monotonic() - started) * 1000, 3)

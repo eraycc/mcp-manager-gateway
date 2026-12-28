@@ -26,6 +26,8 @@ MCP Manager Gateway (MMG) is a self-hosted MCP gateway that provides unified acc
 | **Separate stateful instances** | `service` is the default and shares an instance among authorized users. `user` gives each user their own instance, and `session` gives each stdio session its own instance. Prefer user or session isolation for browsers and signed-in accounts. |
 | **Review agent proposals before installation** | An authorized agent can batch-submit existing MCP configurations. Submitting a proposal only queues it for review. An administrator inspects and tests the configuration, then approves it before MMG creates the service. |
 
+**Call logs** show tool executions and resource reads together. Filter by MCP service, target, type, entry point, status or error code. Both native MCP reads and `gateway_read_resource` include readable resource URLs and response summaries. Resource bodies and prompt argument values are excluded from read logs. [Call log guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/call-logs.md)
+
 Optional embedding search is off by default. When enabled, it re-ranks authorized candidates using search text and descriptive catalog metadata. Downstream credentials and tool arguments stay out of embedding requests. [Discovery and search](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/concepts/progressive-discovery.md)
 
 ## Quick start

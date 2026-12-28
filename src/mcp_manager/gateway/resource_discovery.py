@@ -4,10 +4,10 @@ from difflib import SequenceMatcher
 
 from jsonschema import Draft202012Validator, ValidationError
 
-from .discovery import result_json, validation_error
-from ..paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from ..core.errors import GatewayError
+from ..paging import McpPageBuilder, bounded_mcp_page, decode_cursor
 from ..search.tool_index import fingerprint, tokens
+from .discovery import result_json, validation_error
 
 RESOURCE_TOOLS = [
     {
@@ -305,3 +305,54 @@ async def resource_page(gateway, request, arguments):
             return builder.finish()
     await check()
     return builder.finish()
+
+
+def matches_template(pattern, uri):
+    """Diagnostic matching only. The client sends an expanded URI with no template ID."""
+    import re
+    from fnmatch import fnmatchcase
+
+    parts = re.split(r"(\{[^{}]+\})", pattern)
+    if len(parts) == 1:
+        return pattern == uri
+    glob = []
+    for index, part in enumerate(parts):
+        if index % 2:
+            # Reserved expansions can span multiple segments. Query expansions are optional.
+            if part.startswith("{?") and "?" not in uri:
+                continue
+            glob.append("*")
+        else:
+            glob.append(part.replace("[", "[[]").replace("*", "[*]").replace("?", "[?]"))
+    return fnmatchcase(uri, "".join(glob))
+
+
+async def describe_read(log, catalog, row, user_id, scope, uri):
+    """Prefer an exact resource. Inspect only directory metadata, never contact the provider."""
+    is_skill = uri.lower().startswith("skill://")
+    log.target(row, kind="skill" if is_skill else "resource",
+               name=uri.rsplit("/", 2)[-2] if is_skill and uri.endswith("/SKILL.md") else uri)
+    if await catalog.index.has_scope(scope):
+        exact = await catalog.index.resource_summary(scope, uri)
+        if exact:
+            log.target(row, name=exact["name"])
+            return
+        cursor = None
+        while True:
+            page = await catalog.index.list_capabilities(scope, kind="templates", cursor=cursor, limit=200)
+            for item in page.items:
+                if matches_template(item["uriTemplate"], uri):
+                    log.template(row, item)
+                    return
+            cursor = page.next_cursor
+            if not cursor:
+                return
+    cached = catalog.cached_view(row, user_id)
+    for item in cached["resources"]:
+        if item["uri"] == uri:
+            log.target(row, name=item["name"])
+            return
+    for item in cached["templates"]:
+        if matches_template(item["uriTemplate"], uri):
+            log.template(row, item)
+            return

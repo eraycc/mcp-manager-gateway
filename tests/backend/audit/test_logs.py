@@ -70,3 +70,60 @@ async def test_deleting_last_call_removes_empty_day_and_allows_new_writes(tmp_pa
         assert not legacy_empty_day.exists()
     finally:
         await logs.close()
+
+
+async def test_mixed_log_projection_filters_survive_rebuild_and_delete(tmp_path):
+    logs = LogStore(tmp_path)
+    try:
+        await logs.append({"id": "old", "tool_name": "old_tool", "status": "success"})
+        await logs.append({"id": "new", "call_kind": "skill", "target_name": "cf-cli", "source": "native",
+                           "method": "resources/read", "resource_uri": "skill://cf-cli/SKILL.md",
+                           "status": "gateway_error", "error_code": "permission_revoked"})
+        for _ in range(2):
+            assert (await logs.query(call_kind="tool", tool_name="old_tool"))["total"] == 1
+            assert (await logs.query(q="gateway_call", method="gateway_call"))["total"] == 1
+            assert (await logs.query(method="gateway_call", source="native"))["total"] == 0
+            for query in ("cf-cli", "SKILL.md", "permission_revoked", "resources/read"):
+                page = await logs.query(q=query, call_kind="skill", source="native")
+                assert [item["id"] for item in page["items"]] == ["new"]
+            assert (await logs.query(q="cf_cli"))["total"] == 0
+            assert (await logs.query(call_kind="resources"))["total"] == 1
+            assert (await logs.stats())["calls"] == 2
+            await logs.rebuild()
+        assert await logs.delete(None, call_kind="skill", method="resources/read") == 1
+        assert await logs.detail("old") and not await logs.detail("new")
+    finally:
+        await logs.close()
+
+
+def test_v6_upgrade_preserves_tool_history():
+    import sqlite3
+
+    from mcp_manager.audit.log_index_migrations import migrate_call_index
+
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript("""
+            CREATE TABLE call_schema_versions(version INTEGER PRIMARY KEY);
+            INSERT INTO call_schema_versions VALUES(6);
+            CREATE TABLE calls(id TEXT PRIMARY KEY, timestamp TEXT, tool_name TEXT);
+            INSERT INTO calls VALUES('id', 'timestamp', 'echo');
+        """)
+        for _ in range(2):
+            migrate_call_index(conn)
+            assert conn.execute("SELECT tool_name, call_kind, method FROM calls").fetchone() == (
+                "echo", "tool", "tools/call")
+    finally:
+        conn.close()
+
+
+def test_read_log_addresses_preserve_normal_urls_and_protect_projected_credentials():
+    from mcp_manager.audit.resource_calls import safe_uri
+    from mcp_manager.protocol.skills import public_uri
+
+    uri = "docs://example.org/review/SKILL.md?language=zh-CN#usage"
+    assert safe_uri(uri) == uri
+    assert safe_uri(public_uri("server", uri)) == public_uri("server", uri)
+    signed = "docs://user:private@example.org/review/SKILL.md?access_token=secret&lang=en"
+    assert safe_uri(signed) == "docs://user:[REDACTED]@example.org/review/SKILL.md?access_token=[REDACTED]&lang=en"
+    assert "[REDACTED]" in safe_uri(public_uri("server", signed))

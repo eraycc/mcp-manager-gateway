@@ -141,7 +141,7 @@ def _verified_content(entry, file_uri, result):
         raise GatewayError("skill_verification_failed", "Skill file changed or failed verification. Refresh the catalog.") from None
 
 
-async def read_file(catalog, row, user_id, lease_id, entry, path, authorize):
+async def read_file(catalog, row, spec, lease_id, entry, path, authorize):
     """Read manifest members or a dynamic entry point with authorization on both sides."""
     mapped = project(row.id, entry)
     uri = entry["uri"].removesuffix("SKILL.md") + path
@@ -157,7 +157,7 @@ async def read_file(catalog, row, user_id, lease_id, entry, path, authorize):
             raise GatewayError("skill_too_large", "Skill file exceeds the 16 MiB limit")
     await authorize()
     result = await catalog.runtime.perform(
-        await catalog.spec(row, user_id), lease_id, "read_resource", uri, authorize=authorize,
+        spec, lease_id, "read_resource", uri, authorize=authorize,
     )
     item = await asyncio.to_thread(_verified_content, entry, uri, result)
     await authorize()

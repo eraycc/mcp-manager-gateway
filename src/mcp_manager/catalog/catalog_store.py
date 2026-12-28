@@ -11,10 +11,12 @@ from sqlalchemy import String, and_, case, cast, delete, func, or_, select, unio
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, load_only
 
-from ..storage.artifact_store import ArtifactStore
+from ..core.artifacts import ArtifactRef
+from ..core.errors import GatewayError
+from ..database import McpServer, now, uid
+from ..db_types import strict_json_dumps
 from ..persistence.catalog_control import CatalogControl
 from ..persistence.catalog_models import ArtifactObject, CatalogEntry, CatalogGeneration, CatalogHead
-from ..core.artifacts import ArtifactRef
 from ..persistence.catalog_types import (
     CatalogPage,
     CatalogScope,
@@ -24,11 +26,9 @@ from ..persistence.catalog_types import (
     generation_scope,
     scope_key,
 )
-from ..database import McpServer, now, uid
-from ..db_types import strict_json_dumps
 from ..persistence.derived_models import CatalogServer
+from ..storage.artifact_store import ArtifactStore
 from ..storage.derived_queries import ALLOWED, query_generations
-from ..core.errors import GatewayError
 
 
 def catalog_counts(summary):
@@ -742,6 +742,13 @@ class CatalogStore:
                         row.summary["resource_only"] = True
             return total, rows
 
+    async def current_generation(self, scope):
+        """Read the active publication identity without fetching schemas or computing counts."""
+        await self._recover_scope(scope)
+        async with self.db.session() as session:
+            generation = await self._current(session, scope)
+            return generation.id if generation else None
+
     async def has_scope(self, scope):
         async with self.db.session() as session:
             return await session.get(CatalogHead, scope_key(scope)) is not None
@@ -942,6 +949,11 @@ class CatalogStore:
         if entry and entry.original_name != name:
             raise GatewayError("catalog_hash_collision", "Capability name hash collision")
         return entry
+
+    async def resource_summary(self, scope, uri):
+        async with self.db.session() as session:
+            entry = await self._entry(session, scope, "resources", uri)
+            return entry.summary if entry else None
 
     async def has_capability(self, scope, *, kind, name):
         await self._recover_scope(scope)

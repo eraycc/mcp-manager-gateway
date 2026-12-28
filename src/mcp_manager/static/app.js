@@ -103,8 +103,8 @@ $('#app').replaceChildren(el('div',{class:'auth'},el('section',{class:'card'},el
 async function dashboard(main,signal){main.append(title('仪表盘','服务运行与工具调用，一目了然。',[button('刷新',refresh)]));const d=await api('/dashboard',{signal});const stats=[['总调用次数',d.calls,'累计调用'],['运行中服务',d.running_count,'共 '+d.mcp_count+' 个服务'],['访问令牌',d.token_count,'按权限访问工具'],['活跃租约',d.lease_count,'连接数 '+d.connection_count],['并发调用',d.runtime_capacity?.active_business_calls,'排队 '+(d.runtime_capacity?.queued_business_calls??0)]];main.append(el('div',{class:'stats'},stats.map(([a,b,c])=>el('div',{class:'stat'},el('span',{class:'muted'},a),el('strong',{},b??0),el('small',{},c)))));
 const points=d.daily||[],max=Math.max(1,...points.map(x=>x.calls));const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 700 190');svg.setAttribute('class','chart');svg.setAttribute('role','img');svg.setAttribute('aria-label','每日调用量：'+points.map(x=>x.day+' '+x.calls+' 次').join('；'));for(let i=0;i<points.length;i++){const x=35+i*630/Math.max(1,points.length),h=points[i].calls/max*145;const rect=document.createElementNS(svg.namespaceURI,'rect');for(const[k,v]of Object.entries({x,y:155-h,width:Math.max(2,550/Math.max(1,points.length)),height:h,rx:3,fill:'#3b82f6'}))rect.setAttribute(k,v);const t=document.createElementNS(svg.namespaceURI,'title');t.textContent=points[i].day+': '+points[i].calls+' 次';rect.append(t);svg.append(rect)}
 main.append(el('div',{class:'grid2'},el('section',{class:'card'},el('h2',{},'调用趋势'),points.length?svg:empty('暂无调用记录'),el('div',{class:'muted'},points.length?points[0].day+' — '+points.at(-1).day:'')),el('section',{class:'card'},el('h2',{},'调用结果'),...['success','failed','unknown','cancelled'].map((s,i)=>el('div',{class:'toolbar'},badge(['成功','失败','结果未知','已取消'][i]),el('strong',{},d[s]??d.by_status?.[s]??0))),el('p',{class:'muted',style:'margin-top:15px'},'停止服务 '+(d.stopped_count??0)+' 个'))));
-main.append(el('section',{class:'card','data-dashboard-recent':''},el('h2',{},'最近调用'),d.recent?.length?el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},...['时间','服务 / 工具','结果','耗时'].map(x=>el('th',{},x)))),el('tbody',{},d.recent.map(x=>el('tr',{},el('td',{},date(x.timestamp)),el('td',{},x.mcp_name||x.mcp_id,' / ',x.tool_name),el('td',{},badge(x.status)),el('td',{},(x.duration_ms??'—')+' ms')))))):empty('首个工具调用完成后，将在这里显示。')));
- let busy=false;const tick=async()=>{if(busy||signal.aborted||document.hidden||!main.isConnected)return;busy=true;try{const next=await api('/dashboard',{signal});const values=[next.calls,next.running_count,next.token_count,next.lease_count,next.runtime_capacity?.active_business_calls];main.querySelectorAll('.stat strong').forEach((node,i)=>{const value=String(values[i]??0);if(node.textContent!==value)node.textContent=value});const subtitles=main.querySelectorAll('.stat small');if(subtitles[1])subtitles[1].textContent='共 '+(next.mcp_count??0)+' 个服务';if(subtitles[3])subtitles[3].textContent='连接数 '+(next.connection_count??0);if(subtitles[4])subtitles[4].textContent='排队 '+(next.runtime_capacity?.queued_business_calls??0);const stopped=main.querySelector('.grid2 .card:last-child>p');if(stopped)stopped.textContent='停止服务 '+(next.stopped_count??0)+' 个';const counts=main.querySelectorAll('.grid2 .toolbar strong');['success','failed','unknown','cancelled'].forEach((key,i)=>{if(counts[i])counts[i].textContent=next[key]??next.by_status?.[key]??0});if(pretty(next.daily)!==pretty(d.daily)){const list=next.daily||[],maximum=Math.max(1,...list.map(x=>x.calls));svg.replaceChildren();list.forEach((value,i)=>{const rect=document.createElementNS(svg.namespaceURI,'rect'),height=value.calls/maximum*145;for(const[k,v]of Object.entries({x:35+i*630/Math.max(1,list.length),y:155-height,width:Math.max(2,550/Math.max(1,list.length)),height,rx:3,fill:'#3b82f6'}))rect.setAttribute(k,v);const t=document.createElementNS(svg.namespaceURI,'title');t.textContent=value.day+': '+value.calls+' 次';rect.append(t);svg.append(rect)});const chartCard=main.querySelector('.grid2 .card');if(!svg.isConnected){chartCard.querySelector('.empty')?.remove();chartCard.insertBefore(svg,chartCard.children[1])}svg.setAttribute('aria-label','每日调用量：'+list.map(x=>x.day+' '+x.calls+' 次').join('；'))}const chartLabel=main.querySelector('.grid2 .card:first-child>.muted');if(chartLabel){const daily=next.daily||[];chartLabel.textContent=daily.length?daily[0].day+' — '+daily.at(-1).day:''}if(pretty(next.recent)!==pretty(d.recent)){const section=main.querySelector('[data-dashboard-recent]'),items=next.recent||[];section.querySelector('.empty')?.remove();let table=section.querySelector('table');if(items.length&&!table){table=el('table',{},el('thead',{},el('tr',{},...['时间','服务 / 工具','结果','耗时'].map(x=>el('th',{},x)))),el('tbody'));section.append(el('div',{class:'table-scroll'},table))}if(table){const tbody=table.querySelector('tbody');for(let i=0;i<items.length;i++){const item=items[i],values=[date(item.timestamp),(item.mcp_name||item.mcp_id||'')+' / '+item.tool_name,badge(item.status),(item.duration_ms??'—')+' ms'];let row=tbody.children[i];if(!row){row=el('tr',{},values.map(value=>el('td',{},value)));tbody.append(row)}else values.forEach((value,index)=>{const candidate=el('td',{},value);if(!row.children[index].isEqualNode(candidate))row.children[index].replaceChildren(...candidate.childNodes)})}while(tbody.children.length>items.length)tbody.lastChild.remove();table.parentElement.hidden=!items.length}if(!items.length)section.append(empty('首个工具调用完成后，将在这里显示。'))}Object.assign(d,next)}catch(e){if(e.name!=='AbortError')main.dataset.refreshError=e.message}finally{busy=false}};const timer=setInterval(tick,10000);signal.addEventListener('abort',()=>clearInterval(timer),{once:true})}
+main.append(el('section',{class:'card','data-dashboard-recent':''},el('h2',{},'最近调用'),d.recent?.length?el('div',{class:'table-scroll'},el('table',{},el('thead',{},el('tr',{},...['时间','服务 / 调用目标','结果','耗时'].map(x=>el('th',{},x)))),el('tbody',{},d.recent.map(x=>el('tr',{},el('td',{},date(x.timestamp)),el('td',{},callLabel(x)),el('td',{},badge(x.status)),el('td',{},(x.duration_ms??'—')+' ms')))))):empty('首次调用完成后，将在这里显示。')));
+ let busy=false;const tick=async()=>{if(busy||signal.aborted||document.hidden||!main.isConnected)return;busy=true;try{const next=await api('/dashboard',{signal});const values=[next.calls,next.running_count,next.token_count,next.lease_count,next.runtime_capacity?.active_business_calls];main.querySelectorAll('.stat strong').forEach((node,i)=>{const value=String(values[i]??0);if(node.textContent!==value)node.textContent=value});const subtitles=main.querySelectorAll('.stat small');if(subtitles[1])subtitles[1].textContent='共 '+(next.mcp_count??0)+' 个服务';if(subtitles[3])subtitles[3].textContent='连接数 '+(next.connection_count??0);if(subtitles[4])subtitles[4].textContent='排队 '+(next.runtime_capacity?.queued_business_calls??0);const stopped=main.querySelector('.grid2 .card:last-child>p');if(stopped)stopped.textContent='停止服务 '+(next.stopped_count??0)+' 个';const counts=main.querySelectorAll('.grid2 .toolbar strong');['success','failed','unknown','cancelled'].forEach((key,i)=>{if(counts[i])counts[i].textContent=next[key]??next.by_status?.[key]??0});if(pretty(next.daily)!==pretty(d.daily)){const list=next.daily||[],maximum=Math.max(1,...list.map(x=>x.calls));svg.replaceChildren();list.forEach((value,i)=>{const rect=document.createElementNS(svg.namespaceURI,'rect'),height=value.calls/maximum*145;for(const[k,v]of Object.entries({x:35+i*630/Math.max(1,list.length),y:155-height,width:Math.max(2,550/Math.max(1,list.length)),height,rx:3,fill:'#3b82f6'}))rect.setAttribute(k,v);const t=document.createElementNS(svg.namespaceURI,'title');t.textContent=value.day+': '+value.calls+' 次';rect.append(t);svg.append(rect)});const chartCard=main.querySelector('.grid2 .card');if(!svg.isConnected){chartCard.querySelector('.empty')?.remove();chartCard.insertBefore(svg,chartCard.children[1])}svg.setAttribute('aria-label','每日调用量：'+list.map(x=>x.day+' '+x.calls+' 次').join('；'))}const chartLabel=main.querySelector('.grid2 .card:first-child>.muted');if(chartLabel){const daily=next.daily||[];chartLabel.textContent=daily.length?daily[0].day+' — '+daily.at(-1).day:''}if(pretty(next.recent)!==pretty(d.recent)){const section=main.querySelector('[data-dashboard-recent]'),items=next.recent||[];section.querySelector('.empty')?.remove();let table=section.querySelector('table');if(items.length&&!table){table=el('table',{},el('thead',{},el('tr',{},...['时间','服务 / 调用目标','结果','耗时'].map(x=>el('th',{},x)))),el('tbody'));section.append(el('div',{class:'table-scroll'},table))}if(table){const tbody=table.querySelector('tbody');for(let i=0;i<items.length;i++){const item=items[i],values=[date(item.timestamp),callLabel(item),badge(item.status),(item.duration_ms??'—')+' ms'];let row=tbody.children[i];if(!row){row=el('tr',{},values.map(value=>el('td',{},value)));tbody.append(row)}else values.forEach((value,index)=>{const candidate=el('td',{},value);if(!row.children[index].isEqualNode(candidate))row.children[index].replaceChildren(...candidate.childNodes)})}while(tbody.children.length>items.length)tbody.lastChild.remove();table.parentElement.hidden=!items.length}if(!items.length)section.append(empty('首次调用完成后，将在这里显示。'))}Object.assign(d,next)}catch(e){if(e.name!=='AbortError')main.dataset.refreshError=e.message}finally{busy=false}};const timer=setInterval(tick,10000);signal.addEventListener('abort',()=>clearInterval(timer),{once:true})}
 
 async function grants(value={}){
  const mode=selectField('服务范围',value.scope_mode||'selected',[['selected','仅指定服务'],['all','全部获授权服务（含未来新增）']]),selected=new Set(value.mcp_ids||[]);
@@ -310,14 +310,149 @@ async function proposals(main,signal){
  })
 }
 
-async function logs(main,signal){main.append(title('调用日志','追踪请求来源、工具参数、执行结果与耗时。',admin()?[button('重建日志索引',()=>ask('从日志原文重建索引？',async()=>jobDialog(await api('/logs/rebuild',{method:'POST'}))))]:[]));const p=route().params;const advanced=el('form',{class:'card form-grid'}),entries=[...(admin()?[['username','用户名'],['user_id','用户 ID']]:[]),['token_id','令牌 ID'],['mcp_id','服务 ID'],['tool_name','工具名称'],['from_time','开始时间'],['to_time','结束时间'],['source','来源']].map(([k,l])=>{const f=field(l,p.get(k)||'',k.endsWith('_time')?'datetime-local':'text');advanced.append(f.node);return[k,f.input]});advanced.append(el('button',{type:'submit'},'应用筛选'));advanced.onsubmit=e=>{e.preventDefault();const q=new URLSearchParams(p);for(const[k,f]of entries){if(f.value)q.set(k,k.endsWith('_time')?new Date(f.value).toISOString():f.value);else q.delete(k)}q.set('page','1');navigate('logs',q)};const disclosure=el('details',{},el('summary',{},'高级筛选'),advanced);main.append(disclosure);
-await tablePage(main,{path:'/logs',signal,columns:[['时间',x=>date(x.timestamp)],['用户 / 令牌',x=>el('div',{},x.username||'匿名',el('span',{class:'subtext'},x.token_name||'—'))],['服务 / 工具',x=>el('div',{},x.mcp_name||x.mcp_id,el('span',{class:'subtext code'},x.tool_name))],['结果',x=>badge(x.status)],['耗时',x=>(x.duration_ms??'—')+' ms'],['来源','source']],filters:[['status','结果',[['success','成功'],['tool_error','工具失败'],['gateway_error','网关失败'],['outcome_unknown','结果未知'],['cancelled','已取消']]]],actions:[button('导出筛选结果',()=>directDownload('/logs/export?'+p,'mcp-logs.json')),...(admin()?[button('删除全部匹配',()=>ask('永久删除所有匹配日志？',async()=>{await jobDialog(await api('/logs/delete',{method:'POST',body:{ids:null,filters:Object.fromEntries(p)}}));refresh()}),'danger')]:[])],rowActions:r=>[button('详情',()=>logDetail(r))],bulk:admin()?[['删除选中',ids=>ask('永久删除 '+ids.length+' 条日志？',()=>batchJobs('/logs/delete',ids,{filters:{}}))]]:null})}
+const callKinds={tool:'工具',resource:'普通资源',skill:'技能资源',prompt:'提示词',template:'资源模板',embedded:'临时资源'};
+const callSources={gateway:'网关工具',native:'原生协议',test:'控制台测试'};
+function callEntry(row){
+ if(row.source!=='gateway')return callSources[row.source]||row.source||'—';
+ const name=(row.call_kind||'tool')==='tool'?'gateway_call':'gateway_read_resource';
+ return el('span',{class:'call-entry'},'网关工具 · ',el('code',{class:'code'},name));
+}
+function callMethod(row){
+ if(row.method==='gateway_read_resource')return row.call_kind==='prompt'?'prompts/get':'resources/read';
+ return row.method||'tools/call';
+}
+const callMethods=['gateway_call','tools/call','gateway_read_resource','resources/read','prompts/get','skills/get','skill-preview'];
+const callTarget=row=>row.target_name||row.tool_name||row.upstream_uri||row.resource_uri||'—';
+const callType=row=>callKinds[row.call_kind||'tool']||row.call_kind;
+const callLabel=row=>(row.mcp_name||row.mcp_id||'—')+' / '+callType(row)+' · '+callTarget(row);
+const callResults={success:'成功',running:'进行中',tool_error:'工具失败',gateway_error:'网关失败',outcome_unknown:'结果未知',cancelled:'已取消'};
+function resultChip(row){
+ const tone=['success','running','cancelled'].includes(row.status)?row.status:'failure';
+ return el('span',{class:'call-status '+tone,title:row.status},callResults[row.status]||row.status);
+}
+function callScope(params){
+ const current=params.get('call_kind');
+ const selected=!current?'':current==='tool'?'tool':'resources';
+ const group=el('div',{class:'call-scope',role:'group','aria-label':'日志范围'});
+ for(const [key,label]of [['','全部'],['tool','工具'],['resources','资源']]){
+  const item=button(label,()=>{
+   const q=new URLSearchParams(params);
+   for(const k of ['page','call_kind','method','resource_uri','tool_name','target_name'])q.delete(k);
+   if(key)q.set('call_kind',key);
+   navigate('logs',q);
+  });
+  item.setAttribute('aria-pressed',String(key===selected));
+  group.append(item);
+ }
+ return group;
+}
+function localLogTime(value){
+ if(!value)return '';
+ const stamp=new Date(value);
+ if(!Number.isFinite(stamp.getTime()))return '';
+ return new Date(stamp.getTime()-stamp.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+async function logs(main,signal){
+ main.classList.add('call-logs');
+ main.append(title('调用日志','按服务、调用目标、资源 URL、协议方法或错误码搜索。',admin()?[
+  button('重建日志索引',()=>ask('从日志原文重建索引？',async()=>jobDialog(await api('/logs/rebuild',{method:'POST'}))))
+ ]:[]));
+ const p=route().params;
+ const advanced=el('form',{class:'card form-grid'});
+ const entries=[...(admin()?[['username','用户名'],['user_id','用户 ID']]:[]),
+  ['token_id','令牌 ID'],['mcp_id','服务 ID'],['target_name','目标名称（精确）'],['tool_name','工具名称'],
+  ['resource_uri','资源 URL（精确）'],['error_code','错误码'],['from_time','开始时间'],['to_time','结束时间']
+ ].map(([key,label])=>{
+  const time=key.endsWith('_time');
+  const f=field(label,time?localLogTime(p.get(key)):p.get(key)||'',time?'datetime-local':'text');
+  advanced.append(f.node);
+  return [key,f.input];
+ });
+ const method=selectField('协议方法',p.get('method')||'',[['','全部方法'],...callMethods]);
+ advanced.append(method.node,el('button',{type:'submit'},'应用筛选'));
+ entries.push(['method',method.input]);
+ advanced.onsubmit=e=>{
+  e.preventDefault();
+  const q=new URLSearchParams(p);
+  for(const [key,input]of entries){
+   if(input.value)q.set(key,key.endsWith('_time')?new Date(input.value).toISOString():input.value);
+   else q.delete(key);
+  }
+  q.set('page','1');
+  navigate('logs',q);
+ };
+ const active=entries.filter(([key])=>p.has(key)).length;
+ const disclosure=el('details',{class:'call-filters'},el('summary',{},active?'高级筛选 · '+active:'高级筛选'),advanced);
+ main.append(el('div',{class:'call-switch'},callScope(p),disclosure));
+ await tablePage(main,{path:'/logs',signal,columns:[
+  ['MCP 服务 / 调用目标',x=>el('div',{class:'call-target',title:callLabel(x)},
+    el('div',{},el('span',{class:'call-kind '+(x.call_kind||'tool')},callType(x)),el('strong',{},x.mcp_name||x.mcp_id||'—')),
+    el('code',{title:x.upstream_uri||x.resource_uri||callTarget(x)},callTarget(x)))],
+  ['入口 / 方法',x=>el('div',{},callEntry(x),el('span',{class:'subtext code'},callMethod(x)))],
+  ['用户 / 令牌',x=>el('div',{title:(x.username||'匿名')+' / '+(x.token_name||'—')},x.username||'匿名',el('span',{class:'subtext'},x.token_name||'—'))],
+  ['结果',x=>el('div',{},resultChip(x),x.error_code?el('span',{class:'subtext code',title:x.error_code},x.error_type&&x.error_type!=='GatewayError'?x.error_type:x.error_code):null)],
+  ['耗时',x=>(x.duration_ms??'—')+' ms'],
+  ['调用时间',x=>{const d=new Date(x.timestamp);return el('time',{datetime:x.timestamp},d.toLocaleTimeString('zh-CN',{hour12:false}),el('span',{class:'subtext'},d.toLocaleDateString('zh-CN')))}]
+ ],filters:[
+  ['call_kind','调用类型',[['resources','所有资源'],...Object.entries(callKinds)]],['source','调用入口',Object.entries(callSources)],
+  ['status','结果',[['success','成功'],['running','进行中'],['tool_error','工具失败'],['gateway_error','网关失败'],['outcome_unknown','结果未知'],['cancelled','已取消']]]
+ ],actions:[
+  button('重置筛选',()=>navigate('logs')),
+  button('导出筛选结果',()=>directDownload('/logs/export?'+p,'mcp-logs.json')),
+  ...(admin()?[button('删除全部匹配',()=>ask('永久删除所有匹配日志？',async()=>{
+   await jobDialog(await api('/logs/delete',{method:'POST',body:{ids:null,filters:Object.fromEntries(p)}}));
+   refresh();
+  }),'danger')]:[])
+ ],rowActions:r=>[button('详情',()=>logDetail(r))],
+ bulk:admin()?[['删除选中',ids=>ask('永久删除 '+ids.length+' 条日志？',()=>batchJobs('/logs/delete',ids,{filters:{}}))]]:null});
+ const search=main.querySelector('.table-card input[type=search]');
+ if(search)search.placeholder='搜索服务、目标、URL、错误码';
+ for(const select of main.querySelectorAll('.table-card .toolbar select')){
+  select.options[0].textContent=select.options[0].textContent.replace('全部调用','全部');
+ }
+ const scroll=main.querySelector('.table-scroll');
+ if(scroll){
+  scroll.tabIndex=0;
+  scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label','调用日志表格，可左右滑动或拖动查看全部列');
+ }
+}
+function logOverview(row){
+ const card=el('section',{class:'call-overview stack'},
+  el('div',{class:'call-target'},el('div',{},el('span',{class:'call-kind '+(row.call_kind||'tool')},callType(row)),
+   el('strong',{},row.mcp_name||row.mcp_id||'—')),el('code',{},callTarget(row))),
+  el('div',{class:'actions'},resultChip(row),callEntry(row),
+     el('code',{},callMethod(row)),(row.duration_ms??'—')+' ms'));
+ const addresses=[['资源 URL',row.resource_uri],['上游 URL',row.upstream_uri],['模板 URL',row.uri_template]];
+ const seen=new Set();
+ for(const [label,value] of addresses){
+  if(!value||seen.has(value))continue;
+  seen.add(value);
+  const url=el('code',{class:'log-address'},value);
+  const copy=button('复制'+label,async()=>{
+   if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);toast('已复制');return}
+   const range=document.createRange();range.selectNodeContents(url);
+   const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+   toast('地址已选中，请复制');
+  });
+  card.append(el('div',{class:'call-url'},el('div',{class:'actions'},el('strong',{},label),copy),url));
+ }
+ if(row.error_code)card.append(el('div',{class:'error'},[row.error_code,row.error_type].filter(Boolean).join(' · ')));
+ const summary=row.response_summary;
+ if(summary){
+  const fields={contents:'内容项',messages:'消息数',binary_items:'二进制项',text_chars:'文本字符数',verified:'已校验',truncated:'已截断',manifest:'技能清单',dynamic:'动态清单'};
+  card.append(el('div',{class:'muted'},Object.entries(summary).map(([k,v])=>(fields[k]||k)+' '+(typeof v==='boolean'?(v?'是':'否'):v)).join(' · ')));
+ }
+ return card;
+}
 async function logDetail(row){
  const panel=el('div',{class:'stack'},loading('正在加载有限预览…')),popup=dialog('调用详情',panel);
  try{
   const result=await api('/logs/'+row.id+'/preview');
   if(!popup.isConnected)return;
-  const children=[el('pre',{},result.preview),el('div',{class:'actions'},button('下载完整日志',()=>directDownload('/logs/'+row.id+'/download','mcp-log.json')))];
+  let data=row;
+  if(!result.truncated){try{data={...row,...JSON.parse(result.preview)}}catch{/* Keep the raw preview available. */}}
+  const children=[logOverview(data),el('strong',{},'日志原文'),el('pre',{},result.preview),el('div',{class:'actions'},button('下载完整日志',()=>directDownload('/logs/'+row.id+'/download','mcp-log.json')))];
   if(result.truncated)children.unshift(el('p',{class:'notice'},'该日志较大，当前仅显示前 '+result.preview.length+' 个字符；完整内容请直接下载。'));
   panel.replaceChildren(...children);
  }catch(error){if(popup.isConnected)panel.replaceChildren(el('div',{class:'error',role:'alert'},error.message))}

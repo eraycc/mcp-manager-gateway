@@ -31,7 +31,7 @@ DEFAULTS = {"oauth_login_enabled": False, "oauth_registration_enabled": False,
             "update_auto_check": True, "update_check_interval_seconds": DEFAULT_AUTO_CHECK_INTERVAL_SECONDS,
             "translation_config": DEFAULT_TRANSLATION_CONFIG}
 FILTERS = {"q", "username", "user_id", "token_id", "mcp_id", "tool_name", "status", "source",
-           "from_time", "to_time"}
+           "from_time", "to_time", "call_kind", "method", "target_name", "resource_uri", "error_code"}
 
 
 def format_sse_heartbeat():

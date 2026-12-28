@@ -16,12 +16,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..core.blocking import join_task, run_blocking
+from ..core.errors import GatewayError
 from ..diagnostics import SECRET_KEYS
 from ..storage.derived_index import prepare_index_path
 from .log_index_migrations import migrate_call_index
 from .log_sources import LogSources
-from ..core.errors import GatewayError
-from ..core.blocking import join_task, run_blocking
 
 
 def redact(value, parent=""):
@@ -40,7 +40,7 @@ def redact(value, parent=""):
 LOG_SUMMARY_FIELDS = {
     "id", "event_id", "timestamp", "user_id", "username", "token_id",
     "token_name", "mcp_id", "mcp_name", "tool_name", "status", "source",
-    "duration_ms", "_worker_id",
+    "duration_ms", "_worker_id", "call_kind", "method", "target_name", "resource_uri", "upstream_uri", "uri_template", "error_code", "error_type",
 }
 
 
@@ -156,6 +156,11 @@ class LogStore:
                     offset = stream.tell()
             self.conn.execute("INSERT OR REPLACE INTO call_deletion_sources VALUES(?,?,?)",
                               [path.relative_to(self.root).as_posix(), str(stat.st_ino), offset])
+
+    def resource_call(self, user, token, **metadata):
+        from .resource_calls import resource_call
+
+        return resource_call(self, user, token, **metadata)
 
     async def append(self, event):
         async with self.capacity:
@@ -282,7 +287,11 @@ class LogStore:
         source_name = _source_name if _source_name is not None else self.sources.name(path)
         fields = ("timestamp", "user_id", "username", "token_id", "token_name", "mcp_id",
                   "mcp_name", "tool_name", "status", "source", "duration_ms")
-        self.conn.execute("INSERT OR REPLACE INTO calls VALUES(" + ",".join("?" * 15) + ")",
+        fields += ("call_kind", "method", "target_name", "resource_uri", "upstream_uri", "uri_template", "error_code", "error_type")
+        event = {"call_kind": "tool", "method": "tools/call", **event}
+        columns = ("id", "path", "offset", "size", *fields)
+        self.conn.execute("INSERT OR REPLACE INTO calls (" + ",".join(columns) + ") VALUES("
+                          + ",".join("?" * len(columns)) + ")",
                           [event["id"], source_name, offset, size] + [
                               self.normalize_time(event["timestamp"], default_timezone=UTC)
                               if f == "timestamp" else event.get(f) for f in fields])
@@ -411,18 +420,34 @@ class LogStore:
 
     def _where(self, filters):
         sql, values = [], []
-        for key in ("user_id", "token_id", "mcp_id", "tool_name", "status", "source"):
+        for key in ("user_id", "token_id", "mcp_id", "tool_name", "status", "source",
+                    "call_kind", "method", "error_code"):
+            if key == "method" and filters.get(key) == "gateway_call":
+                sql.append("(source = 'gateway' AND call_kind = 'tool')")
+                continue
+            if key == "call_kind" and filters.get(key) == "resources":
+                sql.append("call_kind IN ('resource','skill','template','prompt','embedded')")
+                continue
             if filters.get(key) is not None and filters[key] != "":
                 sql.append(key + " = ?")
                 values.append(filters[key])
+        if filters.get("resource_uri"):
+            sql.append("(resource_uri = ? OR upstream_uri = ? OR uri_template = ?)")
+            values.extend([filters["resource_uri"]] * 3)
+        if filters.get("target_name"):
+            sql.append("COALESCE(target_name,tool_name) = ?")
+            values.append(filters["target_name"])
         if filters.get("username"):
             username = str(filters["username"]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             sql.append("LOWER(COALESCE(username,'')) LIKE LOWER(?) ESCAPE '\\'")
             values.append("%" + username + "%")
         if filters.get("q"):
-            sql.append("(COALESCE(username,'') || ' ' || COALESCE(token_name,'') || ' ' || "
-                       "COALESCE(mcp_name,'') || ' ' || COALESCE(tool_name,'') LIKE ?)")
-            values.append("%" + filters["q"] + "%")
+            searchable = ("id", "username", "token_name", "mcp_name", "tool_name", "target_name",
+                          "resource_uri", "upstream_uri", "uri_template", "method", "error_code", "error_type", "call_kind", "source")
+            text = " || ' ' || ".join(f"COALESCE({field},'')" for field in searchable)
+            text += " || CASE WHEN source='gateway' AND call_kind='tool' THEN ' gateway_call' ELSE '' END"
+            sql.append(f"instr(lower({text}), lower(?)) > 0")
+            values.append(filters["q"])
         for key, op in (("from_time", ">="), ("to_time", "<=")):
             if filters.get(key):
                 sql.append("timestamp " + op + " ?")
@@ -769,7 +794,8 @@ class LogStore:
             cached = self._stats_cache.get(cache_key)
             if cached and cached[0] > current and cached[1] == version:
                 return copy.deepcopy(cached[2])
-            where, args = self._where({"user_id": user_id, "token_id": token_id, "source": "gateway"})
+            where, args = self._where({"user_id": user_id, "token_id": token_id})
+            where += (" AND " if where else " WHERE ") + "source IN ('gateway','native')"
             rows = self.conn.execute("SELECT status,count(*) n FROM calls" + where + " GROUP BY status", args)
             counts = {r["status"]: r["n"] for r in rows}
             daily = [dict(r) for r in self.conn.execute(
@@ -796,7 +822,7 @@ class LogStore:
                 rows = self.conn.execute(
                     "SELECT token_id,count(*) call_count,sum(status='success') success_count,"
                     "sum(status IN ('tool_error','gateway_error','auth_rejected')) failed_count FROM calls "
-                    "WHERE source='gateway' AND status!='running' AND token_id IN (" +
+                    "WHERE source IN ('gateway','native') AND status!='running' AND token_id IN (" +
                     ",".join("?" for _ in ids) + ") GROUP BY token_id", ids)
                 return {row["token_id"]: {k: row[k] for k in ("call_count", "success_count", "failed_count")}
                         for row in rows}

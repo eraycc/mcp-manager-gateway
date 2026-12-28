@@ -14,13 +14,13 @@ from mcp.extensions.skills.server import SkillDefinition, Skills
 from mcp.extensions.skills.types import MAX_RESOURCES_PER_SKILL, MAX_TOTAL_SIZE, Skill
 from mcp.server import Server, apply_extensions
 from mcp.shared.exceptions import MCPError
+
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 from backend.catalog.test_exact_route_scalability import invoke
 from backend.gateway.test_gateway import running_gateway  # noqa: F401
 from backend.gateway.test_resource_compat import enabled_context
-
-from mcp_manager.protocol import skills
 from mcp_manager.core.errors import GatewayError
+from mcp_manager.protocol import skills
 from mcp_manager.protocol.transports import SdkConnection
 
 
@@ -727,3 +727,48 @@ async def test_resource_conversion_keeps_failures_out_of_the_skill_directory():
     with pytest.raises(GatewayError, match="revoked"):
         await collect(set(), DiscoveryBudget(), revoked)
     assert reads == [main, "skill://example/notes.md", main]
+
+
+@pytest.mark.parametrize("preview", [True, False])
+async def test_skill_recovery_counts_once_and_ignores_unrelated_changes(db_app, monkeypatch, preview):
+    import httpx
+
+    state = db_app.app.state
+    server_id = await install_skill_service(db_app.app, db_app.web, monkeypatch)
+    other_id = await install_skill_service(db_app.app, db_app.web, monkeypatch, slug="other")
+    ctx, _ = await enabled_context(db_app)
+    original = state.runtime.connector
+    attempts = []
+
+    @asynccontextmanager
+    async def connect(spec):
+        attempts.append(spec.id)
+        if len(attempts) == 1:
+            raise httpx.ConnectError("ConnectError")
+        async with original(spec) as conn:
+            response = await db_app.web.patch(f"/api/v1/mcps/{other_id}", json={"mode": "disabled"})
+            assert response.status_code == 200
+            yield conn
+
+    monkeypatch.setattr(state.runtime, "connector", connect)
+    row = await state.catalog.get(server_id)
+    uri = "skill://review/SKILL.md"
+
+    async def read():
+        if preview:
+            response = await db_app.web.post(f"/api/v1/mcps/{server_id}/skill-preview", json={"uri": uri})
+            return response.status_code == 200
+        result = await invoke(db_app, ctx, "gateway_read_resource", {"uri": skills.public_uri(server_id, uri)})
+        return not result.is_error
+
+    assert not await read()
+    assert state.catalog.cached(row)["startup_failure_count"] == 1
+    assert await read()
+    assert state.catalog.cached(row)["startup_failure_count"] == 0
+    assert attempts == [server_id, server_id]
+    logs = await state.logs.query(mcp_id=server_id, call_kind="skill")
+    assert logs["total"] == 2
+    assert {i["status"] for i in logs["items"]} == {"success", "gateway_error"}
+    for item in logs["items"]:
+        assert item["target_name"] == "review"
+        assert item["upstream_uri"] == uri

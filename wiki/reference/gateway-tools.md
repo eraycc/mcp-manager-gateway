@@ -98,6 +98,8 @@ Schema 校验只解析自包含定义中的本地引用，不自动读取远程 
 
 ## `gateway_read_resource`
 
+网关读工具和原生 `resources/read`、`prompts/get`、`skills/get` 的调用可在[调用日志](../guides/call-logs.md)中区分入口、查询目标名称和 URL、查看响应摘要及错误码。
+
 使用列表结果中的精确 URI 读取资源、技能文件或提示词。原生技能主文件响应中的 `skill.resources` 提供可读附件的精确 URI。`skill.verified` 仅表示通过清单校验。成功转换的资源型技能同样提供清单。动态技能返回 `resources="dynamic"` 和 `verified=false`。只有原始资源时，可在同一服务内按 `uri_prefix` 查找可用附件。参见[技能发现与读取](../concepts/progressive-discovery.md)。该入口是只读资源/提示词协议适配，不等价于执行任意业务工具。
 
 提示词项提供 `uri`、`read_with` 和原生 `prompts/get` 的 `get_with`。兼容 URI 形如 `mcp-manager://<server-id>/prompt://example/workflow`，应直接使用列表返回值，不自行猜测名称。读取时网关精确查找授权提示词并调用下游 `prompts/get`，不会将资源读取失败后盲目重试为提示词。真实声明的同 URI 资源优先按资源处理。

@@ -4,9 +4,9 @@ import time
 from contextlib import asynccontextmanager
 
 import pytest
+
 from backend.catalog.test_exact_route_scalability import gateway_context, invoke
 from backend.upstream_oauth.test_oauth_reauth import oauth_row, save_token
-
 from mcp_manager.core.services import alias
 
 
@@ -253,3 +253,82 @@ async def test_first_call_recovers_catalog_after_another_session_renews_token(db
     })
     assert not result.is_error, result
     assert observed["refreshes"] == 1 and observed["calls"] == [("whoami", {})]
+
+
+@pytest.mark.parametrize("isolation", ["user", "service"])
+@pytest.mark.parametrize("route", ["web", "resource_only", "skill", "native", "partial", "prompt", "prompt_uri"])
+async def test_first_resource_after_oauth_expiry(db_app, monkeypatch, isolation, route):
+    from types import SimpleNamespace
+
+    from backend.catalog.test_skills import downstream
+    from backend.gateway.test_resource_compat import enabled_context
+    from mcp_manager.protocol.prompt_resources import prompt_uri
+    from mcp_manager.protocol.skills import public_uri
+
+    row, user, observed = await expired_catalog(db_app, monkeypatch, isolation)
+    state = db_app.app.state
+    cat = state.catalog
+    ctx, _ = await enabled_context(db_app)
+    async with downstream() as conn:
+        entry = (await conn.discover())["skills"][0]
+        uri = entry["uri"]
+        body = await conn.read_resource(uri)
+    scope = await cat.index_scope(row, user)
+    gen = await cat.index.begin_refresh(scope)
+    if route != "partial":
+        await cat.index.stage_page(gen.id, "resources", [{"name": "review", "uri": uri}])
+        if route != "resource_only":
+            await cat.index.stage_page(gen.id, "skills", [entry])
+    await cat.index.stage_page(gen.id, "prompts", [{"name": "draft", "arguments": [{"name": "note"}]}])
+    await cat.index.set_metadata(gen.id, {"skills_declared": True})
+    await cat.index.publish(gen.id, expected_scope=scope)
+    calls = []
+
+    class Connection:
+        async def get_skill(self, requested):
+            assert requested == uri
+            calls.append("get_skill")
+            return entry
+
+        async def read_resource(self, requested):
+            assert requested == uri
+            calls.append("read")
+            return body
+
+        async def get_prompt(self, name, args):
+            assert name == "draft" and args == {"note": "PRIVATE_INPUT"}
+            calls.append("prompt")
+            return {"messages": [{"role": "user", "content": {"type": "text", "text": "PRIVATE_OUTPUT"}}]}
+
+    @asynccontextmanager
+    async def connector(spec):
+        assert spec.config["auth"]["access_token"] == "renewed"
+        observed["connections"].append(row.id)
+        yield Connection()
+
+    monkeypatch.setattr(state.runtime, "connector", connector)
+    target = public_uri(row.id, uri)
+    if route in {"web", "resource_only"}:
+        response = await db_app.web.post(f"/api/v1/mcps/{row.id}/skill-preview", json={"uri": uri})
+        assert response.status_code == 200, response.text
+    elif route == "native":
+        assert (await state.gateway.read_resource(ctx, SimpleNamespace(uri=target))).contents
+    elif route == "prompt":
+        params = SimpleNamespace(name=alias(row.slug, "draft"), arguments={"note": "PRIVATE_INPUT"})
+        assert (await state.gateway.get_prompt(ctx, params)).messages
+    else:
+        args = {"uri": target}
+        if route == "prompt_uri":
+            args = {"uri": f"mcp-manager://{row.id}/" + prompt_uri(row, "draft"),
+                    "arguments": {"note": "PRIVATE_INPUT"}}
+        result = await invoke(db_app, ctx, "gateway_read_resource", args)
+        assert not result.is_error, result
+    assert observed["refreshes"] == 1 and observed["connections"] == [row.id]
+    prompt = route.startswith("prompt")
+    assert calls == (["prompt"] if prompt else ["get_skill", "read"] if route == "partial" else ["read"])
+    item, = (await state.logs.query(mcp_id=row.id))["items"]
+    assert item["status"] == "success" and item["call_kind"] == ("prompt" if prompt else "skill")
+    assert item["source"] == ("test" if route in {"web", "resource_only"} else
+                              "native" if route in {"native", "prompt"} else "gateway")
+    detail = await state.logs.detail(item["id"])
+    assert detail["response_summary"] and "PRIVATE_" not in str(detail) and "Read refs" not in str(detail)

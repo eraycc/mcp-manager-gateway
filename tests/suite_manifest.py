@@ -322,7 +322,7 @@ TEST_IMPORTS = {
     "backend/upstream_oauth/test_oauth_external_cimd.py": ["backend/upstream_oauth/test_oauth_registration.py"],
     "backend/upstream_oauth/test_oauth_races.py": ["backend/upstream_oauth/test_oauth_reauth.py","backend/upstream_oauth/test_oauth_registration.py"],
     "backend/upstream_oauth/test_oauth_recovery.py": ["backend/upstream_oauth/test_oauth_registration.py"],
-    "backend/upstream_oauth/test_oauth_refresh_entrypoints.py": ["backend/catalog/test_exact_route_scalability.py","backend/upstream_oauth/test_oauth_reauth.py"],
+    "backend/upstream_oauth/test_oauth_refresh_entrypoints.py": ["backend/catalog/test_exact_route_scalability.py","backend/upstream_oauth/test_oauth_reauth.py","backend/catalog/test_skills.py","backend/gateway/test_resource_compat.py"],
     "backend/upstream_oauth/test_oauth_refresh_publish.py": ["backend/catalog/test_exact_route_scalability.py"],
     "backend/upstream_oauth/test_oauth_registration_policies.py": ["backend/upstream_oauth/test_oauth_registration.py"],
     "backend/upstream_oauth/test_oauth_scheduled_rotation.py": ["backend/catalog/test_exact_route_scalability.py"],

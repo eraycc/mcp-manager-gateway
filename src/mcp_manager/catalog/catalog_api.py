@@ -6,15 +6,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..audit.audit_context import audited
-from ..diagnostics import diagnostic_secrets, restore, sanitize_diagnostic_error
-from ..identity.access import admin_user, current_user, permitted, web_authorizer
-from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES
-from ..database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
-from .imports import deduplicate, normalize_import, scan_sources
 from ..core.errors import GatewayError
 from ..core.services import ServerSpec
-from .service_order import move_service, service_positions, visible_services
+from ..database import McpServer, SystemSetting, get_setting, invalidate_setting_cache
+from ..diagnostics import diagnostic_secrets, restore, sanitize_diagnostic_error
+from ..identity.access import admin_user, current_user, permitted, web_authorizer
 from ..protocol.transports import validate_service_config
+from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES
+from .imports import deduplicate, normalize_import, scan_sources
+from .service_order import move_service, service_positions, visible_services
 
 router = APIRouter(prefix="/api/v1")
 ADMIN = Depends(admin_user)
@@ -464,14 +464,28 @@ async def capabilities(server_id: str, request: Request, kind: str = "tools", q:
 
 @router.post("/mcps/{server_id}/skill-preview")
 async def preview_skill(server_id: str, data: dict, request: Request, user=USER):
-    from ..protocol.skills import is_skill_resource, read_file
-
     uri = data.get("uri")
     if not isinstance(uri, str) or not 0 < len(uri) <= 8192:
         raise HTTPException(422, "Invalid skill URI")
     actor, row = await indexed_permission(request, server_id, configuration=True)
+    from .catalog_operations import operation
+
     cat = request.app.state.catalog
+    async with cat.logs.resource_call(actor, None, source="test", method="skill-preview",
+                                      kind="skill", uri=uri) as log:
+        log.target(row, name=uri.split("/")[-2] if "/" in uri else uri)
+        log.upstream(uri)
+        async with operation(cat, row, actor.id, kind="call"):
+            result = await _preview_skill(request, cat, actor, row, uri)
+            log.response(result)
+            return result
+
+
+async def _preview_skill(request, cat, actor, row, uri):
+    from ..protocol.skills import is_skill_resource, read_file
+
     scope = await cat.index_scope(row, actor.id)
+    generation = await cat.index.current_generation(scope)
     entry = await cat.index.get_definition(scope, kind="skills", name=uri)
     resource_only = entry is None and is_skill_resource(uri)
     if resource_only:
@@ -479,27 +493,35 @@ async def preview_skill(server_id: str, data: dict, request: Request, user=USER)
     if not entry:
         raise HTTPException(404, "Skill not found")
 
+    async def access():
+        current, fresh = await indexed_permission(request, row.id)
+        if actor.id != current.id or fresh.mode == "disabled" or fresh.revision != row.revision:
+            raise GatewayError("permission_revoked", "Skill access or service configuration changed")
+
+    spec, scope = await cat.prepare_read(row, actor.id, scope, generation, access)
+
     async def authorize():
-        current, fresh = await indexed_permission(request, server_id)
-        if (actor.id != current.id or fresh.mode == "disabled"
-                or await cat.index_scope(fresh, current.id) != scope
-                or (resource_only and await cat.index.has_capability(scope, kind="skills", name=uri))
-                or await cat.index.get_definition(scope, kind="resources" if resource_only else "skills", name=uri) != entry):
-            raise GatewayError("permission_revoked", "Skill authorization or manifest changed")
+        await access()
+        if await cat.index_scope(row, actor.id) != scope:
+            raise GatewayError("credential_changed", "Skill credentials changed during read")
+        if ((resource_only and await cat.index.has_capability(scope, kind="skills", name=uri))
+                or await cat.index.get_definition(scope, kind="resources" if resource_only else "skills",
+                                                  name=uri) != entry):
+            raise GatewayError("permission_revoked", "Skill source or manifest changed")
 
     lease = cat.runtime.create_lease(actor.id, "maintenance", kind="maintenance")
     try:
         if resource_only:
             await authorize()
             result = await cat.runtime.perform(
-                await cat.spec(row, actor.id), lease.id, "read_resource", uri, authorize=authorize,
+                spec, lease.id, "read_resource", uri, authorize=authorize,
             )
             await authorize()
             contents = result.get("contents", [])
             if len(contents) != 1 or contents[0].get("uri") != uri or "blob" in contents[0]:
                 raise GatewayError("invalid_arguments", "Unexpected skill resource response")
         else:
-            result, _ = await read_file(cat, row, actor.id, lease.id, entry, "SKILL.md", authorize)
+            result, _ = await read_file(cat, row, spec, lease.id, entry, "SKILL.md", authorize)
         text = result["contents"][0].get("text")
         if not isinstance(text, str):
             raise GatewayError("invalid_arguments", "Skill preview requires text")
