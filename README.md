@@ -84,7 +84,7 @@ OAuth keeps pre-registration, CIMD and DCR. Automatic metadata discovery require
 
 ### Backups
 
-Back up `DATA_DIR`, the database, the MMG home `.env`, and the original key together. The default key is stored in `secret.key`; if you set a `SECRET_KEY` environment variable instead, keep that value. Without the original key, encrypted credentials cannot be decrypted. [Backup and migration](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/backup-and-migration.md)
+`migrate-db` requires an empty target database. The six untouched sign-in providers created during initialization are accepted. Back up `DATA_DIR`, the database, the MMG home `.env`, and the original key together. The default key is stored in `secret.key`; if you set a `SECRET_KEY` environment variable instead, keep that value. Without the original key, encrypted credentials cannot be decrypted. [Backup and migration](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/operations/backup-and-migration.md)
 
 ### Upgrades
 

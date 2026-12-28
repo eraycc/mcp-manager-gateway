@@ -44,7 +44,7 @@ mmg --home <NEW_HOME> migrate-home --from-data <OLD_DATA_DIR> --from-env <OLD_EN
 
 ## 数据库迁移
 
-停止网关，准备空目标数据库：
+停止网关并准备空目标数据库。首次初始化自动创建的六个未修改登录平台预设可以保留。迁移会在同一事务中替换这些预设，并按源库的平台 ID 复制账号绑定和加密凭据。若目标库已配置登录平台或包含其他业务数据，迁移会拒绝覆盖。
 
 ~~~console
 mmg migrate-db --target-database-url "mysql://mcp_user:<PASSWORD>@db.example.com:3306/mcp_manager?charset=utf8mb4"
