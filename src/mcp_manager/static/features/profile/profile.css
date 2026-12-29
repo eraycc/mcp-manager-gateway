@@ -1,0 +1,63 @@
+.session-row {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.session-details {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.session-agent {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.session-actions {
+  flex-shrink: 0;
+}
+.profile-service-list > .toolbar,
+.profile-service-list > .pagination {
+  padding-inline: 0;
+}
+.profile-service-list table {
+  font-size: inherit;
+}
+.credential-service td {
+  height: var(--service-row-height);
+  padding: 8px;
+  vertical-align: middle;
+}
+.credential-service td:not(.credential-service-info) {
+  width: 1%;
+}
+.credential-service td:first-child {
+  padding-inline: 4px 6px;
+}
+.credential-service td:empty {
+  padding-inline: 0;
+}
+.credential-service-info {
+  min-width: 16rem;
+  white-space: normal;
+}
+.credential-service-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.credential-service-name .badge {
+  flex: none;
+}
+.credential-service .actions {
+  gap: 6px;
+}
+@media (max-width: 720px) {
+  .session-actions {
+    width: 100%;
+  }
+  .session-actions button {
+    flex: 1;
+  }
+}

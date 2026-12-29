@@ -9,7 +9,7 @@ import {
   normalizeTranslationConfig,
   parseList,
   parseTerminology,
-} from '../../src/mcp_manager/static/translation.js';
+} from '../../src/mcp_manager/static/shell/translation.js';
 
 test('translation config normalizes lists, service and advanced options',()=>{
   const value=normalizeTranslationConfig({

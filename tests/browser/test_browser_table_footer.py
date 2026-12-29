@@ -2,8 +2,8 @@
 import asyncio
 
 import pytest
-from playwright.async_api import async_playwright, expect
 from backend.gateway.test_gateway import running_gateway  # noqa: F401
+from playwright.async_api import async_playwright, expect
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ async def table_browser(running_gateway):  # noqa: F811
         await page.route("**/api/v1/footer-records?*", records)
         await page.goto(url + "/table-regression#/records?page=3")
         await page.evaluate("""async () => {
-            const {tablePage} = await import('/core.js');
+            const {tablePage} = await import('/core/table.js');
             window.tableAbort = new AbortController();
             window.reloadTable = await tablePage(document.querySelector('main'), {
                 path: '/footer-records',
@@ -143,7 +143,7 @@ async def test_empty_last_page_offers_navigation_without_automatic_route_change(
         "items": [], "total": 5, "page": 3, "page_size": 20, "total_pages": 1,
     }
     await page.evaluate("""async () => {
-        const {dialog} = await import('/core.js');
+        const {dialog} = await import('/core/forms.js');
         dialog('Keep open', 'An existing dialog must survive the background update.');
     }""")
     if trigger == "reload":

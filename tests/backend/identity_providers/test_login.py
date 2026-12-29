@@ -1,12 +1,14 @@
 """Real DB, cookies, CSRF, settings and sessions. Only the remote provider is simulated."""
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 
 ADMIN = "/api/v1/oauth-identity-providers"
 ME = "/api/v1/me/oauth-bindings"
 ROOT = "/api/auth/oauth"
 SETTINGS = "/api/v1/settings"
+DASHBOARD = "/api/v1/dashboard"
 BOOT = "/api/v1/bootstrap"
 PENDING = ROOT + "/pending"
 ORIGIN = "https://gateway.example.com"
@@ -65,7 +67,9 @@ def remote(monkeypatch):
 
 async def test_custom_configuration(db_app):
     web = db_app.web
+    assert len((await web.get(BOOT)).json()["oauth_providers"]) == 0
     await configure(db_app)
+    assert len((await web.get(BOOT)).json()["oauth_providers"]) == 1
     info = {"name": "Custom", "slug": "my-sso", "authorization_endpoint": "https://id.example.org/auth",
             "token_endpoint": "https://id.example.org/token", "userinfo_endpoint": "https://id.example.org/me",
             "client_id": "test", "auth_style": "none", "user_id_field": "data.user.id", "enabled": True}
@@ -74,9 +78,14 @@ async def test_custom_configuration(db_app):
         assert (await web.post(ADMIN, json=info | patch)).status_code == 422
     created = await web.post(ADMIN, json=info)
     assert created.status_code == 201
+    assert len((await web.get(BOOT)).json()["oauth_providers"]) == 2
+    assert (await web.get(DASHBOARD)).json()["bound_platform_count"] == 0
     path = ADMIN + "/" + created.json()["id"]
     assert (await web.patch(path, json={"slug": "rename"})).status_code == 422
     assert (await web.delete(path)).status_code == 200
+    assert len((await web.get(BOOT)).json()["oauth_providers"]) == 1
+    assert (await web.patch(SETTINGS, json={"oauth_login_enabled": False})).is_success
+    assert len((await web.get(BOOT)).json()["oauth_providers"]) == 0
 
 
 async def test_first_login_and_last_method_guard(db_app, remote):
@@ -95,6 +104,11 @@ async def test_first_login_and_last_method_guard(db_app, remote):
     assert (await web.post(PENDING, json=body)).status_code == 200
     me = (await web.get("/api/v1/me")).json()
     assert me["role"] == "user" and not me["has_password"]
+    assert (await web.get(DASHBOARD)).json()["bound_platform_count"] == 1
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(db_app.app), base_url="https://test") as admin:
+        account = {"username": "admin", "password": "password12345"}
+        assert (await admin.post("/api/v1/auth/login", json=account)).is_success
+        assert (await admin.get(DASHBOARD)).json()["bound_platform_count"] == 0
     assert (await web.get(ADMIN)).status_code == 403
     binding = (await web.get(ME)).json()["items"][0]
     assert binding["provider_user_id"] == "105"
@@ -113,8 +127,6 @@ async def test_first_login_and_last_method_guard(db_app, remote):
 
 
 async def test_binding_and_session_boundary(db_app, remote):
-    import httpx
-
     web = db_app.web
     pid = await configure(db_app)
     path = ME + "/" + pid + "/start"
@@ -129,6 +141,7 @@ async def test_binding_and_session_boundary(db_app, remote):
     row = (await web.get(ME)).json()["items"][0]
     assert row["provider_user_id"] == "105"
     assert (await web.get(ADMIN + "/" + pid)).json()["binding_count"] == 1
+    assert (await web.get(DASHBOARD)).json()["bound_platform_count"] == 1
     for field in ("issuer", "authorization_endpoint", "userinfo_endpoint", "jwks_uri", "token_endpoint"):
         update = {field: "https://other.example.org/new"}
         if field == "token_endpoint":
@@ -146,13 +159,13 @@ async def test_binding_and_session_boundary(db_app, remote):
     assert (await web.get("/api/v1/me")).status_code == 200
     links = f"/api/v1/users/{user_id}/oauth-bindings"
     assert not (await web.get(links)).json()["items"][0]["active"]
+    assert (await web.get(DASHBOARD)).json()["bound_platform_count"] == 1
     assert (await web.delete(links + "/" + row["id"])).status_code == 200
     assert not (await web.get(ME)).json()["items"]
+    assert (await web.get(DASHBOARD)).json()["bound_platform_count"] == 0
 
 
 async def test_browser_bound_state_and_pending_recheck(db_app, remote):
-    import httpx
-
     web = db_app.web
     await configure(db_app)
     params = await start(web)

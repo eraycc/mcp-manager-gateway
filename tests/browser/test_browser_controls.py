@@ -74,7 +74,7 @@ async def test_frontend_controls(running_gateway):  # noqa: F811
         assert row["scope_mode"] == "selected" and len(row["mcp_ids"]) == 1
         assert row["enable_resource_tools"] is True
         await page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).click()
-        await page.evaluate("""async()=>{const c=await import('/core.js'); await c.jobDialog({id:'terminal-test',status:'completed'});c.toast('失败提示',false)}""")
+        await page.evaluate("""async()=>{const c=await import('/core/jobs.js'); await c.jobDialog({id:'terminal-test',status:'completed'});(await import('/core/dom.js')).toast('失败提示',false)}""")
         await expect(page.get_by_role("button", name="取消后台任务", exact=True)).to_have_count(0)
         await expect(page.locator("#toast")).to_have_attribute("data-status", "fail")
         assert await page.locator("#toast").evaluate("(n)=>n.matches(':popover-open')")
@@ -102,7 +102,7 @@ async def test_frontend_controls(running_gateway):  # noqa: F811
         await expect(page.locator("dialog")).to_have_count(0)
         assert (await web.get("/api/v1/mcps")).json()["total"] == 0
         # Failed jobs keep details visible and never offer cancellation.
-        await page.evaluate("""async()=>{const c=await import('/core.js');await c.jobDialog({id:'failed-test',status:'failed',error:'expected failure'},{autoCloseOnSuccess:true})}""")
+        await page.evaluate("""async()=>{const c=await import('/core/jobs.js');await c.jobDialog({id:'failed-test',status:'failed',error:'expected failure'},{autoCloseOnSuccess:true})}""")
         await expect(page.get_by_role("dialog")).to_contain_text("expected failure")
         await expect(page.get_by_role("button", name="取消后台任务", exact=True)).to_have_count(0)
         await page.get_by_role("dialog").get_by_role("button", name="关闭", exact=True).first.click()

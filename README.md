@@ -16,6 +16,8 @@ MCP Manager Gateway (MMG) is a self-hosted MCP gateway that provides unified acc
 
 ![MMG demo](https://raw.githubusercontent.com/eraycc/mcp-manager-gateway/master/wiki/demo/mmg-demo.gif)
 
+The [console dashboard](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/development/module-layout.md#控制台前端) shows calls, running services, access tokens, active leases, OAuth clients and linked sign-in providers. Administrators see all calls and other users see only their own. Everyone sees the number of running services and the total number of MCP services across the site. The other four counts are personal, including for administrators. Each client with active grants on your tokens counts once. A provider stays in the count until you unlink it.
+
 ## Why MMG
 
 | What you need | How MMG helps |

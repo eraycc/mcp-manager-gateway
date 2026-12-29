@@ -16,7 +16,30 @@
 | 工具列表、调用与租约 | `gateway/gateway.py`、`gateway/runtime.py`、`gateway/leases_api.py` | `tests/backend/gateway/` |
 | 目录、导入、检索与向量 | `catalog/`、`search/` | 对应后端目录及目录契约 |
 | 数据库结构和生命周期 | `persistence/`、`migrations/versions/`、`bootstrap/`、`maintenance/` | `tests/backend/core/test_migration_matrix.py` |
-| 控制台交互 | `static/app.js` 负责路由与装配，各功能使用独立 ES 模块 | `tests/browser/`、`tests/frontend/` |
+| 控制台交互 | `static/app.js` 负责会话与装配，`static/shell/routes.js` 注册页面 | `tests/browser/`、`tests/frontend/` |
+
+## 控制台前端
+
+[中文入口](../../README.zh-CN.md) · [English](../../README.md)
+
+仪表盘的六项统计随内容区宽度排成六列、三列或两列。总调用次数对管理员显示全站数据，对普通用户显示本人数据。「运行中服务」显示全站已有就绪实例的服务数，旁边以小字显示全站 MCP 服务总数。同一服务的多个实例只算一次，服务列表与操作权限不变。访问令牌、活跃租约、OAuth 客户端和绑定平台都只统计当前登录账号，管理员也一样。OAuth 客户端按本人令牌上的活跃授权去重，同一个客户端绑定多个令牌只计一次。绑定平台按个人资料中实际保留的第三方账号绑定计数，平台停用不影响计数，解绑后扣减。并发调用、排队、连接和服务总数在「调用结果」下方显示。
+
+前端位于 `src/mcp_manager/static/`，使用浏览器原生 ES 模块。入口为 `index.html`、`app.js` 和 `styles.css`，无需构建前端资源。
+
+| 要修改的内容 | 入口 |
+| --- | --- |
+| 侧栏分组、链接、图标、管理员可见性 | `shell/routes.js` |
+| 折叠、窄屏抽屉、焦点和顶栏菜单 | `shell/layout.js`、`shell/shell-controls.js`、`shell/layout.css` |
+| 主题、控件、表格、表单与弹窗 | `core/base.css`、`core/components.css`、`core/table.css`、`core/dom.js`、`core/forms.js` |
+| 请求、分页、表格选择、后台任务 | `core/http.js`、`core/pagination.js`、`core/table.js`、`core/jobs.js` |
+| 指标、趋势和最近调用 | `features/dashboard.js`、`features/dashboard.css`，数据来自 `GET /api/v1/dashboard` |
+| 服务列表、编辑、凭据、能力和审批 | `features/services/` 下的 `list.js`、`editor.js`、`credentials.js`、`capability-browser.js` 和 `proposals.js` |
+| 用户、令牌、个人资料和登录 | `features/access/`、`features/profile/`、`features/identity/`、`features/oauth/` |
+| 连接、日志和设置 | `features/leases.js`、`features/logs/`、`features/settings/` |
+
+新增页面时，在对应的功能目录导出 `async function mount(main, signal, context)`，在 `shell/routes.js` 注册唯一的 `key`、标题 `label`、图标 `symbol`、分组 `section` 和 `mount`。管理员页面设置 `adminOnly: true`，服务端仍需独立校验权限。页面请求传递 `signal`，离开时清理轮询。专用样式与功能放在一起，在 `styles.css` 引用。
+
+新增操作按钮时，在当前页面使用 `button`，表格行操作和批量操作分别使用 `tablePage` 的 `rowActions` 和 `bulk`。需要确认时用 `ask` 或 `formAction`。公共组件通过参数接收回调，避免反向导入页面和会话入口。运行 [Node 与浏览器测试](testing.md)，检查折叠、窄屏、深色模式和不同角色下的访问。
 
 ## 保持依赖单向
 

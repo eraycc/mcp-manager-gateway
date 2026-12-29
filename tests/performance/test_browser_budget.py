@@ -8,9 +8,12 @@ def static_text(name):
 
 
 def test_browser_loading_and_render_budget_contract():
-    core = static_text("core.js")
-    capabilities = static_text("capability-browser.js")
-    styles = static_text("styles.css")
+    def compact(name):
+        return "".join(static_text(name).split())
+
+    core = compact("core/dom.js")
+    capabilities = compact("features/services/capability-browser.js")
+    styles = compact("core/base.css") + compact("core/components.css")
     assert "CAPABILITY_PAGE_SIZE=50" in capabilities
     assert "aria-busy':'true'" in core
     assert "skeleton-lines" in core

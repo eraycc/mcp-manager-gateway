@@ -1,6 +1,7 @@
 """One OAuth editor is shared by server, proposal and personal credential forms."""
-from browser import test_browser_runtime_requirements as browser_fixtures
 from playwright.async_api import expect
+
+from browser import test_browser_runtime_requirements as browser_fixtures
 
 runtime_browser = browser_fixtures.runtime_browser
 local_update_check = browser_fixtures.local_update_check
@@ -9,7 +10,7 @@ local_update_check = browser_fixtures.local_update_check
 async def test_oauth_mode_clears_hidden_credentials_and_secret_is_optional(runtime_browser):
     page, _ = runtime_browser
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
       window.oauthForm=oauthFields({client_id:'old-client',client_secret:'old-secret',type:'oauth'});
       document.querySelector('main').replaceChildren(oauthForm.node);
     }""")
@@ -60,7 +61,7 @@ async def test_oauth_mode_clears_hidden_credentials_and_secret_is_optional(runti
 async def test_automatic_registration_exposes_and_serializes_token_auth_method(runtime_browser):
     page, _ = runtime_browser
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'auto',allow_dcr:true,client_name:'Codex',
                                    token_endpoint_auth_method:'client_secret_post',callback_path:'/callback'});
       document.querySelector('main').replaceChildren(oauthForm.node);
@@ -104,12 +105,12 @@ async def test_token_method_is_submitted_by_server_proposal_and_personal_forms(r
     await page.route("**/api/v1/mcps", respond)
     for kind in ("create", "server", "proposal", "personal"):
         await page.evaluate("""async(kind)=>{
-          const m=await import('/mcps.js');
+          const m=await import('/features/services/editor.js');
           const service={id:'method-test',name:'Method test',transport:'streamable-http',revision:1};
           if(kind==='create')await m.mcpEditor();
           else if(kind==='server')await m.mcpEditor(service);
           else if(kind==='proposal')await m.proposalEditor(service);
-          else await m.credentialDialog(service);
+          else await (await import('/features/services/credentials.js')).credentialDialog(service);
         }""", kind)
         dialog = page.get_by_role("dialog")
         if kind == "create":
@@ -166,7 +167,7 @@ async def test_default_and_legacy_modes_share_four_options_and_ignore_inactive_f
         ({"auth_mode": "dcr"}, "dcr_only"),
     ]:
         await page.evaluate("""async(initial)=>{
-          const {oauthFields}=await import('/oauth-fields.js');
+          const {oauthFields}=await import('/features/services/oauth-fields.js');
           window.oauthForm=oauthFields(initial);
           document.querySelector('main').replaceChildren(oauthForm.node);
         }""", initial)

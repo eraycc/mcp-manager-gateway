@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..database import AuthSession, User, now
 from ..identity.access import revalidate_user
@@ -13,6 +13,13 @@ from .platforms import ME, enabled, visible
 
 router = APIRouter(route_class=PrivateRoute)
 USERS = "/api/v1/users/{user_id}/oauth-bindings"
+
+
+async def bound_platform_count(session, user_id):
+    """One binding per user and platform, including links to disabled providers."""
+    return await session.scalar(
+        select(func.count()).select_from(Binding).where(Binding.user_id == user_id)
+    )
 
 
 async def step_up(request, data):

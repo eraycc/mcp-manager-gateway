@@ -73,18 +73,22 @@ def log_filters(request, user, values=None):
 @router.get("/dashboard")
 async def dashboard(request: Request, user=USER):
     state = request.app.state
-    scope = {} if user.role == "admin" else {"user_id": user.id}
-    stats = await state.logs.stats(**scope)
-    allowed = None if user.role == "admin" else await effective_mcp_ids(state.db, user)
-    rows = [r for r in await state.catalog.rows() if allowed is None or r.id in allowed]
-    visible_ids = {r.id for r in rows}
-    runtime = [r for r in state.runtime.status(**scope) if r["server_id"] in visible_ids]
-    running = {r["server_id"] for r in runtime if r["phase"] == "ready"}
+    log_scope = {} if user.role == "admin" else {"user_id": user.id}
+    stats = await state.logs.stats(**log_scope)
+
+    # Only service totals are site-wide. Keep connections scoped to visible instances.
+    server_ids = {row.id for row in await state.catalog.rows()}
+    visible_ids = server_ids if user.role == "admin" else server_ids & await effective_mcp_ids(state.db, user)
+    instances = state.runtime.status()
+    running = {r["server_id"] for r in instances if r["phase"] == "ready"} & server_ids
+    visible = instances if user.role == "admin" else state.runtime.status(user_id=user.id)
+    connections = sum(r["phase"] == "ready" and r["server_id"] in visible_ids for r in visible)
+
+    oauth_enabled = await get_setting(state.db, "mcp_oauth_enabled", False)
     async with state.db.session() as s:
-        query = select(func.count()).select_from(ApiToken)
-        if user.role != "admin":
-            query = query.where(ApiToken.user_id == user.id)
-        token_count = await s.scalar(query)
+        token_count = await s.scalar(select(func.count()).select_from(ApiToken).where(ApiToken.user_id == user.id))
+        bound_platform_count = await state.bound_platform_count(s, user.id)
+        oauth_client_count = await oauth_policy.active_client_count(s, user.id) if oauth_enabled else 0
     capacity = state.runtime.capacity_status()
     public_capacity = {
         key: capacity[key]
@@ -97,12 +101,18 @@ async def dashboard(request: Request, user=USER):
             "queue_delay_ms_max",
         )
     }
-    return stats | {"token_count": token_count, "mcp_count": len(rows), "running_count": len(running),
-                    "stopped_count": len(rows) - len(running), "runtime_capacity": public_capacity,
-                    "lease_count": sum(1 for l in state.runtime.leases.values()
-                                       if user.role == "admin" or l.user_id == user.id),
-                    "connection_count": len([r for r in runtime if r["phase"] == "ready"]),
-                    "recent": (await state.logs.query(page_size=10, **scope))["items"]}
+    return stats | {
+        "mcp_count": len(server_ids),
+        "running_count": len(running),
+        "stopped_count": len(server_ids) - len(running),
+        "token_count": token_count,
+        "lease_count": sum(lease.user_id == user.id for lease in state.runtime.leases.values()),
+        "oauth_client_count": oauth_client_count,
+        "bound_platform_count": bound_platform_count,
+        "connection_count": connections,
+        "runtime_capacity": public_capacity,
+        "recent": (await state.logs.query(page_size=10, **log_scope))["items"],
+    }
 
 
 @router.get("/tokens/{token_id}/stats")

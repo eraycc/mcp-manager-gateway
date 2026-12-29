@@ -88,8 +88,12 @@ async def test_gateway_identity_is_project_metadata_in_modern_and_legacy_modes(t
 
         script = await web.get("/app.js")
         assert script.status_code == 200
-        assert "./mcp-connection-guide.js" in script.text
-        guide = await web.get("/mcp-connection-guide.js")
+        assert "./shell/routes.js" in script.text
+        routes = await web.get("/shell/routes.js")
+        assert "../features/profile/profile.js" in routes.text
+        profile = await web.get("/features/profile/profile.js")
+        assert "./mcp-connection-guide.js" in profile.text
+        guide = await web.get("/features/profile/mcp-connection-guide.js")
         assert guide.status_code == 200
         assert "server/discover" in guide.text
         assert protocol_version in guide.text

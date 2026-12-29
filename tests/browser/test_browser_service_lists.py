@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from playwright.async_api import async_playwright, expect
+
 from browser.test_browser_profile_settings import login, running_gateway  # noqa: F401
 
 
@@ -382,7 +383,8 @@ async def test_profile_scroll_width_follows_current_page_actions(console_page):
     await page.set_viewport_size({"width": 900, "height": 740})
     await services.get_by_role("button", name="下一页", exact=True).click()
     await expect(services.get_by_role("button", name="OAuth 配置")).to_be_visible()
-    assert await scroller.evaluate("node => node.scrollWidth > node.clientWidth")
+    sizes = await scroller.evaluate("node => [node.scrollWidth, node.clientWidth]")
+    assert sizes[0] > sizes[1], sizes
     await scroller.evaluate("node => node.scrollLeft = node.scrollWidth")
     await expect(services.get_by_role("button", name="授权", exact=True)).to_be_in_viewport()
 
@@ -525,7 +527,7 @@ async def test_console_service_sort_and_profile_pagination(console_page, running
     await horizontal_drag(admin_scroll, admin_rows.first.locator(".service-description"))
     await expect(page.get_by_role("dialog")).to_have_count(0)
     await page.set_viewport_size({"width": 390, "height": 844})
-    await page.evaluate("async () => (await import('/shell-controls.js')).setTheme('dark')")
+    await page.evaluate("async () => (await import('/shell/shell-controls.js')).setTheme('dark')")
     await expect(page.locator("body.dark")).to_be_visible()
     await uniform_row_height(admin_rows, desktop_height)
     await assert_centered_controls(admin_rows.first, 3)

@@ -1,7 +1,8 @@
 """UI acceptance for issue.log: coordinated menus and bounded lease cells."""
 import pytest
-from browser import test_browser_bug1 as browser_fixtures
 from playwright.async_api import expect
+
+from browser import test_browser_bug1 as browser_fixtures
 
 runtime_browser = browser_fixtures.bug1_browser
 
@@ -19,7 +20,7 @@ def local_update_check(monkeypatch):
 async def test_top_action_menus_are_exclusive_and_dismiss_outside(runtime_browser):
     page, _url = runtime_browser
     await page.evaluate("""async()=>{
-      const {topActions}=await import('/shell-controls.js');
+      const {topActions}=await import('/shell/shell-controls.js');
       document.querySelector('.top-actions').replaceWith(topActions({
         me:{username:'admin'},isAdmin:true,translationConfig:{enabled:true},
         onLogout:async()=>{},onRefresh:()=>{}

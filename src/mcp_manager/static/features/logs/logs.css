@@ -1,0 +1,491 @@
+/* Audit management reuses the existing table and disclosure patterns. */
+.audit-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.audit-volume,
+.audit-retention {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.audit-volume strong {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.audit-overview > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.audit-advanced {
+  margin-bottom: 16px;
+}
+.audit-advanced > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.audit-filters {
+  padding-top: 16px;
+}
+.audit-page .table-card {
+  min-width: 0;
+}
+.audit-page .table-card table {
+  table-layout: fixed;
+  min-width: 1100px;
+}
+.audit-page .table-card th:nth-child(1) {
+  width: 44px;
+}
+.audit-page .table-card th:nth-child(2) {
+  width: 168px;
+}
+.audit-page .table-card th:nth-child(3) {
+  width: 124px;
+}
+.audit-page .table-card th:nth-child(4) {
+  width: 144px;
+}
+.audit-page .table-card th:nth-child(5) {
+  width: 160px;
+}
+.audit-page .table-card th:nth-child(6) {
+  width: 76px;
+}
+.audit-page .table-card th:nth-child(7) {
+  width: 140px;
+}
+.audit-page .table-card th:nth-child(9) {
+  width: 76px;
+}
+.audit-cell-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit-target {
+  min-width: 0;
+}
+.audit-target .subtext {
+  max-width: 100%;
+}
+.audit-time {
+  white-space: nowrap;
+}
+.audit-summary {
+  display: -webkit-box;
+  max-width: 260px;
+  max-height: 3.1em;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.audit-action-code {
+  font-size: 11px;
+}
+.audit-detail-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.audit-detail-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.audit-detail-facts dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.audit-page .page-title {
+  align-items: flex-start;
+}
+@media (max-width: 720px) {
+  .audit-detail-facts {
+    grid-template-columns: 1fr;
+  }
+  .audit-overview {
+    align-items: flex-start;
+  }
+  .audit-retention {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .audit-page .toolbar > input,
+  .audit-page .toolbar > select {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+}
+/* Call history uses the same selection and pagination controls as the other lists. */
+.call-logs {
+  container: call-log / inline-size;
+  min-width: 0;
+  max-width: 1120px;
+}
+.call-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.call-scope {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.call-scope button {
+  border: 0;
+  min-width: 78px;
+  min-height: 34px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.call-scope [aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.call-filters {
+  margin-left: auto;
+}
+.call-filters[open] {
+  flex-basis: 100%;
+}
+.call-filters summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 8px 0;
+  width: fit-content;
+  margin-left: auto;
+}
+.call-filters form {
+  margin: 6px 0 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  align-items: end;
+}
+.call-logs .toolbar {
+  gap: 8px;
+}
+.call-logs .toolbar input[type='search'] {
+  flex: 1 1 230px;
+  max-width: none;
+}
+.call-logs button[type='submit'] {
+  background: var(--accent);
+  color: var(--panel);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.call-logs .toolbar + .toolbar {
+  font-size: 12px;
+  padding-block: 10px;
+  color: var(--muted);
+}
+.call-logs .toolbar + .toolbar button {
+  min-height: 32px;
+  padding: 5px 10px;
+}
+.call-logs .toolbar + .toolbar button:last-child {
+  margin-left: auto;
+  color: var(--danger);
+}
+.call-logs .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.call-logs .table-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.call-logs table {
+  table-layout: fixed;
+  min-width: 960px;
+  white-space: nowrap;
+}
+.call-logs :is(th, td) {
+  padding: 5px 7px;
+}
+.call-logs th {
+  height: 40px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.call-logs td {
+  height: 56px;
+  line-height: 18px;
+  overflow: hidden;
+}
+.call-logs .call-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.call-logs :is(th, td):has(> input[type='checkbox']) {
+  width: 36px;
+  min-width: 36px;
+  padding-inline: 0;
+  text-align: center;
+  text-overflow: clip;
+}
+.call-logs .table-scroll input[type='checkbox'] {
+  display: block;
+  margin: 0 auto;
+  cursor: pointer;
+}
+/* Count from the action column so the optional selection column does not shift the widths. */
+.call-logs th:nth-last-child(7) {
+  width: clamp(92px, 9.4cqi, 106px);
+}
+.call-logs th:nth-last-child(6) {
+  width: clamp(118px, 13.8cqi, 156px);
+}
+.call-logs th:nth-last-child(4) {
+  width: clamp(236px, 22.2cqi, 252px);
+}
+.call-logs th:nth-last-child(3) {
+  width: clamp(110px, 10.5cqi, 118px);
+}
+.call-logs th:nth-last-child(2) {
+  width: clamp(96px, 9.2cqi, 104px);
+}
+.call-logs th:last-child {
+  width: 64px;
+}
+.call-entry {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.call-entry code {
+  font-family: Consolas, monospace;
+  line-height: inherit;
+}
+.call-overview .call-entry {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.call-logs td {
+  font-variant-numeric: tabular-nums;
+}
+.call-logs td button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.call-logs .subtext {
+  font-size: 12px;
+  line-height: 17px;
+  margin-top: 2px;
+  max-width: none;
+  white-space: nowrap;
+}
+.call-target {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.call-target > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.call-target code,
+.log-address {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font:
+    13px/1.55 Consolas,
+    monospace;
+}
+.call-logs .call-target {
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.call-logs .call-target > div {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.call-logs .call-kind {
+  flex: none;
+  padding-block: 1px;
+}
+.call-logs .call-target code {
+  line-height: 18px;
+}
+.call-kind,
+.call-status {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.call-kind {
+  display: inline-flex;
+  padding: 2px 7px;
+  color: var(--accent);
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 9%, var(--panel));
+}
+.call-kind.skill {
+  color: #7141b5;
+}
+.call-kind.resource,
+.call-kind.embedded {
+  color: #087369;
+}
+.call-kind.prompt {
+  color: #994709;
+}
+.call-kind.template {
+  color: #a52c64;
+}
+.dark .call-kind.skill {
+  color: #cfafff;
+}
+.dark .call-kind.resource,
+.dark .call-kind.embedded {
+  color: #66dfcd;
+}
+.dark .call-kind.prompt {
+  color: #ffc089;
+}
+.dark .call-kind.template {
+  color: #ffa7cf;
+}
+.call-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+}
+.call-status:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.call-status.success {
+  color: var(--good);
+}
+.call-status.failure {
+  color: var(--danger);
+}
+.call-status.running {
+  color: var(--accent);
+}
+.call-overview {
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.call-overview .call-target {
+  font-size: 16px;
+}
+.call-url {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-width: 0;
+}
+.call-url .actions {
+  justify-content: space-between;
+}
+.call-url button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+@container call-log (max-width:962px) {
+  .call-logs .table-scroll:not(.dragging) table {
+    cursor: grab;
+  }
+  .call-logs :is(button, select, input:not([type='checkbox'])),
+  .call-logs .toolbar + .toolbar button {
+    min-height: 44px;
+  }
+  .call-logs input[type='checkbox'] {
+    height: 20px;
+    width: 20px;
+    margin: 0;
+    cursor: pointer;
+  }
+}
+@container call-log (max-width:540px) {
+  .call-logs .page-heading {
+    margin-bottom: 8px;
+    align-items: center;
+  }
+  .call-logs .page-heading p {
+    display: none;
+  }
+  .call-switch {
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+  .call-scope {
+    gap: 1px;
+    padding: 2px;
+  }
+  .call-scope button {
+    min-width: 54px;
+    padding: 4px 8px;
+  }
+  .call-logs .toolbar {
+    gap: 6px;
+    padding: 8px;
+  }
+  .call-logs .toolbar:first-child {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .call-logs .toolbar input[type='search'] {
+    grid-column: 1/3;
+    grid-row: 1;
+    padding-inline: 8px;
+  }
+  .call-logs .toolbar button[type='submit'] {
+    grid-area: 1/3;
+  }
+  .call-logs .toolbar select {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  .call-logs .toolbar :is(button, select),
+  .call-logs .toolbar + .toolbar button {
+    font-size: 12px;
+    padding: 4px;
+  }
+  .call-logs .toolbar + .toolbar {
+    padding-block: 5px;
+    justify-content: space-between;
+  }
+  .call-logs .toolbar + .toolbar button:last-child {
+    margin-left: 0;
+  }
+  .call-logs .pagination {
+    justify-content: flex-start;
+  }
+}

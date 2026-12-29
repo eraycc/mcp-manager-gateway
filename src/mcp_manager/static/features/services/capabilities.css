@@ -1,0 +1,207 @@
+.capability-browser {
+  min-height: min(650px, 70vh);
+}
+.capability-tabs button,
+.resource-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.resource-switch:not([hidden]) {
+  display: inline-flex;
+  align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.resource-switch button {
+  min-height: 34px;
+  padding: 5px 13px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+}
+.resource-switch button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.resource-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: 0 1px 4px #17233b12;
+  font-weight: 600;
+}
+.capability-quantity:not([hidden]),
+.resource-quantity:not([hidden]) {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 21px;
+  border-radius: 12px;
+  padding: 1px 6px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font: 600 12px/1.5 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.skill-off {
+  color: #995608;
+}
+body.dark .skill-off {
+  color: #fbbf24;
+}
+.resource-switch .skill-off {
+  font-size: 11px;
+  font-weight: 500;
+}
+.capability-list > .notice {
+  grid-column: 1/-1;
+  margin: 0;
+}
+@media (max-width: 540px) {
+  .resource-switch:not([hidden]) {
+    width: 100%;
+  }
+  .resource-switch button {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 3px;
+  }
+  .dialog-body .capability-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .capability-tabs button {
+    padding-inline: 5px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}
+.capability-toolbar {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+}
+.capability-toolbar input {
+  max-width: none;
+}
+.capability-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  animation: content-in var(--motion-base) var(--ease-out);
+}
+.capability-card {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+}
+.capability-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.capability-identity {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.capability-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.capability-subtitle {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.capability-annotations {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 100%;
+  margin-left: auto;
+}
+.capability-annotations .orange {
+  background: #f59e0b1a;
+  color: #b45309;
+}
+body.dark .capability-annotations .orange {
+  color: #fbbf24;
+}
+.skill-sources {
+  position: relative;
+  align-items: center;
+}
+.skill-source {
+  cursor: help;
+}
+.skill-source:is(:hover, :focus)::after {
+  content: attr(data-hint);
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 5px);
+  width: max-content;
+  max-width: min(15rem, 60vw);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 400;
+  box-shadow: var(--shadow);
+}
+.capability-card p {
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+}
+.capability-definition {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.capability-definition pre {
+  max-height: 320px;
+  margin: 0;
+}
+.skill-preview pre {
+  max-height: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.capability-pagination {
+  padding-inline: 0;
+}
+.capability-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 720px) {
+  .capability-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .capability-browser {
+    min-height: 60vh;
+  }
+}
+.dialog-body .capability-tabs {
+  flex-wrap: wrap;
+}
+.capability-cache-hint {
+  grid-column: 1/-1;
+  margin: 0;
+}

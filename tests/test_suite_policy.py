@@ -28,7 +28,7 @@ def test_change_routing_is_conservative_and_includes_fixture_dependants(tmp_path
     assert affected_selection(["src/mcp_manager/upstream_oauth/oauth_config.py"]) is None
     assert affected_selection(["src/mcp_manager/new_module.py"]) is None
     assert affected_selection(["tests/conftest.py"]) is None
-    domains, tests = affected_selection(["src/mcp_manager/static/capability-browser.js"])
+    domains, tests = affected_selection(["src/mcp_manager/static/features/services/capability-browser.js"])
     assert domains == {"ui"} and not tests
     domains, tests = affected_selection(["tests/backend/gateway/test_gateway.py"])
     assert "browser/test_browser_capability_text_wrap.py" in tests

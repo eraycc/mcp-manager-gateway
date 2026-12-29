@@ -1,0 +1,324 @@
+.import-dialog {
+  width: min(1060px, calc(100vw - 28px));
+}
+.import-entry {
+  margin-bottom: 0;
+}
+.import-entry p {
+  margin: 8px 0;
+}
+.import-steps {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  padding: 8px 0;
+  margin: 0;
+}
+.import-dialog section {
+  scroll-margin-top: 70px;
+}
+.import-steps button {
+  flex-shrink: 0;
+}
+.capability-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 260px;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 11px;
+}
+.capability-summary > span {
+  white-space: nowrap;
+}
+
+.service-capabilities {
+  display: grid;
+  gap: 5px;
+  max-width: 260px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* CIMD setup shares the existing form/dialog breakpoints. */
+.cimd-fields {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.cimd-fields[hidden],
+.cimd-external[hidden] {
+  display: none;
+}
+.cimd-fields > * {
+  min-width: 0;
+}
+.cimd-fields p {
+  margin: 0;
+}
+.cimd-fields small,
+.cimd-status,
+.cimd-callback {
+  overflow-wrap: anywhere;
+}
+.cimd-callback-info {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cimd-callback {
+  display: block;
+  white-space: pre-wrap;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.cimd-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.cimd-actions button {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cimd-preview {
+  min-width: 0;
+}
+.cimd-preview summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+}
+.cimd-preview textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 240px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .cimd-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cimd-preview textarea {
+    font-size: 16px;
+  }
+  .cimd-fields input,
+  .cimd-fields select {
+    font-size: 16px;
+  }
+}
+
+.oauth-mode-help {
+  min-width: 0;
+}
+.oauth-mode-help > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+}
+.oauth-mode-help > .stack {
+  margin-top: 8px;
+}
+/* Service ordering and console list layout */
+.service-sort {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  white-space: nowrap;
+}
+.service-sort input {
+  width: max(2.65rem, calc(var(--position-digits, 1) * 1ch + 8px));
+  min-height: 38px;
+  padding: 6px 3px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.service-sort input::-webkit-inner-spin-button,
+.service-sort input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+[data-service-sort-handle] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 38px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+[data-service-sort-handle]::before {
+  content: '';
+  width: 13px;
+  height: 19px;
+  background: radial-gradient(circle, currentColor 1.4px, transparent 1.7px) 0 0/6px 6px;
+}
+[data-service-sort-handle]:hover,
+.service-sorting [data-service-sort-handle] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.service-sorting,
+.service-sorting [data-service-sort-handle] {
+  cursor: grabbing;
+  user-select: none;
+}
+.service-sort-source {
+  opacity: 0.55;
+}
+[data-service-drop='before'] {
+  box-shadow: inset 0 3px var(--accent);
+}
+[data-service-drop='after'] {
+  box-shadow: inset 0 -3px var(--accent);
+}
+.service-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  max-height: 4.65em;
+  overflow: hidden;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.service-description-trigger {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.service-description-trigger .service-description {
+  margin: 0;
+}
+.service-description-trigger:hover {
+  background: none;
+}
+.service-description-trigger:hover .service-description {
+  color: var(--accent);
+}
+.service-description-full {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.service-table,
+.profile-service-list {
+  --service-row-height: 8rem;
+}
+.service-table .table-scroll,
+.profile-service-list .table-scroll {
+  overscroll-behavior-x: contain;
+}
+.service-table .table-scroll:focus-visible,
+.profile-service-list .table-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.service-table table {
+  min-width: 64rem;
+}
+.service-table th {
+  padding: 10px 12px;
+}
+.service-table tbody td {
+  height: var(--service-row-height);
+  padding: 8px 12px;
+  vertical-align: middle;
+}
+.service-table tbody td:first-child input {
+  display: block;
+  margin: 0 auto;
+}
+.service-table th:nth-child(2),
+.service-table [data-column='排序'] {
+  padding-inline: 6px;
+}
+.service-table [data-column='服务名称'] {
+  width: 32%;
+  min-width: 15rem;
+  white-space: normal;
+}
+.service-identity {
+  max-width: 34rem;
+}
+.service-name-copy {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: copy;
+}
+.service-name-copy:hover,
+.service-name-copy:focus-visible {
+  color: var(--accent);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.copy-buffer {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.service-name-copy strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.service-identity.has-failure .service-description {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: 3.1em;
+}
+.service-table .service-capabilities {
+  gap: 4px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .service-sort input,
+  [data-service-sort-handle] {
+    min-height: 44px;
+  }
+  [data-service-sort-handle] {
+    width: 44px;
+  }
+  .service-table .actions button,
+  .profile-service-list .actions button {
+    min-height: 44px;
+  }
+  .service-table .pagination,
+  .profile-service-list .pagination {
+    gap: 6px;
+  }
+}

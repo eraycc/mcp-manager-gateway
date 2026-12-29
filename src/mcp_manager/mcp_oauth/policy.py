@@ -2,10 +2,10 @@
 import json
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from ..core.endpoints import OAUTH_MCP_PATH
-from ..database import SystemSetting
+from ..database import ApiToken, SystemSetting
 from ..identity.oauth_common import LOOPBACK, checked_url, digest, valid_host
 from ..identity.oauth_common import issuer as identity_issuer
 from ..persistence.mcp_oauth import Authorization, Grant
@@ -46,6 +46,15 @@ async def current(session):
     rows = await session.execute(
         select(SystemSetting.key, SystemSetting.value).where(SystemSetting.key.in_(DEFAULTS)))
     return DEFAULTS | dict(rows.all())
+
+
+async def active_client_count(session, user_id):
+    """Count a client once across the signed-in user's active token grants."""
+    return await session.scalar(
+        select(func.count(Grant.client_id.distinct()))
+        .join(ApiToken, ApiToken.id == Grant.api_token_id)
+        .where(Grant.user_id == user_id, ApiToken.user_id == user_id, Grant.status == "active")
+    )
 
 
 async def configure(state, session, data):

@@ -475,6 +475,7 @@ def create_app(config=None):
     from .identity_providers.management import router as providers_router
     from .identity_providers.platforms import bootstrap as login_providers
     app.state.login_providers = login_providers
+    app.state.bound_platform_count = bindings.bound_platform_count
     for login_router in (providers_router, bindings.router, flows.router, registration.router):
         app.include_router(login_router)
     from .mcp_oauth.routes import router as inbound_router

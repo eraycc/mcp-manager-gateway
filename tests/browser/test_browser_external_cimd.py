@@ -3,8 +3,9 @@ import asyncio
 import re
 
 import pytest
-from browser import test_browser_runtime_requirements as browser_fixtures
 from playwright.async_api import expect
+
+from browser import test_browser_runtime_requirements as browser_fixtures
 
 runtime_browser = browser_fixtures.runtime_browser
 local_update_check = browser_fixtures.local_update_check
@@ -16,8 +17,8 @@ async def test_external_editor_generate_edit_verify_and_stale_draft(runtime_brow
     page, url = runtime_browser
     await page.set_viewport_size({"width": width, "height": 900})
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
-      const {dialog}=await import('/core.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
+      const {dialog}=await import('/core/forms.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'cimd_only'});
       dialog('CIMD test',oauthForm.node);
     }""")
@@ -77,7 +78,7 @@ async def test_external_editor_generate_edit_verify_and_stale_draft(runtime_brow
 async def test_verify_result_for_old_url_cannot_mark_new_url_verified(runtime_browser):
     page, _ = runtime_browser
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'cimd_only',
         cimd_metadata_source:'external',cimd_external_url:'https://metadata.example.com/old.json'});
       document.querySelector('main').replaceChildren(oauthForm.node);
@@ -99,7 +100,7 @@ async def test_verify_result_for_old_url_cannot_mark_new_url_verified(runtime_br
 async def test_public_export_rejects_secrets_before_download(runtime_browser):
     page, _ = runtime_browser
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'cimd_only',
         cimd_metadata_source:'external',cimd_external_url:'https://metadata.example.com/mmg.json',
         cimd_metadata:{client_id:'https://metadata.example.com/mmg.json',client_name:'MMG',
@@ -118,7 +119,7 @@ async def test_copy_and_download_export_the_current_json(runtime_browser):
 
     page, _ = runtime_browser
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'cimd_only',
         cimd_metadata_source:'external',cimd_external_url:'https://metadata.example.com/mmg.json'});
       document.querySelector('main').replaceChildren(oauthForm.node);
@@ -145,8 +146,8 @@ async def test_hosting_help_switches_and_generation_uses_live_client_name(runtim
     page, _ = runtime_browser
     await page.set_viewport_size({"width": width, "height": 900})
     await page.evaluate("""async()=>{
-      const {oauthFields}=await import('/oauth-fields.js');
-      const {dialog}=await import('/core.js');
+      const {oauthFields}=await import('/features/services/oauth-fields.js');
+      const {dialog}=await import('/core/forms.js');
       window.oauthForm=oauthFields({type:'oauth',auth_mode:'prefer_cimd_fallback_dcr'});
       dialog('CIMD hints',oauthForm.node);
     }""")

@@ -35,7 +35,7 @@ async def test_refresh_failure_replaces_open_cached_tool_list(bug1_browser):
         state["failed"] = True
         await route.fulfill(status=502, json={"detail": "upstream offline", "code": "connection_error"})
     await page.route("**/api/v1/mcps/broken/refresh", fail)
-    await page.evaluate("async()=>{const m=await import('/mcps.js');await m.mcpTools({id:'broken',name:'Broken'},true)}")
+    await page.evaluate("async()=>{const m=await import('/features/services/tools.js');await m.mcpTools({id:'broken',name:'Broken'},true)}")
     dialog = page.get_by_role("dialog")
     await expect(dialog).to_contain_text("old_tool")
     await dialog.get_by_role("button", name="刷新发现缓存").click()
@@ -56,7 +56,7 @@ async def test_personal_oauth_recheck_and_explicit_recovery(bug1_browser):
         state["starts"] += 1
         await route.fulfill(json={"ok": True})
     await page.route("**/api/v1/mcps/personal/start", start)
-    await page.evaluate("async()=>{const m=await import('/mcps.js');await m.oauthDialog({id:'personal'},true)}")
+    await page.evaluate("async()=>{const m=await import('/features/services/credentials.js');await m.oauthDialog({id:'personal'},true)}")
     await expect(page.get_by_role("dialog")).to_contain_text("其他用户的个人授权不可复用")
     state["authorized"] = True
     await page.get_by_role("button", name="重新检查授权状态").click()

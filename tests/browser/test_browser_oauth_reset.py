@@ -2,8 +2,9 @@
 import asyncio
 
 import pytest
-from browser import test_browser_runtime_requirements as browser_fixtures
 from playwright.async_api import expect
+
+from browser import test_browser_runtime_requirements as browser_fixtures
 
 runtime_browser = browser_fixtures.runtime_browser
 local_update_check = browser_fixtures.local_update_check
@@ -40,7 +41,7 @@ async def test_reset_requires_confirmation_preserves_authorization_and_shows_sta
         "auth_type": "oauth", "config_isolation": "shared", "revision": 2,
     }))
     await page.evaluate("""async args=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo',revision:1},args.canManage,()=>{},args.returnTo);
     }""", {"canManage": can_manage, "returnTo": return_to})
     popup = page.get_by_role("dialog", name="授权服务", exact=True)
@@ -77,7 +78,7 @@ async def test_shared_non_admin_cannot_reset_service_authorization(runtime_brows
     await page.route("**/api/v1/mcps/demo/oauth/status", lambda r: r.fulfill(
         json={"isolation": "service", "authorized": False}))
     await page.evaluate("""async()=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo'},false);
     }""")
     await expect(page.get_by_role("button", name="重置授权", exact=True)).to_have_count(0)
@@ -105,7 +106,7 @@ async def test_personal_oauth_editor_opens_latest_config_and_saves_current_revis
         "tool_count": 1, "resource_count": 0, "prompt_count": 0, "template_count": 0,
     }))
     open_editor = """async()=>{
-      const {credentialDialog}=await import('/mcps.js');
+      const {credentialDialog}=await import('/features/services/credentials.js');
       await credentialDialog({id:'demo',transport:'streamable-http',revision:1});
     }"""
     await page.evaluate(open_editor)
@@ -137,7 +138,7 @@ async def test_profile_shared_config_summary_reads_fresh_without_personal_form(r
         "oauth_config_summary": current,
     }))
     open_authorization = """async()=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo',revision:1,config:{auth:{client_id:'old-list-client'}}},false,()=>{},'profile');
     }"""
     await page.evaluate(open_authorization)
@@ -160,7 +161,7 @@ async def test_outdated_personal_entry_respects_current_shared_config(runtime_br
         "oauth_config_summary": {"client_id": "current-shared-client", "client_secret": "never-render-secret"},
     }))
     await page.evaluate("""async()=>{
-      const {credentialDialog}=await import('/mcps.js');
+      const {credentialDialog}=await import('/features/services/credentials.js');
       await credentialDialog({id:'demo',transport:'streamable-http',revision:1});
     }""")
     popup = page.get_by_role("dialog", name="OAuth 配置", exact=True)
@@ -178,7 +179,7 @@ async def test_failed_reset_keeps_confirmation_error_and_authorization(runtime_b
     await page.route("**/api/v1/mcps/demo/oauth/reset", lambda r: r.fulfill(
         status=409, json={"detail": "授权配置正在更新，请稍后重试"}))
     await page.evaluate("""async()=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo'},false);
     }""")
     popup = page.get_by_role("dialog", name="授权服务", exact=True)
@@ -209,7 +210,7 @@ async def test_new_authorization_replaces_previous_link_after_delayed_response(r
         json={"isolation": "user", "config_isolation": "shared", "authorized": False}))
     await page.route("**/api/v1/mcps/demo/oauth/start", start)
     await page.evaluate("""async()=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo'},false);
     }""")
     popup = page.get_by_role("dialog", name="授权服务", exact=True)
@@ -244,7 +245,7 @@ async def test_reset_invalidates_authorization_response_still_in_flight(runtime_
     await page.route("**/api/v1/mcps/demo/oauth/reset", lambda r: r.fulfill(
         json={"cleared_states": 1, "cleared_client": True, "message": RECOVERY}))
     await page.evaluate("""async()=>{
-      const {oauthDialog}=await import('/mcps.js');
+      const {oauthDialog}=await import('/features/services/credentials.js');
       await oauthDialog({id:'demo'},false);
     }""")
     popup = page.get_by_role("dialog", name="授权服务", exact=True)
@@ -269,7 +270,7 @@ async def test_reset_invalidates_authorization_response_still_in_flight(runtime_
 async def test_real_personal_oauth_status_exposes_reset_without_management_flag(runtime_browser):
     page, _url = runtime_browser
     service = await page.evaluate("""async()=>{
-      const {api}=await import('/core.js');
+      const {api}=await import('/core/http.js');
       return await api('/mcps',{method:'POST',body:{
         name:'Personal OAuth reset',slug:'browser-personal-oauth-reset',
         transport:'streamable-http',mode:'disabled',isolation:'user',
@@ -282,7 +283,7 @@ async def test_real_personal_oauth_status_exposes_reset_without_management_flag(
     }""")
     async with page.expect_response("**/api/v1/mcps/" + service["id"] + "/oauth/status") as pending:
         await page.evaluate("""async service=>{
-          const {oauthDialog}=await import('/mcps.js');
+          const {oauthDialog}=await import('/features/services/credentials.js');
           await oauthDialog(service,false,()=>{},'profile');
         }""", service)
     response = await pending.value

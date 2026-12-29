@@ -442,6 +442,38 @@ async def test_client_list_shows_bindings_and_user_filter(oauth):
     assert (await web.get(CLIENTS, params={"user": "nobody"})).json()["total"] == 0
 
 
+async def test_dashboard_counts_distinct_own_oauth_clients(oauth, db_app):
+    import httpx
+
+    web = oauth
+    path = "/api/v1/dashboard"
+    assert (await web.get(path)).json()["oauth_client_count"] == 0
+    client = (await web.post(CLIENTS, json=PUBLIC)).json()["client_id"]
+    for name in ("first", "second"):
+        token = (await web.post("/api/v1/tokens", json={"name": name})).json()
+        data = await bind(web, client, token["id"])
+        assert (await web.post("/oauth/token", data=data)).status_code == 200
+    assert (await web.get(path)).json()["oauth_client_count"] == 1
+    second = (await web.post(CLIENTS, json=PUBLIC | {"client_name": "Second"})).json()["client_id"]
+    data = await bind(web, second, token["id"])
+    assert (await web.post("/oauth/token", data=data)).status_code == 200
+    assert (await web.get(path)).json()["oauth_client_count"] == 2
+    assert (await web.patch("/api/v1/tokens/" + token["id"], json={"disabled": True})).status_code == 200
+    assert (await web.get(path)).json()["oauth_client_count"] == 1
+
+    account = {"username": "viewer", "password": "viewer-test-only"}
+    assert (await web.post("/api/v1/auth/register", json=account)).is_success
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(db_app.app), base_url="https://test") as viewer:
+        assert (await viewer.post("/api/v1/auth/login", json=account)).is_success
+        assert (await viewer.get(path)).json()["oauth_client_count"] == 0
+        viewer.headers["X-CSRF-Token"] = viewer.cookies["mcp_csrf"]
+        own = (await viewer.post("/api/v1/tokens", json={"name": "personal"})).json()
+        data = await bind(viewer, second, own["id"])
+        assert (await viewer.post("/oauth/token", data=data)).status_code == 200
+        assert (await viewer.get(path)).json()["oauth_client_count"] == 1
+        assert (await web.get(path)).json()["oauth_client_count"] == 1
+
+
 async def test_grant_record_deletion(oauth):
     """Deleting a grant record unbinds it but keeps the registered client."""
     web = oauth

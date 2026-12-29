@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {abortableDelay,api,allPages,errorText,jobProgressModel,previewJson,watchJob} from '../../src/mcp_manager/static/core.js';
-import {CAPABILITY_PAGE_SIZE,capabilityDetailUrl,capabilityListUrl} from '../../src/mcp_manager/static/capability-browser.js';
-import {importPage} from '../../src/mcp_manager/static/importer.js';
+import {abortableDelay,api,allPages,errorText} from '../../src/mcp_manager/static/core/http.js';
+import {jobProgressModel,watchJob} from '../../src/mcp_manager/static/core/jobs.js';
+import {previewJson} from '../../src/mcp_manager/static/core/files.js';
+import {pages,resolvePage} from '../../src/mcp_manager/static/shell/routes.js';
+import {CAPABILITY_PAGE_SIZE,capabilityDetailUrl,capabilityListUrl} from '../../src/mcp_manager/static/features/services/capability-browser.js';
+import {importPage} from '../../src/mcp_manager/static/features/services/importer.js';
 
 test('mutations send cookie CSRF token and JSON with same-origin credentials', async()=>{
   globalThis.document={cookie:'other=x; mcp_csrf=abc%2Fdef'};
@@ -102,4 +105,16 @@ test('abortable delay removes its listener after an ordinary tick',async()=>{
   const signal={aborted:false,addEventListener(_name,fn){listeners.add(fn)},removeEventListener(_name,fn){listeners.delete(fn)}};
   await abortableDelay(0,signal);
   assert.equal(listeners.size,0);
+});
+
+test('each navigation entry has a unique route and a role-checked page',()=>{
+  assert.equal(new Set(pages.map(page=>page.key)).size,pages.length);
+  assert.deepEqual(pages.filter(page=>page.adminOnly).map(page=>page.key).sort(),
+    ['audit-logs','mcps','proposals','settings','users']);
+  for(const page of pages){
+    assert.equal(typeof page.mount,'function');
+    assert.equal(resolvePage(page.key,true),page);
+    assert.equal(resolvePage(page.key,false),page.adminOnly?null:page);
+  }
+  assert.equal(resolvePage('unknown',false).key,'dashboard');
 });

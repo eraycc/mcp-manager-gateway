@@ -70,11 +70,40 @@ async def test_http_cached_directory_call_and_explicit_release(running_gateway):
             result = await client.call_tool("echo__echo", {"value": "你好"})
             assert "你好" in result.content[0].text
             assert sum(r["phase"] == "ready" for r in app.state.runtime.status()) == 1
+    await check_dashboard_scopes(web, url)
     response = await web.delete("/gateway/v1/leases/" + lease, headers={"Authorization": "Bearer " + token})
     assert response.status_code == 200, response.text
     assert not any(r["phase"] == "ready" for r in app.state.runtime.status())
     stats = (await web.get("/api/v1/dashboard")).json()
     assert stats["calls"] == 1 and stats["success"] == 1
+
+
+async def check_dashboard_scopes(admin, url):
+    """The admin has one running service and one call. The viewer has no service access."""
+    path = "/api/v1/dashboard"
+    account = {"username": "viewer", "password": "viewer-test-only"}
+    async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=15) as viewer:
+        assert (await viewer.post("/api/v1/auth/register", json=account)).is_success
+        assert (await viewer.post("/api/v1/auth/login", json=account)).is_success
+        viewer.headers["X-CSRF-Token"] = viewer.cookies["mcp_csrf"]
+        personal = (await viewer.get(path)).json()
+        assert personal["calls"] == 0 and not personal["recent"]
+        assert (personal["token_count"], personal["lease_count"]) == (0, 0)
+        assert (personal["running_count"], personal["mcp_count"], personal["stopped_count"]) == (1, 1, 0)
+        assert personal["connection_count"] == 0
+        token = (await viewer.post("/api/v1/tokens", json={"name": "own"})).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        response = await viewer.post("/gateway/v1/leases", headers=headers)
+        assert response.is_success
+        try:
+            personal = (await viewer.get(path)).json()
+            assert (personal["token_count"], personal["lease_count"]) == (1, 1)
+            overview = (await admin.get(path)).json()
+            assert overview["calls"] == 1
+            assert (overview["token_count"], overview["lease_count"]) == (1, 1)
+            assert (overview["running_count"], overview["mcp_count"]) == (1, 1)
+        finally:
+            await viewer.delete("/gateway/v1/leases/" + response.json()["id"], headers=headers)
 
 
 @pytest.mark.asyncio
