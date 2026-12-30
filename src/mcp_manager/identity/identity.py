@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, or_, select
@@ -24,6 +24,7 @@ from ..audit.audit_context import audited, bind_actor, enrich
 from ..database import ApiToken, AuthSession, SystemSetting, User, get_setting, now, uid
 from ..persistence.mcp_oauth import Grant
 from ..persistence.oauth_grants import revoke_grants
+from . import admin_sessions
 from .access import (
     AUDIENCE,
     ISSUER,
@@ -549,6 +550,44 @@ async def users(request: Request, q: str = "", page: int = 1, page_size: int = 2
     if disabled is not None:
         statement = statement.where(User.disabled == disabled)
     return await page_query(request.app.state.db, statement, User, page, page_size)
+
+
+@router.get("/users/{user_id}/sessions")
+async def user_sessions(user_id: str, request: Request, response: Response, user=ADMIN_USER,
+                        page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=200),
+                        ids_only: bool = False):
+    response.headers["Cache-Control"] = "no-store"
+    async with request.app.state.db.session() as s:
+        await revalidate_user(request, s, require_admin=True)
+        return await admin_sessions.session_page(s, user_id, request.state.session_id, page, page_size, ids_only)
+
+
+@router.post("/users/{user_id}/sessions/batch")
+@audited("user.session.batch", target_type="user", id_param="user_id")
+async def manage_user_sessions(user_id: str, data: admin_sessions.SessionBatch, request: Request,
+                               response: Response, user=ADMIN_USER):
+    async with request.app.state.db.locked() as s:
+        await revalidate_user(request, s, require_admin=True)
+        target = await s.get(User, user_id)
+        if not target:
+            raise HTTPException(404, "User not found")
+        count = await admin_sessions.change_sessions(s, user_id, data)
+        current_ended = request.state.session_id in data.ids
+        enrich(target_name=target.username, details={"action": data.action, "count": count})
+    if current_ended:
+        response.delete_cookie("mcp_session")
+        response.delete_cookie("mcp_csrf")
+    return {"ok": True, "count": count, "current_ended": current_ended}
+
+
+@router.post("/users/sessions/cleanup")
+@audited("user.session.cleanup", target_type="user")
+async def clean_user_sessions(data: admin_sessions.SelectedIds, request: Request, user=ADMIN_USER):
+    async with request.app.state.db.locked() as s:
+        await revalidate_user(request, s, require_admin=True)
+        count = await admin_sessions.clean_inactive(s, data.ids)
+        enrich(details={"ids": data.ids, "count": count})
+    return {"ok": True, "count": count}
 
 
 @router.post("/users")

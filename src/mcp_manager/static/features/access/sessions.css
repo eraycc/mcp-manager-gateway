@@ -1,0 +1,174 @@
+dialog.login-sessions {
+  width: min(1050px, calc(100vw - 28px));
+}
+.login-sessions .dialog-body {
+  padding: 0;
+  max-height: calc(90dvh - 84px);
+}
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(90dvh - 84px);
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.login-summary,
+.login-tools,
+.login-panel .pagination {
+  flex: none;
+  padding: 12px 20px;
+}
+.login-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.login-summary .badge {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.login-tools {
+  border-block: 1px solid var(--line);
+  background: var(--subtle);
+}
+.login-tools .check {
+  gap: 8px;
+  cursor: pointer;
+}
+.login-tools .actions {
+  margin-inline-start: auto;
+}
+.login-panel .pagination {
+  border-top: 1px solid var(--line);
+}
+.session-list {
+  min-height: min(144px, 22dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.login-record {
+  display: grid;
+  grid-template-columns: 32px 74px minmax(0, 1fr) 203px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 20px 15px 12px;
+}
+.login-record + .login-record {
+  border-top: 1px solid var(--line);
+}
+.login-record:hover,
+.login-record.is-selected {
+  background: var(--hover);
+}
+.login-record.is-selected {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.login-check {
+  min-height: 40px;
+  place-items: center;
+  cursor: pointer;
+}
+.login-check input {
+  width: 17px;
+  height: 17px;
+}
+.login-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.login-client {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.login-client strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-agent {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.login-agent summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.login-agent[open] summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  user-select: text;
+}
+.login-times {
+  line-height: 1.9;
+}
+.login-record .actions {
+  gap: 6px;
+}
+.login-record button {
+  padding-inline: 10px;
+}
+@media (max-width: 850px) {
+  .login-panel {
+    display: block;
+    max-height: none;
+  }
+  .login-summary,
+  .login-tools,
+  .login-panel .pagination {
+    padding: 12px;
+    gap: 8px;
+  }
+  .login-tools .actions {
+    margin: 0;
+    gap: 6px;
+  }
+  .login-panel :is(button, select, input:not([type='checkbox']), .check) {
+    min-height: 44px;
+  }
+  .login-tools button {
+    padding-inline: 8px;
+  }
+  .session-list {
+    overflow: visible;
+  }
+  .login-record {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 6px;
+    padding: 12px 16px 16px 6px;
+    align-items: center;
+  }
+  .login-check {
+    min-height: 44px;
+  }
+  .login-record > :is(.login-client, .login-times, .actions) {
+    grid-column: 2;
+  }
+  .login-record .actions button {
+    flex: 1;
+  }
+  .login-agent summary {
+    padding-block: 10px;
+  }
+  .login-panel .pagination {
+    justify-content: center;
+  }
+  .login-panel .pagination .total {
+    flex: 1 0 45%;
+  }
+}
+@media (max-height: 580px) {
+  .login-panel {
+    display: block;
+    max-height: none;
+  }
+  .session-list {
+    overflow: visible;
+  }
+}

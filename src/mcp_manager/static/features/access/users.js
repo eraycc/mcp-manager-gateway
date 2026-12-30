@@ -5,6 +5,7 @@ import { batchResults } from '../../core/jobs.js';
 import { tablePage } from '../../core/table.js';
 import { accountLinks } from '../identity/identity-login.js';
 import { grants } from './grants.js';
+import { cleanupSessions, sessionDialog } from './sessions.js';
 
 export async function users(main, signal, { refresh }) {
   main.append(
@@ -41,6 +42,7 @@ export async function users(main, signal, { refresh }) {
       ],
     ],
     rowActions: (r) => [
+      sessionButton(r, signal),
       button('编辑', () => userEditor(refresh, r)),
       button(
         '删除',
@@ -60,9 +62,16 @@ export async function users(main, signal, { refresh }) {
             batchResults('/users/batch', ids, { action: a }),
           ),
       ]),
+      ['批量会话清理', (ids) => cleanupSessions(ids, signal)],
     ],
   });
 }
+function sessionButton(user, signal) {
+  const opener = button('会话', () => sessionDialog(user, signal, opener));
+  opener.setAttribute('aria-haspopup', 'dialog');
+  return opener;
+}
+
 async function userEditor(refresh, row) {
   const username = field('用户名', row?.username || ''),
     email = field('邮箱', row?.email || '', 'email'),

@@ -4,6 +4,7 @@ Layers describe dependencies, not how important a regression is. In particular,
 capacity/scale names alone never opt a test out of the daily suite.
 """
 BROWSER_FILES = frozenset([
+    "browser/test_browser_admin_sessions.py",
     "browser/test_browser_outbound_proxy.py",
     "browser/test_browser_audit_logs.py",
     "browser/test_browser_bug1.py",
@@ -57,6 +58,8 @@ UNIT_FILES = frozenset([
 LIVE_FILES = frozenset(["live/test_codex_discovery_smoke.py", "live/test_live_semantic_discovery.py"])
 PERFORMANCE_FILES = frozenset(["performance/test_catalog_capacity.py", "performance/test_audit_capacity.py"])
 DOMAINS = {
+    "backend/identity/test_admin_sessions.py": ["auth","storage"],
+    "browser/test_browser_admin_sessions.py": ["auth","ui","storage"],
     "backend/upstream_oauth/test_oauth_proxy.py": ["oauth","auth","runtime"],
     "backend/network/test_outbound_proxy.py": ["auth","oauth","runtime","deployment"],
     "backend/network/test_outbound_ca.py": ["auth","runtime","deployment"],
@@ -267,6 +270,8 @@ DOMAINS = {
     "test_suite_policy.py": ["core"],
 }
 TEST_IMPORTS = {
+    "backend/identity/test_admin_sessions.py": ["backend/identity/test_identity.py"],
+    "browser/test_browser_admin_sessions.py": ["browser/test_browser_service_lists.py"],
     "browser/test_browser_outbound_proxy.py": ["browser/test_browser_profile_settings.py","backend/network/test_outbound_ca.py"],
     "backend/catalog/test_admission_cache_persistence.py": ["backend/catalog/test_bug1_catalog.py","backend/gateway/test_discovery_failure_policy.py"],
     "backend/catalog/test_admission_refresh_contract.py": ["backend/catalog/test_bug1_catalog.py","backend/gateway/test_discovery_failure_policy.py"],

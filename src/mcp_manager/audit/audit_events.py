@@ -28,6 +28,7 @@ POLICIES = {
     "identity.register": set(), "identity.session.revoke": {"count"}, "identity.password.change": set(),
     "token.create": {"scope_mode", "enable_resource_tools", "enable_mcp_proposal"},
     "token.update": {"changed_fields", "changes"}, "token.delete": set(), "token.rotate": set(), "token.secret.reveal": set(),
+    "user.session.batch": {"action", "count"}, "user.session.cleanup": {"ids", "count"},
     "user.create": {"role"}, "user.update": {"changed_fields", "changes"}, "user.delete": set(),
     "user.role_change": {"old_role", "new_role"}, "user.batch": {"action", "count", "ids"},
     "mcp.create": set(), "mcp.update": {"changed_fields"}, "mcp.delete": set(),

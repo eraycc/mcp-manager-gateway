@@ -3,6 +3,7 @@
 @import url('./core/table.css');
 @import url('./shell/layout.css');
 @import url('./features/dashboard.css');
+@import url('./features/access/sessions.css');
 @import url('./features/identity/identity-login.css');
 @import url('./features/leases.css');
 @import url('./features/logs/logs.css');
