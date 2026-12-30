@@ -4,11 +4,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+
 from backend.upstream_oauth.test_oauth_discovery import harness
 from backend.upstream_oauth.test_oauth_registration import discovery, server
-
-from mcp_manager.upstream_oauth.oauth_config import oauth_url
 from mcp_manager.core.errors import GatewayError
+from mcp_manager.upstream_oauth.oauth_config import oauth_url
 
 
 @pytest.mark.parametrize("value", [" https://auth.test", "https://auth.test/\npath", "https://auth.test/#fragment",
@@ -103,7 +103,7 @@ async def test_issuer_change_revokes_every_shared_config_token_and_runtime_versi
         for user in (owner, "other-owner"):
             await db_app.app.state.credentials.save_oauth_token(session, row, user, {
                 "access_token": "old-" + user, "expires_at": None})
-            db_app.app.state.runtime.credential_versions[(row.id, user)] = "previous"
+            db_app.app.state.runtime.publish_credential_version(row.id, user, "previous")
     from mcp_manager.upstream_oauth import oauth_discovery
     original = oauth_discovery.discover
 

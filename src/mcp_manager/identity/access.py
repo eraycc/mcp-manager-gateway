@@ -110,6 +110,22 @@ async def admin_user(request: Request) -> User:
     return user
 
 
+def scope_limits(user, token=None):
+    """Yield independent restrictions for SQL queries and in-memory snapshots."""
+    if user.disabled:
+        yield ()
+        return
+    if user.role != "admin" and user.scope_mode != "all":
+        yield user.mcp_ids
+    if token is not None and token.scope_mode != "all":
+        yield token.mcp_ids
+
+
+def active_principal(user, token):
+    """The caller verifies ownership by join, lookup or matching user_id."""
+    return bool(user and not user.disabled and token and not token.disabled and not expired(token.expires_at))
+
+
 async def effective_mcp_ids(db: SessionStore, user: User, token: ApiToken | None = None,
                             *, target_id: str | None = None) -> set[str]:
     if user.disabled:
@@ -117,10 +133,8 @@ async def effective_mcp_ids(db: SessionStore, user: User, token: ApiToken | None
     statement = select(McpServer.id).where(McpServer.mode != "disabled")
     if target_id is not None:
         statement = statement.where(McpServer.id == target_id)
-    if user.role != "admin" and user.scope_mode != "all":
-        statement = statement.where(McpServer.id.in_(user.mcp_ids))
-    if token and token.scope_mode != "all":
-        statement = statement.where(McpServer.id.in_(token.mcp_ids))
+    for ids in scope_limits(user, token):
+        statement = statement.where(McpServer.id.in_(ids))
     async with db.session() as s:
         return set((await s.scalars(statement)).all())
 
@@ -158,7 +172,7 @@ async def authenticate_token(request: Request, *, target_id: str | None = None):
         if not token and secret.startswith("mmgo_") and resolve:
             token = await resolve(request, s, digest)
         user = await s.get(User, token.user_id) if token else None
-        if not token or token.disabled or expired(token.expires_at) or not user or user.disabled:
+        if not active_principal(user, token):
             raise HTTPException(401, "Token revoked or expired")
     return user, token, await effective_mcp_ids(db, user, token, target_id=target_id)
 

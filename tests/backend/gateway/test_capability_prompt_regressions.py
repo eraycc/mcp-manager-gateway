@@ -6,9 +6,9 @@ from urllib.parse import quote
 
 import pytest
 from sqlalchemy import select
+
 from backend.catalog.test_catalog_paged_api import indexed_catalog
 from backend.catalog.test_exact_route_scalability import gateway_context, invoke
-
 from mcp_manager.database import ApiToken
 
 
@@ -215,3 +215,39 @@ async def test_prompt_bridge_loads_only_one_exact_definition(db_app, prompt_cata
     value = await invoke(db_app, ctx, "gateway_read_resource", {"uri": uri})
     assert not value.is_error, value
     assert reads == []
+
+
+async def test_read_rechecks_identity_before_consulting_current_publication():
+    from mcp_manager.core.errors import GatewayError
+    from mcp_manager.gateway.capability_reads import check_read_scope
+
+    async def revoked():
+        raise GatewayError("permission_revoked", "denied")
+
+    async def unexpected(*args):
+        pytest.fail("Do not consult the catalog after revocation")
+
+    catalog = SimpleNamespace(index_scope=unexpected)
+    with pytest.raises(GatewayError) as denied:
+        await check_read_scope(revoked, catalog, None, "u", "scope", kind="Prompt", generation="v1")
+    assert denied.value.code == "permission_revoked"
+
+
+async def test_unindexed_skill_cannot_switch_publication_during_read():
+    from mcp_manager.core.errors import GatewayError
+    from mcp_manager.gateway.capability_reads import check_read_scope
+
+    async def allowed():
+        pass
+
+    async def scope(row, user_id):
+        return "scope"
+
+    async def generation(current):
+        return "new"
+
+    catalog = SimpleNamespace(index_scope=scope, index=SimpleNamespace(current_generation=generation))
+    await check_read_scope(allowed, catalog, None, "u", "scope", kind="Resource")
+    with pytest.raises(GatewayError) as changed:
+        await check_read_scope(allowed, catalog, None, "u", "scope", kind="Skill", generation=None)
+    assert changed.value.code == "permission_revoked"

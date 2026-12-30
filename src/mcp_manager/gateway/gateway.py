@@ -25,17 +25,20 @@ from ..core.endpoints import MCP_PATH, OAUTH_MCP_PATH
 from ..core.errors import GatewayError
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
-from ..identity.access import authenticate_token, expired
+from ..identity.access import active_principal, authenticate_token
 from ..mcp_oauth.policy import challenge, transport_allowed
 from ..paging import McpPageBuilder, decode_cursor
 from ..persistence.oauth_grants import active_keys
 from ..proposals.proposals import list_proposals, resource_index, submit_proposals
 from ..protocol import skills
 from ..protocol.schema_validation import ToolInputValidationError
+from .capability_reads import check_read_scope, read_access
 from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
-from .principals import matches_token
+from .principals import owner
 from .resource_discovery import RESOURCE_TOOLS
 from .resource_notifications import ResourceNotifications, ResourceServer
+from .sessions import SessionBindings
+from .tool_execution import resolve_target
 
 router = APIRouter(prefix="/gateway/v1")
 
@@ -122,24 +125,6 @@ def discovery_tools(token):
 
 
 
-def owner(user, token, request=None):
-    if user:
-        grant = getattr(token, "oauth_grant_id", None)
-        return user.id, (token.id + ":" + grant if grant else token.id) if token else ""
-    client = request.headers.get("X-MCP-Manager-Client", "") if request else ""
-    if client:
-        return "anonymous", hashlib.sha256(client.encode()).hexdigest()
-    session = request.headers.get("Mcp-Session-Id", "") if request else ""
-    if session:
-        return "anonymous", "session:" + session
-    if request is not None:
-        # One stateless request must keep its identity across asynchronous ACL checks.
-        # Separate requests remain separate principals unless a client/session id binds them.
-        identity = request.scope.setdefault("mmg_anonymous_identity", secrets.token_urlsafe(24))
-        return "anonymous", identity
-    return "anonymous", secrets.token_urlsafe(24)
-
-
 def bridge_heartbeat_policy(runtime):
     # Keep renewal/configuration sync bounded, including for older Bridge clients.
     return {"heartbeat_seconds": runtime.bridge_heartbeat_seconds or 90,
@@ -187,12 +172,21 @@ async def release(lease_id: str, request: Request):
 class Gateway:
     def __init__(self, app):
         self.app = app
-        self.sessions = {}
-        self.retention = {}
+        self.bindings = SessionBindings()
         self.discovery = Discovery(self)
-        from .embedded_resources import EmbeddedResources
-        self.embedded = EmbeddedResources()
         self.resource_notifications = ResourceNotifications()
+
+    @property
+    def sessions(self):
+        return self.bindings.sessions
+
+    @property
+    def retention(self):
+        return self.bindings.retention
+
+    @property
+    def embedded(self):
+        return self.bindings.embedded
 
     async def close_session(self, sid):
         self.embedded.release(("session", sid))
@@ -210,67 +204,17 @@ class Gateway:
                     response.raise_for_status()
 
     async def disconnect_lease(self, lease_id):
-        """Release a permit and its session bindings; never replay failed cleanup."""
-        runtime = self.app.state.runtime
-        released = lease_id in runtime.leases
-        sessions = [(sid, bound) for sid, bound in self.sessions.items()
-                    if lease_id in {bound.get("lease"), bound.get("explicit_lease")}]
-        targets = {lease_id} | {bound["lease"] for _, bound in sessions}
-        affected = [i for i in runtime.instances.values() if i.refs & targets]
-        # Revoke routing before the first await: a request must not recreate a lease
-        # through the session being disconnected.
-        self.embedded.release(("lease", lease_id))
-        for sid, _ in sessions:
-            self.embedded.release(("session", sid))
-            self.sessions.pop(sid, None)
-        for key, value in list(self.retention.items()):
-            if value in targets:
-                self.retention.pop(key, None)
-        for target in targets:
-            await runtime.release(target)
-        cleanup_ok = True
-        for sid, _ in sessions:
-            try:
-                await self.close_session(sid)
-            except Exception:  # noqa: BLE001 - SDK cleanup failed after revocation; never retry or expose secrets
-                cleanup_ok = False
-        instances = []
-        for instance in affected:
-            outcome = ("stopped" if instance.closed.is_set() else
-                       "shared" if instance.refs else
-                       "draining" if instance.phase in {"draining", "stopping"} else "kept_alive")
-            instances.append({
-                "server_id": instance.spec.id, "generation": instance.generation,
-                "outcome": outcome, "lease_count": len(instance.refs),
-            })
-        return {"ok": cleanup_ok, "released": released, "already_released": not released,
-                "session_cleanup_ok": cleanup_ok, "instances": instances}
+        return await self.bindings.disconnect_lease(self.app.state.runtime, lease_id, self.close_session)
 
     async def revoke(self, *, token_id):
-        for item in list(self.embedded.items.values()):
-            kind, key = item["namespace"]
-            lease = self.app.state.runtime.leases.get(key) if kind == "lease" else None
-            if kind == "lease" and (lease is None or matches_token(lease.token_id, token_id)):
-                self.embedded.release((kind, key))
-        for sid, bound in list(self.sessions.items()):
-            if matches_token(bound["owner"][1], token_id):
-                await self.close_session(sid)
-        for key, lease_id in list(self.retention.items()):
-            if matches_token(key[1], token_id):
-                self.retention.pop(key, None)
-                await self.app.state.runtime.release(lease_id)
+        await self.bindings.revoke(self.app.state.runtime, token_id, self.close_session)
 
     async def reap(self):
-        self.embedded.prune()
-        for uri, item in list(self.embedded.items.items()):
-            kind, key = item["namespace"]
-            lease = self.app.state.runtime.leases.get(key) if kind == "lease" else None
-            if kind == "lease" and (lease is None or self.app.state.runtime.lease_expired(lease)):
-                self.embedded.release((kind, key))
-        runtime = self.app.state.runtime
-        sessions = list(self.sessions.items())
-        retention = list(self.retention.items())
-        identities = {bound["owner"] for _, bound in sessions} | {identity for identity, _ in retention}
+        await self.bindings.reap(
+            self.app.state.runtime, self._valid_owners, self.close_session, self.disconnect_lease,
+        )
+
+    async def _valid_owners(self, identities):
         token_ids = {identity[1].partition(":")[0] for identity in identities if identity[0] != "anonymous"}
         valid = set()
         if token_ids:
@@ -278,33 +222,11 @@ class Gateway:
                 rows = await session.execute(select(ApiToken, User).join(User, User.id == ApiToken.user_id)
                                              .where(ApiToken.id.in_(token_ids)))
                 valid = {(user.id, token.id) for token, user in rows
-                         if not user.disabled and not token.disabled and not expired(token.expires_at)}
+                         if active_principal(user, token)}
                 active = await active_keys(session, [key for _, key in identities])
                 valid.update((user, key) for user, key in identities
                              if key in active and (user, key.partition(":")[0]) in valid)
-        # Validate only the snapshot included in the query. A connection can
-        # arrive while the database yields and must be checked on the next pass.
-        for sid, bound in sessions:
-            if (self.sessions.get(sid) is bound and bound["owner"][0] != "anonymous"
-                    and bound["owner"] not in valid):
-                await self.close_session(sid)
-        for identity, lease_id in retention:
-            if (self.retention.get(identity) == lease_id and identity[0] != "anonymous"
-                    and identity not in valid):
-                self.retention.pop(identity, None)
-                await runtime.release(lease_id)
-        for sid, bound in list(self.sessions.items()):
-            lease_id = bound.get("explicit_lease") or bound["lease"]
-            lease = runtime.leases.get(lease_id)
-            if (self.sessions.get(sid) is bound
-                    and (lease is None or runtime.lease_expired(lease))):
-                await self.disconnect_lease(lease_id)
-        for key, lease_id in list(self.retention.items()):
-            lease = runtime.leases.get(lease_id)
-            if lease and runtime.lease_expired(lease):
-                await runtime.release(lease_id, if_expired=True)
-            if lease_id not in runtime.leases and self.retention.get(key) == lease_id:
-                self.retention.pop(key, None)
+        return valid
 
     async def principal(self, request, *, target_id=None):
         return await authenticate_token(request, target_id=target_id)
@@ -741,74 +663,15 @@ class Gateway:
                     fresh, fresh_user.id if fresh_user else None) != scope:
                 raise GatewayError("credential_changed", "MCP credentials changed during exact call")
 
-        ref = await self.resolve_authorized_tool(request, name)
-        expected_scope = None
-        if ref:
-            expected_scope = await catalog.index.get_generation_scope(ref.generation)
-            row = await catalog.get(expected_scope.server_id)
-            await health.bind(row, user.id if user else None)
-            original_name = ref.original_name
-            if row.auth_type == "oauth":
-                # Renew before freezing the execution scope, never after dispatch.
-                _spec, prepared_scope = await catalog.prepare_scope(
-                    row, user.id if user else None, authorize=lambda: authorize_scope(row),
-                )
-                if prepared_scope != expected_scope:
-                    expected_scope = prepared_scope
-                    await catalog.ensure_ready(
-                        row, user.id if user else None,
-                        authorize=lambda: authorize_scope(row),
-                    )
-                    fresh_ref = await self.resolve_authorized_tool(request, name)
-                    if fresh_ref is None:
-                        raise GatewayError("tool_not_found", "Tool is absent from the refreshed MCP directory")
-                    expected_scope = await catalog.index.get_generation_scope(fresh_ref.generation)
-                    original_name = fresh_ref.original_name
-        else:
-            # Compatibility only: old aliases select candidate service metadata, never all schemas.
-            _fresh_user, _fresh_token, allowed = await self.principal(request)
-            candidates = [row for row in await catalog.rows(ids=allowed, metadata_only=True)
-                          if name.startswith((row.id + "__", (row.slug + "__")[:47]))]
-            row, original_name = None, None
-            for candidate in candidates:
-                if candidate.mode != "disabled" and candidate.auth_type == "oauth":
-                    await health.bind(await catalog.get(candidate.id), user.id if user else None)
-                    _spec, scope = await catalog.prepare_scope(
-                        await catalog.get(candidate.id), user.id if user else None,
-                        authorize=lambda candidate=candidate: authorize_scope(candidate),
-                    )
-                else:
-                    scope = await catalog.index_scope(candidate, user.id if user else None)
-                summary = (await catalog.index.get_summaries([scope])).get(candidate.id)
-                if candidate.mode == "disabled":
-                    continue
-                if (summary and summary["cache_status"] != "ready") or (
-                    not summary and catalog.cached_view(candidate, user.id if user else None)["cache_status"] != "ready"
-                ):
-                    async def authorize_recovery(candidate=candidate):
-                        # Read-only discovery validates its own fresh credential scope.
-                        await authorize_scope(candidate)
+        async def load_allowed():
+            _, _, allowed = await self.principal(request)
+            return allowed
 
-                    await authorize_recovery()
-                    await catalog.ensure_ready(
-                        await catalog.get(candidate.id), user.id if user else None, authorize=authorize_recovery,
-                    )
-                    recovered = await self.resolve_authorized_tool(request, name)
-                    if recovered:
-                        expected_scope = await catalog.index.get_generation_scope(recovered.generation)
-                        row = await catalog.get(expected_scope.server_id)
-                        original_name = recovered.original_name
-                        break
-                if await catalog.index.has_scope(scope):
-                    continue
-                for tool in catalog.cached_view(candidate, user.id if user else None)["tools"]:
-                    if name in {alias(candidate.slug, tool["name"]), candidate.id + "__" + tool["name"]}:
-                        if row is not None:
-                            raise GatewayError("catalog_route_conflict", "Gateway name has multiple authorized routes")
-                        row, original_name = candidate, tool["name"]
-            if row is None:
-                raise GatewayError("tool_not_found", "Tool not found in authorized cache; ask an administrator to refresh")
-            row = await catalog.get(row.id)
+        row, original_name, expected_scope = await resolve_target(
+            catalog, name, user.id if user else None,
+            resolve=lambda: self.resolve_authorized_tool(request, name),
+            load_allowed=load_allowed, authorize_scope=authorize_scope, health=health,
+        )
         await health.bind(row, user.id if user else None)
 
         async def authorize():
@@ -859,26 +722,6 @@ class Gateway:
         items = [skills.guide_catalog().skills[skills.GUIDE_URI]] if self.guide_enabled() else []
         return ListSkillsResult(skills=items, ttl_ms=0, cache_scope="private")
 
-    def read_access(self, request, user, token, row):
-        """Revalidate the selected grant and target, independent of unrelated catalog updates."""
-        def signature(actor, key):
-            return (owner(actor, key, request), getattr(actor, "auth_version", None), getattr(actor, "role", None),
-                    getattr(key, "enable_resource_tools", None), getattr(key, "discovery_mode", None))
-
-        expected = signature(user, token)
-
-        async def authorize():
-            try:
-                actor, key, allowed = await self.principal(request, target_id=row.id)
-                fresh = await self.app.state.catalog.get(row.id, metadata_only=True)
-            except HTTPException:
-                raise GatewayError("permission_revoked", "Resource access revoked") from None
-            if (signature(actor, key) != expected or row.id not in allowed
-                    or fresh.mode == "disabled" or fresh.revision != row.revision):
-                raise GatewayError("permission_revoked", "Resource access or service configuration changed")
-
-        return authorize
-
     async def _skill(self, request, user, token, rows, uri, *, log, health, read=False):
         if uri == skills.GUIDE_URI and self.guide_enabled():
             log.target(skills.GUIDE_PROVIDER, name="mmg")
@@ -898,16 +741,13 @@ class Gateway:
         entry = await catalog.index.get_definition(scope, kind="skills", name=original)
         if entry is None and not await catalog.index.has_scope(scope):
             entry = next((s for s in catalog.cached_view(candidate, user_id)["skills"] if s["uri"] == original), None)
-        access = self.read_access(request, user, token, candidate)
+        access = read_access(self.principal, catalog, request, user, token, candidate)
 
         async def authorize():
-            await access()
-            if not read and not self.skills_enabled():
-                raise GatewayError("permission_revoked", "Skill publication disabled")
-            if await catalog.index_scope(candidate, user_id) != scope:
-                raise GatewayError("credential_changed", "Skill credentials changed during read")
-            if await catalog.index.current_generation(scope) != generation:
-                raise GatewayError("permission_revoked", "Skill publication changed during read")
+            await check_read_scope(
+                access, catalog, candidate, user_id, scope, kind="Skill", generation=generation,
+                enabled=None if read else self.skills_enabled,
+            )
             if not generation and entry is not None and entry not in catalog.cached_view(candidate, user_id)["skills"]:
                 raise GatewayError("permission_revoked", "Skill manifest changed during read")
 
@@ -1052,14 +892,12 @@ class Gateway:
         from .resource_discovery import describe_read
 
         await describe_read(log, catalog, row, user.id if user else None, health.scope, original)
-        access = self.read_access(request, user, token, row)
+        access = read_access(self.principal, catalog, request, user, token, row)
         user_id = user.id if user else None
         spec, prepared = await catalog.prepare_scope(row, user_id, authorize=access)
 
         async def authorize_resource():
-            await access()
-            if await catalog.index_scope(row, user_id) != prepared:
-                raise GatewayError("credential_changed", "Resource credentials changed during read")
+            await check_read_scope(access, catalog, row, user_id, prepared, kind="Resource")
 
         result = await self.app.state.runtime.perform(
             spec,
@@ -1267,17 +1105,16 @@ class Gateway:
         log.upstream(prompt_uri(row, original_name))
         await health.bind(row, user_id)
         validate_prompt_arguments(definition, params.arguments or {})
-        access = self.read_access(request, user, token, row)
+        access = read_access(self.principal, catalog, request, user, token, row)
         spec, scope = await catalog.prepare_read(
             row, user_id, expected_scope or health.scope, ref.generation if ref else None, access,
         )
 
         async def authorize():
-            await access()
-            if await catalog.index_scope(row, user_id) != scope:
-                raise GatewayError("credential_changed", "Prompt credentials changed")
-            if ref and await catalog.index.current_generation(scope) != ref.generation:
-                raise GatewayError("permission_revoked", "Prompt publication changed")
+            if ref:
+                await check_read_scope(access, catalog, row, user_id, scope, kind="Prompt", generation=ref.generation)
+            else:
+                await check_read_scope(access, catalog, row, user_id, scope, kind="Prompt")
 
         await authorize()
         result = await self.app.state.runtime.perform(

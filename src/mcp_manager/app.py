@@ -21,14 +21,17 @@ from .catalog import catalog_api
 from .catalog.catalog import Catalog
 from .config import PACKAGE_ROOT, Settings
 from .core.errors import GatewayError
-from .database import ApiToken, McpServer, User, get_setting, now
+from .database import User, get_setting, now
 from .gateway import leases_api
 from .gateway.runtime import Lease, Runtime, RuntimeCapacity
 from .identity import identity
+from .identity.access import scope_limits
+from .identity.lease_access import lease_scopes
 from .jobs.job_store import JobStore
 from .jobs.jobs import Jobs
 from .network import outbound_api
 from .operations import operations_api
+from .operations.settings import apply_runtime_settings
 from .proposals import proposals
 from .protocol.transports import connect, load_transport_plugins
 from .search.embeddings import EmbeddingIndex
@@ -57,52 +60,11 @@ async def batch_authorization_state(db, leases):
     ]
     if not relevant:
         return {}
-    user_ids = {lease.user_id for lease in relevant}
     from .persistence.oauth_grants import active_keys
-    token_ids = {lease.token_id.partition(":")[0] for lease in relevant if lease.token_id}
+
     async with db.session() as session:
         active = await active_keys(session, [lease.token_id for lease in relevant])
-        users = {
-            row.id: row
-            for row in (
-                await session.scalars(select(User).where(User.id.in_(user_ids)))
-            ).all()
-        }
-        tokens = {
-            row.id: row
-            for row in (
-                await session.scalars(select(ApiToken).where(ApiToken.id.in_(token_ids)))
-            ).all()
-        }
-        enabled = set(
-            (
-                await session.scalars(
-                    select(McpServer.id).where(McpServer.mode != "disabled")
-                )
-            ).all()
-        )
-    result = {}
-    for lease in relevant:
-        user = users.get(lease.user_id)
-        key = lease.token_id or ""
-        token = tokens.get(key.partition(":")[0]) if ":" not in key or key in active else None
-        if (
-            user is None
-            or user.disabled
-            or token is None
-            or token.user_id != user.id
-            or token.disabled
-            or identity.expired(token.expires_at)
-        ):
-            result[lease.id] = None
-            continue
-        allowed = set(enabled)
-        if user.role != "admin" and user.scope_mode != "all":
-            allowed.intersection_update(user.mcp_ids)
-        if token.scope_mode != "all":
-            allowed.intersection_update(token.mcp_ids)
-        result[lease.id] = allowed
-    return result
+        return await lease_scopes(session, relevant, active)
 
 
 async def _revoke_leases(app):
@@ -165,17 +127,11 @@ async def _clean_instances(app):
                 await state.runtime.stop_instance(instance, clear_refs=True, reason="permission_revoked")
             continue
         user = users.get(owner)
-        denied = (
-            not user or user.disabled
-            or (
-                user.role != "admin" and user.scope_mode != "all"
-                and instance.spec.id not in user.mcp_ids
-            )
-        )
+        denied = not user or any(instance.spec.id not in ids for ids in scope_limits(user))
         if denied or denied_session:
             await state.runtime.stop_instance(instance, clear_refs=True, reason="permission_revoked")
             if instance.spec.credential_owner:
-                state.runtime.credential_versions[(instance.spec.id, owner)] = None
+                state.runtime.mark_credential_invalid(instance.spec.id, owner)
 
 
 async def _anonymous_allowed(app):
@@ -433,25 +389,8 @@ def create_app(config=None):
             workers.push_async_callback(state.storage_governor.close)
             state.storage_governor.start()
             await state.jobs.start()
-            state.cors_origins = await get_setting(state.db, "cors_origins", ["*"])
-            state.allowed_hosts = await get_setting(state.db, "allowed_hosts", ["*"])
-            from zoneinfo import ZoneInfo
-
-            state.logs.timezone = ZoneInfo(await get_setting(state.db, "timezone", "Asia/Shanghai"))
-            state.runtime.idle_seconds = await get_setting(state.db, "idle_seconds", 86400)
-            state.runtime.connection_ttl_seconds = await get_setting(state.db, "connection_ttl_seconds", 43200)
-            bridge_settings = operations_api.normalize_bridge_settings({
-                "bridge_heartbeat_seconds": await get_setting(state.db, "bridge_heartbeat_seconds", 90),
-                "bridge_missed_heartbeats": await get_setting(state.db, "bridge_missed_heartbeats", 3),
-            })
-            state.runtime.bridge_heartbeat_seconds = bridge_settings["bridge_heartbeat_seconds"]
-            state.runtime.bridge_missed_heartbeats = bridge_settings["bridge_missed_heartbeats"]
-            state.catalog.startup_failure_threshold = await get_setting(
-                state.db, "startup_failure_threshold", 3
-            )
+            apply_runtime_settings(state, await operations_api.read_settings(state.db))
             if hasattr(state, "protocol"):
-                state.protocol.publish_skills = await get_setting(state.db, "publishSkills", True) is True
-                state.protocol.publish_mmg_guide = await get_setting(state.db, "publishMmgGuide", True) is True
                 await resources.enter_async_context(state.protocol.session_manager.run())
             eager = {
                 row.id

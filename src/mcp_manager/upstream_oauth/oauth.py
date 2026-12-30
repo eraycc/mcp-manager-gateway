@@ -14,13 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 
-from .oauth_tokens import oauth_auth_status, token_expiry
-from .credentials import config_isolation, credential_owner
-from ..database import McpServer, SystemSetting
-from ..identity.access import current_user, revalidate_user
-from .oauth_states import STATE_TTL, OAuthFlows, state_error
 from ..core.errors import GatewayError
 from ..core.services import check_url
+from ..database import McpServer, SystemSetting
+from ..identity.access import current_user, revalidate_user
+from .credentials import config_isolation, credential_owner
+from .oauth_states import STATE_TTL, OAuthFlows, state_error
+from .oauth_tokens import oauth_auth_status, token_expiry
 
 
 class OAuthCallbackAuditRoute(APIRoute):
@@ -167,7 +167,7 @@ class OAuth:
             payload["oauth_epoch"] = payload.get("oauth_epoch", 0) + 1
             payload["oauth_state"] = {"status": "needs_reauth", "reason": reason, "at": time.time()}
             await self.credential_store.write(session, row.id, owner, payload)
-            self.catalog.runtime.credential_versions[(row.id, owner)] = "oauth-needs-reauth"
+            self.catalog.runtime.mark_credential_invalid(row.id, owner)
             await session.flush()
             after = await self.catalog._index_scope(
                 session, server, owner if row.isolation == "user" else "service")
@@ -267,7 +267,7 @@ class OAuth:
                     session, server, user_id, refreshed, client=self.client_binding(auth, effective, resource_binding),
                     renewal=True)
                 epoch += 1
-                self.catalog.runtime.credential_versions[(row.id, owner)] = None
+                self.catalog.runtime.mark_credential_invalid(row.id, owner)
             self.refresh_serials[key] = self.refresh_serials.get(key, 0) + 1
             await self.catalog.runtime.invalidate_credential(row.id, owner)
             await self.audit("oauth.refresh", user_id, row.id, result="success")
@@ -431,7 +431,7 @@ class OAuth:
                         item["oauth_epoch"] = item.get("oauth_epoch", 0) + 1
                         item["oauth_state"] = {"status": "needs_reauth", "reason": reason, "at": time.time()}
                         await self.credential_store.write(session, row.id, owner, item)
-                        self.catalog.runtime.credential_versions[(row.id, owner)] = "oauth-registration-changed"
+                        self.catalog.runtime.mark_credential_invalid(row.id, owner)
                         from ..core.blocking import run_blocking
                         await run_blocking(self.catalog.invalidate_authorization_cache, row, GatewayError("auth_required", "OAuth 客户端注册已变更，请重新授权"),
                                                    owner if row.isolation == "user" else None)

@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 import pytest
 
 from mcp_manager.core.errors import GatewayError
-from mcp_manager.gateway.runtime import Runtime
 from mcp_manager.core.services import ServerSpec
+from mcp_manager.gateway.runtime import Runtime
 
 
 class Connection:
@@ -86,7 +86,7 @@ async def test_credential_generation_drains_without_interrupting_active_call(mod
     await connection.entered.wait()
     old_instance = next(iter(runtime.instances.values()))
     old_owner = old_instance.owner
-    runtime.credential_versions[("s", "service")] = "new"
+    runtime.publish_credential_version("s", "service", "new")
     # The stop timeout must not cancel a dispatched business operation.
     await runtime._stop_instance(old_instance)
     assert not active.done()
@@ -322,3 +322,27 @@ async def test_token_scoped_revoke_preserves_other_tokens_personal_eager_instanc
         assert await runtime.call(spec, lease.id, "call", {}) == {"ok": True}
     finally:
         await runtime.close()
+
+
+def test_version_changes_are_scoped_and_do_not_require_a_connection():
+    runtime = Runtime(None)
+    runtime.register_revision("s", 1)
+    runtime.publish_credential_version("s", "alice", "one")
+    runtime.publish_credential_version("s", "bob", "two")
+    runtime.publish_credential_version("other", "alice", "other")
+    spec = ServerSpec("s", "stdio", {}, revision=1, credential_owner="alice", credential_scope="one")
+    runtime._available(spec)
+    runtime.mark_credential_invalid("s", "alice")
+    with pytest.raises(GatewayError) as denied:
+        runtime._available(spec)
+    assert denied.value.code == "credential_changed"
+    assert runtime.credential_versions["s", "bob"] == "two"
+    with pytest.raises(TypeError):
+        runtime.credential_versions["s", "alice"] = "one"
+    runtime.register_revision("s", 2)
+    runtime.clear_server_credentials("s")
+    assert dict(runtime.credential_versions) == {("other", "alice"): "other"}
+    with pytest.raises(GatewayError) as stale:
+        runtime._available(spec)
+    assert stale.value.code == "revision_changed"
+    assert not runtime.instances

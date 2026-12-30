@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..core.blocking import run_blocking
 from ..core.errors import GatewayError
-from ..core.services import FAILURE_DEFAULTS, ServerSpec, catalog_owner, slug_base, validate_slug
+from ..core.services import catalog_owner, slug_base, validate_slug
 from ..database import ApiToken, McpServer, SystemSetting, User, invalidate_setting_cache, now
 from ..db_types import strict_json_dumps
 from ..diagnostics import masked, restore, safe_gateway_error
@@ -29,12 +29,12 @@ from ..protocol.transports import validate_service_config
 from ..storage.artifact_store import ArtifactStore
 from ..storage.derived_cache import DerivedCache
 from ..upstream_oauth.credentials import PERSONAL_AUTH_TYPES, credential_owner
+from . import connection_preparation, health
 from .catalog_operations import tracked
 from .catalog_store import CatalogStore
 from .control_results import current_operation
+from .health import CAPABILITY_KEYS
 from .service_order import prepend_service, remove_global_position
-
-CAPABILITY_KEYS = ("tools", "resources", "prompts", "templates", "skills")
 
 
 class Catalog:
@@ -153,7 +153,7 @@ class Catalog:
         return row.id + "-" + suffix
 
     def failure_scope(self, row):
-        return "user" if row.isolation == "user" else "global"
+        return health.failure_scope(row.isolation)
 
     def service_status(self, row, user_id=None):
         if row.mode == "disabled":
@@ -192,39 +192,12 @@ class Catalog:
             saved = self._cache_failures.get(key) or self.cache_store.items.get(key)
             return saved["data"] if saved and saved["revision"] == row.revision else None
         saved = current(self.cache_key(row, user_id))
-        empty = {
-            **{key: [] for key in CAPABILITY_KEYS},
-            "cache_at": None,
-            "cache_error": None,
-            "cache_error_code": None,
-            "cache_status": "empty",
-            "cache_attempt_at": None,
-            "auto_disabled": False,
-            **FAILURE_DEFAULTS,
-        }
-        if self.runtime.versions.get(row.id, row.revision) != row.revision:
-            return empty | {"cache_status": "disabled"}
-        value = empty | (saved or {})
+        if not self.runtime.revision_matches(row.id, row.revision):
+            return health.cache_view(None, None, mode=row.mode, isolation=row.isolation, current_revision=False)
         owner_scope = CatalogScope(row.id, catalog_owner(row.isolation, user_id), row.revision, "")
         control = self._health_views.get(scope_key(owner_scope))
-        if control and control[0].revision == row.revision:
-            health = control[1]
-            refresh_warning = {key: value.get(key) for key in (
-                "last_refresh_error", "last_refresh_error_code", "last_refresh_failure_at")}
-            value.update(FAILURE_DEFAULTS, cache_error=None, cache_error_code=None, cache_stale=False)
-            value.update(refresh_warning)
-            value.update({key: item for key, item in health.items() if key not in {"invalidated", "failure_sequence"}})
-            if health.get("invalidated"):
-                value.update(cache_status="error", cache_at=None,
-                             **{key[:-1] + "_count": 0 for key in CAPABILITY_KEYS})
-        value["failure_scope"] = self.failure_scope(row)
-        if value["cache_status"] == "empty" and value["cache_at"]:
-            value["cache_status"] = "error" if value["cache_error"] else "ready"
-        if row.mode == "disabled" or value["cache_status"] != "ready":
-            value = value | {key: [] for key in CAPABILITY_KEYS}
-            if row.mode == "disabled" and value["cache_status"] != "error":
-                value["cache_status"] = "disabled"
-        return value
+        latest = control[1] if control and control[0].revision == row.revision else None
+        return health.cache_view(saved, latest, mode=row.mode, isolation=row.isolation)
 
     def delete_cache(self, row, user_id=None):
         """Delete one canonical owner cache without crossing isolation scopes."""
@@ -313,7 +286,7 @@ class Catalog:
             outcome.scope = after
 
     def mark_refreshing(self, row, user_id=None):
-        if row.mode != "disabled" and self.runtime.versions.get(row.id, row.revision) == row.revision:
+        if row.mode != "disabled" and self.runtime.revision_matches(row.id, row.revision):
             value = self.cached(row, user_id)
             value.update(cache_status="ready" if value["cache_status"] == "ready" else "refreshing",
                          cache_attempt_at=now().isoformat())
@@ -414,12 +387,10 @@ class Catalog:
         def build(config, epoch=None):
             auth = config.get("auth", {})
             owner = credential_owner(row.isolation, user_id) if auth.get("type") in PERSONAL_AUTH_TYPES else ""
-            binding = auth if epoch is None else {"auth": auth, "oauth_epoch": epoch}
-            scope = hashlib.sha256(json.dumps(binding, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16] if owner else ""
+            spec = connection_preparation.connection_spec(row, config, owner, epoch)
             if owner:
-                self.runtime.credential_versions[(row.id, owner)] = scope
-            return ServerSpec(row.id, row.transport, config, row.mode, row.isolation, row.revision, scope, owner, epoch,
-                              name=row.name)
+                self.runtime.publish_credential_version(row.id, owner, spec.credential_scope)
+            return spec
 
         config = self.unseal(row.config) if self.credentials is None else await self.credentials.materialize(row, user_id)
         auth = config.get("auth", {})
@@ -477,32 +448,16 @@ class Catalog:
         return build(config)
 
     async def prepare_scope(self, row, user_id=None, *, authorize=None, retry=True):
-        """Renew credentials, then atomically materialize the connection and catalog scope."""
-        for attempt in range(2 if retry else 1):
-            try:
-                if authorize:
-                    await authorize()
-                prepared = await self.spec(row, user_id, with_scope=True)
-                outcome = current_operation.get()
-                if outcome is not None and outcome.row is not None and outcome.row.id == row.id:
-                    outcome.scope = prepared[1]
-                if authorize:
-                    await authorize()
-                return prepared
-            except GatewayError as exc:
-                if exc.code != "credential_changed" or attempt or not retry:
-                    raise
-                # Preparation alone is retryable; no downstream business call has begun.
+        return await connection_preparation.prepare_scope(
+            self.spec, row, user_id, authorize=authorize, retry=retry,
+        )
 
     async def prepare_read(self, row, user_id, scope, generation, authorize):
         """Only a renewal retaining this exact publication may cross the initial credential fence."""
         spec, prepared = await self.prepare_scope(row, user_id, authorize=authorize)
-        if prepared != scope and (
-            row.auth_type != "oauth" or not generation
-            or (prepared.server_id, prepared.owner, prepared.revision) != (scope.server_id, scope.owner, scope.revision)
-            or await self.index.current_generation(prepared) != generation
-        ):
-            raise GatewayError("credential_changed", "MCP authorization changed during read preparation")
+        await connection_preparation.validate_read_scope(
+            row, scope, prepared, generation, self.index.current_generation,
+        )
         return spec, prepared
 
     @staticmethod
@@ -567,7 +522,7 @@ class Catalog:
             raise HTTPException(409, "MCP slug already exists") from None
         await self.logs.audit("mcp.create", user_id, {"mcp_id": row.id},
                               target_type="mcp", target_id=row.id, target_name=row.name)
-        self.runtime.versions[row.id] = row.revision
+        self.runtime.register_revision(row.id, row.revision)
         if discover:
             await self.refresh_after_change(row, user_id, authorize)
         return await self.get(row.id)
@@ -632,14 +587,12 @@ class Catalog:
                     await self.oauth.audit("oauth.state_invalidated", user_id, server_id,
                                            reason="config_changed", cleared_states=cleared_states)
                 # A revision or ownership change must never publish stale tools.
-                self.runtime.versions[server_id] = row.revision
+                self.runtime.register_revision(server_id, row.revision)
                 await asyncio.to_thread(self.cache_store.delete_prefix, server_id + "-")
                 for key in list(self._cache_failures):
                     if key.startswith(server_id + "-"):
                         self._cache_failures.pop(key, None)
-                for key in list(self.runtime.credential_versions):
-                    if key[0] == server_id:
-                        self.runtime.credential_versions.pop(key, None)
+                self.runtime.clear_server_credentials(server_id)
                 await self.refresh_after_change(row, user_id, authorize)
                 return await self.get(row.id)
 

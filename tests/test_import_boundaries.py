@@ -82,6 +82,16 @@ def test_import_boundaries():
             assert domain in PACKAGES, f"Document the new domain package for {path}"
         package = ".".join(("mcp_manager", *path.parent.relative_to(ROOT).parts))
         tree = ast.parse(path.read_bytes(), filename=str(path))
+        if source != "gateway.runtime":
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Attribute):
+                    continue
+                if node.attr not in {"versions", "_versions", "credential_versions", "_credential_versions"}:
+                    continue
+                receiver = node.value
+                if ((isinstance(receiver, ast.Name) and receiver.id == "runtime")
+                        or (isinstance(receiver, ast.Attribute) and receiver.attr == "runtime")):
+                    pytest.fail(f"{source}:{node.lineno}: use Runtime methods for version state")
         if domain == "core":
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):

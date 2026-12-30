@@ -146,10 +146,10 @@ async def test_revoked_credential_discovery_does_not_restore_cache(tmp_path):
                 "authorization_url": "https://auth.test/authorize", "token_url": "https://auth.test/token"}}})
         from mcp_manager.core.services import ServerSpec
         spec = ServerSpec(row.id, row.transport, {}, credential_owner=actor["id"], credential_scope="old")
-        app.state.runtime.credential_versions[(row.id, actor["id"])] = "old"
+        app.state.runtime.publish_credential_version(row.id, actor["id"], "old")
         class RevokedConnection(Connection):
             async def discover(self):
-                app.state.runtime.credential_versions[(row.id, actor["id"])] = None
+                app.state.runtime.mark_credential_invalid(row.id, actor["id"])
                 return await super().discover()
         with pytest.raises(GatewayError):
             result = await RevokedConnection().discover()

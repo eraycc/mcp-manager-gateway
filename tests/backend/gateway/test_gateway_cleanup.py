@@ -5,8 +5,8 @@ import httpx2
 import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from backend.gateway.test_gateway import running_gateway  # noqa: F401
 
+from backend.gateway.test_gateway import running_gateway  # noqa: F401
 from mcp_manager.gateway import bridge
 from mcp_manager.gateway.bridge import BridgeUpstream
 
@@ -155,3 +155,28 @@ async def test_bridge_health_reap_closes_sdk_session_even_when_connection_ttl_ze
             assert sid not in app.state.gateway.sessions
             assert sid not in app.state.protocol.session_manager._server_instances
             assert not app.state.runtime.instances
+
+
+async def test_session_replacement_survives_revocation_of_snapshot():
+    from mcp_manager.gateway.runtime import Runtime
+    from mcp_manager.gateway.sessions import SessionBindings
+
+    bindings = SessionBindings()
+    runtime = Runtime(None)
+    old = runtime.create_lease("u", "old", kind="retention")
+    new = runtime.create_lease("u", "new", kind="retention")
+    bindings.sessions["sid"] = {"owner": ("u", "old"), "lease": old.id}
+    bindings.retention["u", "old"] = old.id
+
+    async def valid(identities):
+        assert identities == {("u", "old")}
+        bindings.sessions["sid"] = {"owner": ("u", "new"), "lease": new.id}
+        return set()
+
+    async def unexpected(_):
+        pytest.fail("A replacement session must be checked on the next sweep")
+
+    await bindings.reap(runtime, valid, unexpected, unexpected)
+    assert bindings.sessions["sid"]["lease"] == new.id
+    assert old.id not in runtime.leases and new.id in runtime.leases
+    assert not bindings.retention

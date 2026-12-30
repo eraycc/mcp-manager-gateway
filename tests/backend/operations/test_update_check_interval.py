@@ -122,3 +122,36 @@ async def test_cache_lifetime_starts_when_pypi_fetch_succeeds(dual_db, monkeypat
     assert stored["checked_at"] == ticks[0].isoformat()
     await update_status(dual_db, "alice")
     assert len(calls) == 1
+
+
+def test_runtime_settings_apply_equally_at_startup_and_after_patch():
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from mcp_manager.operations.operations_api import DEFAULTS
+    from mcp_manager.operations.settings import (
+        apply_runtime_settings,
+        normalize_bridge_settings,
+        validate_patch,
+    )
+
+    state = SimpleNamespace(runtime=SimpleNamespace(), logs=SimpleNamespace(),
+                            catalog=SimpleNamespace(), protocol=SimpleNamespace())
+    legacy = DEFAULTS | {"bridge_heartbeat_seconds": 0, "publishSkills": False}
+    values = normalize_bridge_settings(legacy)
+    apply_runtime_settings(state, values)
+    assert (state.runtime.bridge_heartbeat_seconds, state.runtime.bridge_missed_heartbeats) == (90, 0)
+    assert state.protocol.publish_skills is False
+    with pytest.raises(HTTPException) as invalid:
+        validate_patch(values, {"bridge_heartbeat_seconds": 0})
+    assert invalid.value.status_code == 422
+    patch = {"bridge_heartbeat_seconds": 40, "connection_ttl_seconds": 0, "publishSkills": True,
+             "startup_failure_threshold": 5, "timezone": "UTC", "publishMmgGuide": False}
+    validate_patch(values, patch)
+    apply_runtime_settings(state, values | patch)
+    assert state.runtime.bridge_heartbeat_seconds == 40
+    assert state.runtime.connection_ttl_seconds == 0
+    assert state.protocol.publish_skills is True and state.protocol.publish_mmg_guide is False
+    assert state.catalog.startup_failure_threshold == 5
+    assert state.logs.timezone.key == "UTC"

@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 from starlette.requests import Request
+
 from backend.catalog.test_bug1_catalog import console
 from backend.gateway.test_discovery_failure_policy import Upstream
-
+from mcp_manager.core.errors import GatewayError
 from mcp_manager.persistence.catalog_control import CatalogControl
 from mcp_manager.persistence.catalog_types import scope_key
-from mcp_manager.core.errors import GatewayError
 
 
 async def agent(app, web):
@@ -200,3 +200,34 @@ async def test_personal_refresh_failure_does_not_invalidate_other_owner(tmp_path
         assert catalog.cached(row, actor["id"])["startup_failure_count"] == 1
         assert catalog.cached(row, "other")["startup_failure_count"] == 0
         assert [item["name"] for item in other.items] == ["first"]
+
+
+def test_invalid_health_hides_published_entries_without_mutating_saved_cache():
+    from mcp_manager.catalog.health import cache_view
+
+    saved = {"tools": [{"name": "one"}], "cache_status": "ready", "cache_at": "yesterday",
+             "tool_count": 1, "last_refresh_error": "slow"}
+    view = cache_view(saved, {"invalidated": True, "failure_sequence": 9}, mode="lazy", isolation="user")
+    assert view["cache_status"] == "error" and view["cache_at"] is None
+    assert view["tools"] == [] and view["tool_count"] == 0
+    assert view["last_refresh_error"] == "slow" and view["failure_scope"] == "user"
+    assert "failure_sequence" not in view and "invalidated" not in view
+    assert saved["tools"] == [{"name": "one"}] and saved["tool_count"] == 1
+
+
+async def test_preparation_retries_credential_change_only_before_dispatch():
+    from mcp_manager.catalog.connection_preparation import prepare_scope
+
+    calls = []
+
+    async def spec(row, user_id, *, with_scope):
+        calls.append((row.id, user_id, with_scope))
+        raise GatewayError("credential_changed", "changed")
+
+    with pytest.raises(GatewayError, match="changed"):
+        await prepare_scope(spec, SimpleNamespace(id="s"), "u")
+    assert calls == [("s", "u", True)] * 2
+    calls.clear()
+    with pytest.raises(GatewayError, match="changed"):
+        await prepare_scope(spec, SimpleNamespace(id="s"), "u", retry=False)
+    assert len(calls) == 1

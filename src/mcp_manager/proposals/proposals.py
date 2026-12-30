@@ -12,14 +12,14 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, or_, select
 
 from ..audit.audit_context import audited
-from ..diagnostics import masked, restore, safe_gateway_error
+from ..core.errors import GatewayError
 from ..core.services import ServerSpec, validate_slug
-from ..identity.access import admin_user, expired, web_authorizer
 from ..database import ApiToken, McpProposal, McpServer, User, now
+from ..diagnostics import masked, restore, safe_gateway_error
+from ..identity.access import admin_user, expired, web_authorizer
+from ..protocol.transports import validate_service_config
 from ..upstream_oauth.oauth_config import normalize_registration
 from .proposal_service import validate_proposal_oauth
-from ..core.errors import GatewayError
-from ..protocol.transports import validate_service_config
 
 router = APIRouter(prefix="/api/v1/mcp-proposals")
 ADMIN = Depends(admin_user)
@@ -577,7 +577,7 @@ async def approve(proposal_id: str, data: dict, request: Request, user=ADMIN):
             result = proposal_public(row, catalog)
     except IntegrityError:
         raise HTTPException(409, "MCP slug already exists") from None
-    catalog.runtime.versions[created.id] = created.revision
+    catalog.runtime.register_revision(created.id, created.revision)
     await catalog.refresh_after_change(created, actor.id, web_authorizer(request))
     await request.app.state.logs.audit("mcp.proposal.approve", actor.id, {
         "proposal_id": proposal_id, "mcp_id": created.id,

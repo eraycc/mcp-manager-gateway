@@ -9,6 +9,7 @@ import uuid
 from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any
 from weakref import WeakValueDictionary
 
@@ -273,8 +274,8 @@ class Runtime:
         self.on_auth_failure = None
         self.on_lifecycle = None
         self._closing = False
-        self.versions: dict[str, int] = {}
-        self.credential_versions: dict[tuple, str | None] = {}
+        self._versions: dict[str, int] = {}
+        self._credential_versions: dict[tuple[str, str], str | None] = {}
 
     async def _emit_lifecycle(self, action, details, *, target_type, target_id, target_name=None, result="success"):
         if self.on_lifecycle is None:
@@ -425,15 +426,43 @@ class Runtime:
                     if self.instances.get(instance.key) is instance:
                         self.instances.pop(instance.key, None)
 
+    @property
+    def credential_versions(self):
+        """Read-only diagnostics. Admission checks always consult the live state."""
+        return MappingProxyType(self._credential_versions)
+
+    def register_revision(self, server_id: str, revision: int) -> None:
+        self._versions[server_id] = revision
+
+    def revision_matches(self, server_id: str, revision: int) -> bool:
+        return self._versions.get(server_id, revision) == revision
+
+    def publish_credential_version(self, server_id: str, owner: str, scope: str) -> None:
+        self._credential_versions[server_id, owner] = scope
+
+    def mark_credential_invalid(self, server_id: str, owner: str) -> None:
+        """Block queued calls immediately, even while the caller holds a DB lock.
+
+        A missing entry allows the first spec. An explicit None rejects old specs.
+        Draining connections is a separate asynchronous step after commit.
+        """
+        self._credential_versions[server_id, owner] = None
+
+    def clear_server_credentials(self, server_id: str) -> None:
+        """Forget all owners only after a configuration revision change."""
+        for key in list(self._credential_versions):
+            if key[0] == server_id:
+                del self._credential_versions[key]
+
     def _available(self, spec):
         if self._closing:
             raise GatewayError("shutting_down", "Gateway is shutting down")
         if spec.mode == "disabled":
             raise GatewayError("disabled", "MCP is disabled")
-        if spec.credential_owner and self.credential_versions.get(
+        if spec.credential_owner and self._credential_versions.get(
                 (spec.id, spec.credential_owner), spec.credential_scope) != spec.credential_scope:
             raise GatewayError("credential_changed", "OAuth credentials changed; call again with current authorization")
-        if self.versions.get(spec.id, spec.revision) != spec.revision:
+        if not self.revision_matches(spec.id, spec.revision):
             raise GatewayError("revision_changed", "MCP configuration changed; refresh the directory")
 
     async def _make_instance_room(self, user_id: str, *, wait_budget=None):
@@ -828,7 +857,7 @@ class Runtime:
             await self._stop_instance(instance, force=force, require_idle=require_idle, clear_refs=True, reason=reason)
 
     async def invalidate_credential(self, server_id, owner):
-        self.credential_versions[(server_id, owner)] = None
+        self.mark_credential_invalid(server_id, owner)
         for instance in list(self.instances.values()):
             if instance.spec.id == server_id and instance.spec.credential_owner == owner:
                 await self._stop_instance(instance, clear_refs=True, reason="credential_changed")
@@ -849,7 +878,7 @@ class Runtime:
                      or (i.spec.isolation == "user" and i.key[-1] == user_id)]
             for instance in owned:
                 if instance.spec.credential_owner == user_id:
-                    self.credential_versions[(instance.spec.id, user_id)] = None
+                    self.mark_credential_invalid(instance.spec.id, user_id)
         owned.extend(i for i in self.instances.values() if i not in owned
                      and i.spec.isolation == "session"
                      and (user_id is None or i.admitted_user == user_id)

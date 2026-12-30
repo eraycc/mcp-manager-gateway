@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from ..database import ApiToken, SystemSetting, get_setting, invalidate_setting_cache
 from ..identity.access import admin_user, current_user, effective_mcp_ids, web_authorizer
 from ..mcp_oauth import policy as oauth_policy
+from .settings import apply_runtime_settings, normalize_bridge_settings, validate_patch
 from .translation import DEFAULT_TRANSLATION_CONFIG, normalize_translation_config
 from .updates import DEFAULT_AUTO_CHECK_INTERVAL_SECONDS, cached_update_status, ignore_update, update_status
 
@@ -272,65 +273,22 @@ async def ignore_update_status(request: Request, user=USER):
     return result
 
 
-def normalize_bridge_settings(values):
-    # Compatibility with the former interval=0 switch. Do not normalize PATCH
-    # input: new zero intervals must fail validation.
-    if type(values.get("bridge_heartbeat_seconds")) is int and values["bridge_heartbeat_seconds"] == 0:
-        return values | {"bridge_heartbeat_seconds": 90, "bridge_missed_heartbeats": 0}
-    return values
+async def read_settings(db):
+    async with db.session() as s:
+        rows = (await s.scalars(select(SystemSetting).where(SystemSetting.key.in_(list(DEFAULTS))))).all()
+    return normalize_bridge_settings(DEFAULTS | {r.key: r.value for r in rows})
 
 
 @router.get("/settings")
 async def settings(request: Request, user=ADMIN):
-    async with request.app.state.db.session() as s:
-        rows = (await s.scalars(select(SystemSetting).where(SystemSetting.key.in_(list(DEFAULTS))))).all()
-    return normalize_bridge_settings(DEFAULTS | {r.key: r.value for r in rows})
+    return await read_settings(request.app.state.db)
 
 
 @router.patch("/settings")
 async def update_settings(data: dict, request: Request, user=ADMIN):
     if set(data) - set(DEFAULTS):
         raise HTTPException(422, "Unknown system setting")
-    if "translation_config" in data:
-        try:
-            data["translation_config"] = normalize_translation_config(data["translation_config"])
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-    result = await settings(request, user) | data
-    try:
-        result["translation_config"] = normalize_translation_config(result["translation_config"])
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    for key in ("oauth_login_enabled", "oauth_registration_enabled", "registration_enabled", "token_auth_enabled", "refresh_enabled", "update_auto_check",
-                "embedded_resource.inject", "exposeNativeResources", "publishSkills", "publishMmgGuide"):
-        if not isinstance(result[key], bool):
-            raise HTTPException(422, key + " must be a boolean")
-    for key in ("jwt_days", "idle_seconds", "log_retention_days", "audit_log_retention_days"):
-        if not isinstance(result[key], (int, float)) or isinstance(result[key], bool) or result[key] < 0:
-            raise HTTPException(422, key + " must be nonnegative")
-    update_interval = result["update_check_interval_seconds"]
-    if type(update_interval) is not int or not 1 <= update_interval <= 2**31 - 1:
-        raise HTTPException(422, "update_check_interval_seconds must be an integer from 1 to 2147483647")
-    connection_ttl = result["connection_ttl_seconds"]
-    if type(connection_ttl) is not int or not 0 <= connection_ttl <= 2**31 - 1:
-        raise HTTPException(422, "connection_ttl_seconds must be an integer from 0 to 2147483647")
-    for key, minimum, maximum in (("bridge_heartbeat_seconds", 1, 86400), ("bridge_missed_heartbeats", 0, 100)):
-        if type(result[key]) is not int or not minimum <= result[key] <= maximum:
-            raise HTTPException(422, key + " must be an integer from " + str(minimum) + " to " + str(maximum))
-    threshold = result["startup_failure_threshold"]
-    if not isinstance(threshold, int) or isinstance(threshold, bool) or not 1 <= threshold <= 100:
-        raise HTTPException(422, "startup_failure_threshold must be an integer from 1 to 100")
-    if not isinstance(result["title"], str) or not 1 <= len(result["title"]) <= 128:
-        raise HTTPException(422, "Title must contain 1–128 characters")
-    if result["anonymous_scope_mode"] not in ("selected", "all") or not isinstance(result["anonymous_mcp_ids"], list):
-        raise HTTPException(422, "Invalid anonymous scope")
-    from ..cors import validate_hosts, validate_origins
-    validate_origins(result["cors_origins"])
-    result["allowed_hosts"] = validate_hosts(result["allowed_hosts"])
-    if "allowed_hosts" in data:
-        data["allowed_hosts"] = result["allowed_hosts"]
-    ZoneInfo(result["timezone"])
-    CronTrigger.from_crontab(result["refresh_cron"], timezone=result["timezone"])
+    validate_patch(await settings(request, user), data)
     native_resources_changed = False
     audit_changes = {}
     async with request.app.state.db.locked() as s:
@@ -356,22 +314,11 @@ async def update_settings(data: dict, request: Request, user=ADMIN):
                 s.add(SystemSetting(key=key, value=value))
     invalidate_setting_cache(request.app.state.db, data)
     await oauth_policy.disconnect(request.app.state, disconnected)
-    if "publishSkills" in data:
-        request.app.state.protocol.publish_skills = data["publishSkills"]
-    if "publishMmgGuide" in data:
-        request.app.state.protocol.publish_mmg_guide = data["publishMmgGuide"]
     if data.get("embedded_resource.inject") is False:
         # This global policy applies to every session, including idle clients.
         request.app.state.gateway.embedded.clear()
     result = await settings(request, user)
-    request.app.state.cors_origins = result["cors_origins"]
-    request.app.state.allowed_hosts = result["allowed_hosts"]
-    request.app.state.runtime.idle_seconds = result["idle_seconds"]
-    request.app.state.runtime.connection_ttl_seconds = result["connection_ttl_seconds"]
-    request.app.state.runtime.bridge_heartbeat_seconds = result["bridge_heartbeat_seconds"]
-    request.app.state.runtime.bridge_missed_heartbeats = result["bridge_missed_heartbeats"]
-    request.app.state.catalog.startup_failure_threshold = result["startup_failure_threshold"]
-    request.app.state.logs.timezone = ZoneInfo(result["timezone"])
+    apply_runtime_settings(request.app.state, result)
     request.app.state.refresh_next = None
     if {"log_retention_days", "audit_log_retention_days"} & data.keys():
         request.app.state.retention_next = 0
