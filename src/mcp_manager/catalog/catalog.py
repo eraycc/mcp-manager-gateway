@@ -638,14 +638,19 @@ class Catalog:
                 if self.on_cache_change:
                     await self.on_cache_change(server_id)
 
-    async def refresh_targets(self, server_id=None):
+    async def refresh_targets(self, server_id=None, *, snapshot=None):
         targets = []
         for row in await self.rows(ids=[server_id] if server_id else None):
             if row.mode == "disabled":
+                if snapshot is not None:
+                    snapshot["disabled"].append(row.name[:80])
                 continue
+            if snapshot is not None:
+                snapshot["names"][row.id] = row.name[:80]
             if row.isolation != "user":
                 targets.append({"server_id": row.id, "user_id": None})
                 continue
+            before = len(targets)
             owners = await self.credentials.owners(row.id)
             prefix = "oauth:" + row.id + ":"
             async with self.db.session() as session:
@@ -667,6 +672,8 @@ class Catalog:
                         )
                     ):
                         targets.append({"server_id": row.id, "user_id": owner})
+            if snapshot is not None and len(targets) == before:
+                snapshot["missing"] += 1
         return targets
 
     async def authorize_target(self, target):

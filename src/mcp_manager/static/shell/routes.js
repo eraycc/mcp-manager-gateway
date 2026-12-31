@@ -7,7 +7,6 @@ import { logs } from '../features/logs/calls.js';
 import { profile } from '../features/profile/profile.js';
 import { mcps } from '../features/services/list.js';
 import { proposals } from '../features/services/proposals.js';
-import { settings } from '../features/settings/settings.js';
 
 // The sidebar and route guard use the same page definitions.
 export const pages = [
@@ -40,7 +39,10 @@ export const pages = [
     symbol: 'settings',
     section: '账户与系统',
     adminOnly: true,
-    mount: settings,
+    async mount(main, signal, context) {
+      const { settings } = await import('../features/settings/settings.js');
+      if (!signal.aborted) settings(main, signal, context);
+    },
   },
 ];
 export function resolvePage(key, isAdmin) {

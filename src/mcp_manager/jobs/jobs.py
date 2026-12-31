@@ -4,9 +4,9 @@ import logging
 from collections import OrderedDict, defaultdict, deque
 from dataclasses import dataclass, field
 
+from ..core.errors import GatewayError
 from ..diagnostics import safe_diagnostic_error
 from ..paging import envelope_bytes
-from ..core.errors import GatewayError
 
 LOGGER = logging.getLogger(__name__)
 MAX_QUEUED_ITEMS = 1000
@@ -42,7 +42,7 @@ class Jobs:
         await self.store.interrupt_unfinished()
         self.workers = [asyncio.create_task(self._worker(), name=f"mmg-job-worker-{i}") for i in range(4)]
 
-    async def submit(self, action, items, operation, user_id=None, cancel_operation=None):
+    async def submit(self, action, items, operation, user_id=None, cancel_operation=None, *, on_created=None):
         if self.closing or not isinstance(items, list) or len(items) > MAX_QUEUED_ITEMS:
             raise GatewayError("busy", "Background work queue is full or closing")
         # Encode only bounded input, off the event loop; no Task per waiting item.
@@ -61,6 +61,8 @@ class Jobs:
             self.queued_bytes -= size
             raise
         identity = status["id"]
+        if on_created is not None:
+            await on_created(identity)
         future = asyncio.get_running_loop().create_future()
         # Consume unobserved exceptions without suppressing them for explicit awaiters.
         future.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)

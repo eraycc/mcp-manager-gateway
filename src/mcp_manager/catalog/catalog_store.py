@@ -251,7 +251,7 @@ class CatalogStore:
 
     async def _validate_scope(self, session, scope):
         row = await session.get(McpServer, scope.server_id, populate_existing=True, options=[load_only(
-            McpServer.id, McpServer.slug, McpServer.revision, McpServer.isolation, McpServer.mode
+            McpServer.id, McpServer.slug, McpServer.name, McpServer.revision, McpServer.isolation, McpServer.mode
         )])
         if not row or row.revision != scope.revision:
             raise GatewayError("revision_changed", "MCP configuration changed during catalog refresh")
@@ -586,7 +586,8 @@ class CatalogStore:
             head.pending_id = identity
             await session.flush()
         async with self.authority.locked() as primary:
-            await self._validate_scope(primary, expected_scope)
+            previous_health = None
+            published_server = await self._validate_scope(primary, expected_scope)
             control = await self._control(primary, expected_scope)
             refresh = (control.receipt or {}).get("refresh", {}) if control else {}
             if (not control or control.epoch != generation.control_epoch
@@ -600,6 +601,7 @@ class CatalogStore:
                 operation = current_operation.get()
                 receipt["refresh"] = dict(refresh, state="committed",
                                           operation_id=operation.identity if operation else None)
+                previous_health = control.health
                 control.health = {}
                 control.directory_sequence += 1
                 control.success_sequence += 1
@@ -610,6 +612,8 @@ class CatalogStore:
                         operation.ticket.update(success=control.success_sequence, fence=control.refresh_fence,
                                                 epoch=control.epoch)
         await self._materialize(identity, expected_scope)
+        if previous_health and getattr(self, "on_availability", None):
+            await self.on_availability(expected_scope, published_server.name, previous_health, {}, control.success_sequence)
         async with self.db.session() as session:
             result = generation_ref(await session.get(CatalogGeneration, identity))
         if self.on_publish:
