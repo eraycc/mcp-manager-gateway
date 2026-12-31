@@ -1,5 +1,8 @@
-import {button, el, toast, date} from '../../../core/dom.js';
-import {actions, check, chip, choice, dialog, grid, hint, input, invoke, label, reasons, request, stack} from './controls.js';
+import {button, el, toast} from '../../../core/dom.js';
+import {channelPicker} from './channel-picker.js';
+import {tabPanels} from '../../../core/navigation.js';
+import {api} from '../../../core/http.js';
+import {actions, check, chip, choice, dialog, grid, hint, input, invoke, label, request, stack} from './controls.js';
 
 export function documentOf(source){
   const {events,retention_days,max_batches,max_sends,failure_limit,expiry_minutes}=source;
@@ -10,111 +13,145 @@ function bound(object,key,item){
   item.oninput=()=>object[key]=item.type==='number'?Number(item.value):item.value;
   return item;
 }
-function template(source){
-  return stack(label('标题模板',bound(source,'title',input(source.title,{placeholder:'留空使用事件默认标题',maxlength:160}))),
-    label('正文模板',bound(source,'body',el('textarea',{rows:3,maxlength:3000,placeholder:'留空使用事件默认正文'},source.body))));
+function template(source,defaults){
+  const fallback=defaults?'留空恢复默认内容':'留空沿用事件模板';
+  const fields=stack(
+    label(defaults?'标题模板':'规则标题',bound(source,'title',input(source.title,{placeholder:fallback,maxlength:160}))),
+    label(defaults?'正文模板':'规则正文',bound(source,'body',el('textarea',{rows:3,maxlength:3000,placeholder:fallback},source.body))),
+  );
+  if(defaults)fields.prepend(actions(el('strong',{},'事件模板'),button('恢复默认模板',()=>{
+    Object.assign(source,defaults);
+    fields.querySelector('input').value=source.title;
+    fields.querySelector('textarea').value=source.body;
+    fields.dispatchEvent(new Event('input',{bubbles:true}));
+  }),hint('标题或正文留空时，保存后恢复对应的默认内容。')));
+  return fields;
 }
-function targets(ctx,setting){
-  const list=grid();
-  for(const row of ctx.rows){
-    list.append(check(row.name+' · '+row.id.slice(0,6),setting.targets.includes(row.id),v=>{
-      setting.targets=setting.targets.filter(x=>x!==row.id);
-      if(v)setting.targets.push(row.id);
-    }));
-  }
-  if(!ctx.rows.length)list.append(hint('还没有渠道，请先创建。'));
-  return list;
-}
-function subscriptions(ctx,event,title){
-  const root=stack(), members=grid(), counter=hint(''), note=hint('');
-  root.setAttribute('role','group');
-  root.setAttribute('aria-label',title+'的通知渠道');
-  const enabled=ctx.rows.filter(row=>row.enabled);
-  const auto=check('自动包含以后启用的渠道',event.all_channels,value=>{
-    choose(value ? [] : enabled.map(row=>row.id),value);
-  });
-  function choose(ids,all=false){
-    event.all_channels=all;
-    event.targets=ids;
-    ctx.dirty=true;
-    draw();
-  }
-  function draw(){
-    auto.querySelector('input').checked=event.all_channels;
-    const ids=event.all_channels?enabled.map(row=>row.id):event.targets;
-    const count=enabled.filter(row=>ids.includes(row.id)).length;
-    counter.textContent='已选 '+count+' / '+enabled.length+' 个已启用渠道';
-    note.textContent=event.all_channels?'自动订阅所有已启用渠道，包括今后新增并启用的渠道。':
-      count?'只发给勾选的渠道。已选渠道停用期间不发送，重新启用后恢复。':'未选择已启用渠道，本事件暂时不会发送。';
-    members.replaceChildren();
-    for(const row of ctx.rows){
-      const selected=ids.includes(row.id);
-      if(!row.enabled&&!selected)continue;
-      const name=row.name+' · '+ctx.types[row.type_id]+' · '+row.id.slice(0,6);
-      const option=check(name,selected,value=>{
-        const next=ids.filter(id=>id!==row.id);
-        if(value)next.push(row.id);
-        choose(next);
-        members.querySelectorAll('input').forEach(box=>{
-          if(box.getAttribute('aria-label')===name)box.focus();
-        });
-      });
-      if(!row.enabled)option.append(chip('suppressed','已停用'));
-      else if(row.paused)option.append(chip('failed','已熔断'));
-      members.append(option);
-    }
-    if(!ctx.rows.length)members.append(hint('还没有渠道，请先创建。'));
-    else if(!enabled.length)members.append(hint('请在通知渠道中启用至少一个渠道。'));
-  }
-  draw();
-  root.append(actions(el('strong',{},'接收渠道'),counter),
-    actions(button('全选当前已启用',()=>choose(enabled.map(row=>row.id))),
-      button('清空选择',()=>choose([])),auto),members,note);
-  return root;
+function editTargets(ctx,rule,refresh){
+  const pane=dialog('条件适用渠道',ctx.signal);
+  const copy=structuredClone(rule);
+  pane.body.append(channelPicker(ctx,copy,'条件适用渠道',true));
+  pane.foot.append(button('取消',pane.close),button('确定',()=>{
+    rule.targets=copy.targets;
+    pane.close();
+    refresh();
+  },'primary'));
 }
 
-function conditions(ctx,setting){
-  const list=stack();
-  const draw=()=>{
+function conditions(ctx,kind,setting){
+  const list=stack(), note=hint('');
+  const fields={
+    login:[['role','登录角色'],['method','登录方式'],['name','用户名']],
+    proposal:[['name','提议人用户名']],
+    mcp_invalidated:[['phase','故障阶段'],['name','服务名称'],['severity','级别']],
+    scheduled_refresh:[['severity','级别']],
+  }[kind];
+  const options={
+    role:[['admin','管理员'],['user','普通用户']],
+    method:[['密码','密码登录']],
+    phase:[['opened','失效'],['recovered','已恢复']],
+    severity:[['warning','警告'],['error','错误'],['success','恢复'],['info','正常']],
+  };
+  function matchValue(rule){
+    if(!options[rule.field])return bound(rule,'value',input(rule.value,{placeholder:'填写完整名称，精确匹配',maxlength:128}));
+    const select=choice(options[rule.field]);
+    if(!options[rule.field].some(([key])=>key===rule.value))select.add(new Option(rule.value,rule.value));
+    select.value=rule.value;
+    if(rule.field==='method'){
+      ctx.methods??=api('/oauth-identity-providers',{signal:ctx.signal}).then(data=>data.items)
+        .catch(()=>{ctx.methods=null;return [];});
+      ctx.methods.then(items=>{
+        for(const item of items){
+          const known=[...select.options].find(option=>option.value===item.slug);
+          if(known)known.textContent=item.name;
+          else select.add(new Option(item.name,item.slug));
+        }
+      });
+    }
+    return bound(rule,'value',select);
+  }
+  function draw(){
+    note.textContent=!setting.rules.length?'不设条件时，事件触发后发送给所有已订阅且启用的渠道。':
+      '按顺序为每个渠道匹配，首条命中生效。'+(setting.rules.some(r=>r.action==='send')
+        ? '有「仅发送」条件时，未匹配的消息不发送。':'只有「排除」条件时，其余消息照常发送。');
     list.replaceChildren();
     for(const [i,r] of setting.rules.entries()){
-      const field=choice([['name','对象名称'],['role','登录角色'],['phase','故障阶段'],['method','登录方式'],['severity','级别']],r.field);
-      const op=choice([['send','发送'],['suppress','抑制']],r.action);
+      const available=fields.some(([key])=>key===r.field)?fields:[...fields,[r.field,r.field]];
+      const field=choice(available,r.field);
+      const op=choice([['send','仅发送'],['suppress','排除']],r.action);
+      field.onchange=()=>{
+        r.field=field.value;
+        r.value=options[r.field]?.[0][0]??'';
+        draw();
+      };
+      op.onchange=()=>{r.action=op.value;draw();};
+      const up=button('上移',()=>{setting.rules.splice(i,1);setting.rules.splice(i-1,0,r);draw();});
+      up.disabled=!i;
       list.append(el('div',{class:'nt-section nt-stack'},
-        actions(el('strong',{},'规则 '+(i+1)),button('上移',()=>{if(i){setting.rules.splice(i,1);setting.rules.splice(i-1,0,r);draw();}}),
-          button('移除',()=>{setting.rules.splice(i,1);draw();})),
-        grid(label('匹配字段',bound(r,'field',field)),label('等于',bound(r,'value',input(r.value))),
-          label('动作',bound(r,'action',op))),hint('目标留空表示适用所有已订阅渠道'),targets(ctx,r),template(r)));
+        actions(el('strong',{},'条件 '+(i+1)),up,button('移除',()=>{setting.rules.splice(i,1);draw();})),
+        grid(label('匹配字段',field),label('等于',matchValue(r)),label('动作',op)),
+        actions(button('选择适用渠道',()=>editTargets(ctx,r,draw)),
+          hint(r.targets.length?'已限定 '+r.targets.length+' 个渠道':'适用全部订阅渠道')),
+        r.action==='send'?stack(hint('规则标题和正文分别覆盖事件模板，留空的部分沿用事件模板。'),template(r)):null));
     }
-  };
+  }
   draw();
-  return stack(hint('按顺序匹配，首条命中生效。角色可填 admin 或 user，故障阶段为 opened 或 recovered。'),
-    list,actions(button('添加条件',()=>{setting.rules.push({field:'role',value:'admin',action:'send',targets:[],title:'',body:''});draw();}),
-      label('未命中时',bound(setting,'unmatched',choice([['send','发送'],['suppress','抑制']],setting.unmatched)))));
+  return stack(actions(el('strong',{},'发送条件'),button('添加条件',()=>{
+    const field=fields[0][0];
+    setting.rules.push({field,value:options[field]?.[0][0]??'',action:'send',targets:[],title:'',body:''});
+    draw();
+  })),note,list);
 }
+
 export function rules(ctx) {
   const source=ctx.policy;
   const root=stack(),status=el('div',{role:'status'}),content=stack();
+  content.classList.add('nt-event-cards');
   let doc=ctx.editing || documentOf(source);
   function render(){
     ctx.editing=doc;
     content.replaceChildren();
     for(const [key,title] of Object.entries(source.labels)){
       const event=doc.events[key];
-      const members=subscriptions(ctx,event,title);
-      const switches=actions();
-      if(key==='scheduled_refresh')switches.append(check('每次刷新都发送',event.every,v=>event.every=v));
-      if(key==='mcp_invalidated')switches.append(check('同时通知恢复',event.recovery,v=>event.recovery=v));
-      if(key==='login')switches.append(check('包含脱敏 IP',event.include_ip,v=>event.include_ip=v));
-      const desc={login:'密码与已绑定的第三方登录',mcp_invalidated:'只在连续故障达阈值时提醒，手动停用除外',
+      const desc={login:'密码与已绑定的第三方登录',mcp_invalidated:'连续故障达到阈值时提醒，手动停用除外',
         proposal:'同一批次合并为一条',scheduled_refresh:'默认仅异常或恢复时提醒'};
+      const count=ctx.rows.filter(row=>row.enabled&&(event.all_channels||event.targets.includes(row.id))).length;
+      const open=()=>{
+        const value=structuredClone(event);
+        const pane=dialog('配置'+title,ctx.signal);
+        pane.node.classList.add('nt-event-editor');
+        const switches=actions();
+        if(key==='scheduled_refresh')switches.append(check('每次刷新都发送',value.every,v=>value.every=v));
+        if(key==='mcp_invalidated')switches.append(check('同时通知恢复',value.recovery,v=>value.recovery=v));
+        if(key==='login')switches.append(check('包含脱敏 IP',value.include_ip,v=>value.include_ip=v));
+        const cooldown=bound(value,'cooldown',input(value.cooldown,{type:'number',min:0,max:86400,required:''}));
+        const tabs=tabPanels([
+          ['channels','接收渠道',stack(channelPicker(ctx,value,title+'的通知渠道'))],
+          ['format','消息模板',stack(template(value,source.templates[key]),
+            hint('可用变量 '+source.variables.map(k=>'{{'+k+'}}').join(' ')),
+            grid(label('冷却时间（秒）',cooldown),switches))],
+          ['rules','发送条件',conditions(ctx,key,value)],
+        ],{key:'event_options',label:title+'的配置分类',persist:false});
+        pane.body.append(tabs);
+        pane.foot.append(hint('应用后请在事件列表保存策略。'),button('取消',pane.close),
+          button('应用配置',()=>{
+            if(!cooldown.checkValidity())return toast('冷却时间须为 0 到 86400 的整数','warning');
+            if(value.rules.some(rule=>!rule.value.trim()))return toast('请填写发送条件的匹配值','warning');
+            doc.events[key]=value;
+            ctx.dirty=true;
+            pane.close();
+            render();
+            status.textContent='已应用「'+title+'」配置，保存策略后生效。';
+          },'primary'));
+      };
       content.append(el('article',{class:'nt-section nt-stack'},
         el('div',{class:'nt-toolbar'},stack(el('strong',{},title),hint(desc[key])),
           check('开启'+title,event.enabled,v=>event.enabled=v)),
-        el('details',{},el('summary',{},'订阅范围、模板与路由 · '+event.rules.length+' 条条件'),
-          stack(members,switches,
-            label('冷却时间（秒）',bound(event,'cooldown',input(event.cooldown,{type:'number',min:0,max:86400}))),
-            hint('可用变量 '+source.variables.map(k=>'{{'+k+'}}').join(' ')),template(event),conditions(ctx,event)))));
+        el('div',{class:'nt-toolbar'},actions(
+          chip(count?'pending':'suppressed',(event.all_channels?'自动订阅 ':'已选 ')+count+' 个渠道'),
+          hint(event.rules.length?event.rules.length+' 条条件':'触发即发送'),
+          hint(event.cooldown?'冷却 '+event.cooldown+' 秒':'无冷却')),
+          button('配置',open))));
     }
     const limits={max_batches:'全局批次上限 / 分钟',max_sends:'全局投递上限 / 分钟',failure_limit:'连续失败熔断次数',
       retention_days:'记录保留天数',expiry_minutes:'排队有效期（分钟）'};
@@ -122,46 +159,62 @@ export function rules(ctx) {
       grid(...Object.entries(limits).map(([k,title])=>label(title,bound(doc,k,input(doc[k],{type:'number',min:1})))))));
   }
   render();
-  const save=action=>invoke(status,async()=>{
-    if(action==='publish'&&!confirm('发布当前事件策略？保存后对新事件生效。'))return;
-    const result=await request('/policy/'+action,action==='draft'?'PUT':'POST',{...doc,revision:source.revision});
-    source.revision=result.revision;
-    if(action==='draft'){source.draft=structuredClone(doc);toast('草稿已保存','success');return;}
-    ctx.editing=null;ctx.dirty=false;toast('策略已发布','success');await ctx.reload();
-  });
   content.oninput=()=>ctx.dirty=true;
+  const save=()=>invoke(status,async()=>{
+    const result=await request('/policy/publish','POST',{...doc,revision:source.revision});
+    source.revision=result.revision;
+    ctx.editing=null;
+    ctx.dirty=false;
+    toast('策略已保存并生效','success');
+    await ctx.reload();
+  });
   const history=async()=>{
-    const pane=dialog('策略版本',ctx.signal);
-    for(const item of await request('/policy/history')){
-      pane.body.append(el('div',{class:'nt-section'},actions(hint(date(item.created)),chip('pending',item.version.slice(0,8)),
-        button('载入编辑',()=>{doc=item.document;ctx.dirty=true;render();pane.close();})),
-        el('details',{},el('summary',{},'查看配置'),el('pre',{},JSON.stringify(item.document,null,2)))));
+    const pane=dialog('历史策略',ctx.signal);
+    const error=stack(),list=stack();
+    const limit=input(source.history_limit,{type:'number',min:1,max:100});
+    limit.classList.add('nt-history-limit');
+    let rows=[];
+    async function refresh(){
+      rows=await request('/policy/history','GET',undefined,ctx.signal);
+      list.replaceChildren();
+      for(const item of rows){
+        const use=button('载入编辑',()=>{
+          if(ctx.dirty&&!confirm('载入后将替换当前未保存的修改，继续吗？'))return;
+          doc=documentOf(item.document);
+          ctx.dirty=true;
+          render();
+          pane.close();
+          status.textContent='已载入 '+item.version.slice(0,8)+'，点击「保存策略」后才会生成新版本并生效。';
+        });
+        const remove=button('删除',()=>invoke(error,async()=>{
+          if(!confirm('确定删除这条历史策略？'))return;
+          const result=await request('/policy/history/'+item.version,'DELETE',{revision:source.revision});
+          source.revision=result.revision;
+          await refresh();
+        }),'danger');
+        const enabled=Object.keys(item.document.events).filter(key=>item.document.events[key].enabled);
+        list.append(el('div',{class:'nt-section nt-stack'},
+          el('div',{class:'nt-toolbar'},actions(el('strong',{},ctx.date(item.created)),
+            item.active?chip('accepted','当前生效策略'):null,hint(item.version.slice(0,8))),
+            actions(use,item.active?null:remove)),
+          hint(enabled.length?'已开启 '+enabled.map(key=>source.labels[key]).join('、'):'所有事件均已关闭'),
+          el('details',{},el('summary',{},'查看配置'),el('pre',{},JSON.stringify(item.document,null,2)))));
+      }
     }
+    const update=button('保存保留数量',()=>invoke(error,async()=>{
+      const value=limit.valueAsNumber;
+      if(!Number.isInteger(value)||value<1||value>100)throw new Error('请填写 1 至 100 的整数');
+      if(value<rows.length&&!confirm('这会删除最早的 '+(rows.length-value)+' 条历史策略，继续吗？'))return;
+      const result=await request('/policy/history','PUT',{revision:source.revision,history_limit:value});
+      Object.assign(source,result);
+      await refresh();
+      toast('保留数量已更新','success');
+    }));
+    pane.body.append(actions(label('最多保留策略数',limit),update),
+      hint('包含当前生效策略。超出数量时自动删除最早的历史策略，载入编辑不会立即生效。'),error,list);
+    await invoke(error,refresh);
   };
-  root.append(actions(hint('当前版本 '+source.version.slice(0,8)),button('版本历史',history),
-    button('载入草稿',()=>{if(!source.draft.events)return toast('还没有保存的草稿');doc=structuredClone(source.draft);render();ctx.dirty=true;})),
-    content,status,actions(button('模拟策略',()=>simulate(ctx,doc)),button('保存草稿',()=>save('draft')),
-      button('发布策略',()=>save('publish'),'primary')));
+  root.append(actions(hint('当前版本 '+source.version.slice(0,8)),button('历史策略',history)),
+    content,status,actions(button('保存策略',save,'primary')));
   return root;
-}
-
-export function simulate(ctx,doc){
-  const pane=dialog('模拟策略',ctx.signal),result=stack(),kind=choice(Object.entries(ctx.policy.labels));
-  const role=choice(['admin','user']),name=input(),method=input(),phase=choice(['opened','recovered']);
-  const severity=choice(['info','warning','error','success']);
-  pane.body.append(hint('使用合成数据预览。不会发送消息，也不消耗额度。实时冷却和限流由投递时决定。'),
-    grid(label('事件',kind),label('对象名称',name),label('登录角色',role),label('登录方式',method),
-      label('故障阶段',phase),label('级别',severity)),result);
-  pane.foot.append(button('运行模拟',()=>invoke(result,async()=>{
-    const facts={severity:severity.value};
-    if(name.value)facts.name=name.value;
-    if(kind.value==='login'){facts.role=role.value;facts.method=method.value||'密码';}
-    if(kind.value==='mcp_invalidated')facts.phase=phase.value;
-    const rows=await request('/simulate','POST',{kind:kind.value,facts,policy:doc});
-    if(!rows.length)result.append(hint('尚无可模拟的渠道。'));
-    for(const row of rows)result.append(el('div',{class:'nt-section'},
-      actions(el('strong',{},row.name),chip(row.reason?'suppressed':'accepted',row.reason?reasons[row.reason]:'拟发送'),
-        hint((row.rule?'规则 '+row.rule:'默认路由')+' · '+row.bytes+' B')),
-      el('pre',{},row.message.title+'\n'+row.message.content)));
-  }),'primary'));
 }

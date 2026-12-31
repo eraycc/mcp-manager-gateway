@@ -67,10 +67,28 @@ class Center:
             control = await s.get(m.Control, "default")
             if not control:
                 s.add(m.Policy(id="initial", document=self.current, created=now(), actor="system"))
-                s.add(m.Control(id="default", active="initial", draft={}, paused=False, revision=uid()))
+                s.add(m.Control(id="default", active="initial", paused=False, revision=uid()))
             else:
                 self.current = (await s.get(m.Policy, control.active)).document
+                await self.trim_history(s, control)
         self.worker = asyncio.create_task(self.run(), name="mmg-notifications")
+
+    async def trim_history(self, session, control):
+        p = self.m.Policy
+        await session.flush()
+        older = select(p.id).where(p.retired.is_(False), p.id != control.active).order_by(
+            p.created.desc(), p.id.desc()).offset(control.history_limit - 1)
+        for identity in await session.scalars(older):
+            (await session.get(p, identity)).retired = True
+        await self.purge_retired(session)
+
+    async def purge_retired(self, session):
+        # Pending work and valid manual retries must still render the original policy.
+        await session.flush()
+        p, e = self.m.Policy, self.m.Event
+        needed = select(e.id).where(e.version == p.id, (e.expires > now()) |
+                                    e.state.in_(("expanding", "pending"))).exists()
+        await session.execute(delete(p).where(p.retired.is_(True), ~needed).execution_options(synchronize_session=False))
 
     async def close(self):
         # A cancelled BEGIN IMMEDIATE may still acquire a SQLite write lock on its DB thread.
@@ -316,6 +334,7 @@ class Center:
     async def maintain(self):
         m, stamp = self.m, now()
         async with self.db.locked() as s:
+            await self.purge_retired(s)
             interrupted = (await s.scalars(select(m.Delivery).where(
                 m.Delivery.status == "sending", m.Delivery.started < stamp-timedelta(minutes=2)).limit(50))).all()
             for item in interrupted:

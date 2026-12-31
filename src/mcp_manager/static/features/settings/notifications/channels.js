@@ -1,9 +1,9 @@
-import {button, date, el, icon, toast} from '../../../core/dom.js';
+import {button, el, icon, toast} from '../../../core/dom.js';
 import {actions, check, chip, choice, dialog, feedback, grid, hint, input, invoke, label, pager, request, stack} from './controls.js';
 
 function editor(ctx, row, copy=false) {
   const saved = row && !copy;
-  const {body, foot, close} = dialog(saved?'编辑渠道':'新建渠道',ctx.signal);
+  const {body, foot, close, node} = dialog(saved?'编辑渠道':'新建渠道',ctx.signal);
   const type = choice([['','请选择渠道类型'],...ctx.providers.map(p=>[p.type_id,p.label])],row?.type_id);
   type.disabled=!!saved;
   const name = input(copy?row.name+' 副本':row?.name,{maxlength:80,placeholder:'例如 生产运维群'});
@@ -11,12 +11,27 @@ function editor(ctx, row, copy=false) {
   const retries=input(row?.retries??3,{type:'number',min:0,max:10});
   let enabled=saved && row.enabled, privateAllowed=saved && row.config.allow_private;
   const extra=stack(), status=el('div',{role:'status'});
-  const fields = new Map(), clear=new Set();
+  const fields = new Map(), sensitive = new Set(), edited = new Set();
   let reset=false;
   function draw() {
     const p = ctx.providers.find(v=>v.type_id===type.value);
-    extra.replaceChildren();status.replaceChildren();fields.clear();clear.clear();
+    extra.replaceChildren();status.replaceChildren();fields.clear();sensitive.clear();edited.clear();
     if(!p) return;
+    let visible = false;
+    const reveal = button('显示敏感字段', () => invoke(status, async () => {
+      const raw = !visible && saved && !reset
+        ? await request('/channels/'+row.id+'/reveal','POST',{revision:row.revision},ctx.signal) : {};
+      if (!node.open || type.value !== p.type_id || !extra.contains(reveal)) return;
+      visible = !visible;
+      reveal.querySelector('.button-label').textContent = visible ? '隐藏敏感字段' : '显示敏感字段';
+      reveal.setAttribute('aria-pressed', String(visible));
+      for (const key of sensitive) {
+        const control = fields.get(key);
+        if (!edited.has(key)) control.value = visible ? raw[key] || '' : '';
+        if (control.tagName === 'INPUT') control.type = visible ? 'text' : 'password';
+        else control.classList.toggle('nt-masked', !visible);
+      }
+    }));
     const c = row?.type_id===p.type_id ? row.config : {};
     const help=el('div',{class:'nt-note'},p.help,' ',p.help_url?
       el('a',{href:p.help_url,target:'_blank',rel:'noopener noreferrer'},'查看官方说明'):null);
@@ -27,11 +42,15 @@ function editor(ctx, row, copy=false) {
         el('textarea',{rows:3,spellcheck:'false',autocomplete:'off'}):
         input(secret?'':c[k],{type:secret?'password':'text',autocomplete:secret?'new-password':'off'});
       const has=secret&&saved&&row.has[k];
-      if(has) control.placeholder='已配置，留空保留';
+      if(has) control.placeholder='已配置，点击显示可查看原值';
+      if(secret) {
+        sensitive.add(k);
+        if(text) control.classList.add('nt-masked');
+        control.addEventListener('input', () => edited.add(k));
+      }
       fields.set(k,control);
-      const wrapper=label(title,control,has?'已加密保存，替换时请填写新值':null);
+      const wrapper=label(title,control,has?'未编辑时保留原值，编辑后留空将移除该值':null);
       if(required) wrapper.classList.add('nt-required');
-      if(has) wrapper.append(check('清除此值',false,v=>v?clear.add(k):clear.delete(k)));
       return wrapper;
     };
     for(const f of p.fields)values.append(field(f.key,f.label,f.secret,f.options,f.required));
@@ -53,7 +72,7 @@ function editor(ctx, row, copy=false) {
     options.append(check('允许访问内网目标',!!privateAllowed,v=>privateAllowed=v),
       hint('仅用于可信自建服务。变更端点需重填凭据，已排队的旧目标消息将被拦截。'));
     net.append(options);
-    extra.append(help,values,net);
+    extra.append(help,actions(reveal),values,net);
     if(saved) extra.append(check('无法解密时重置凭据并重新配置',reset,v=>reset=v));
   }
   type.onchange=draw;
@@ -63,10 +82,15 @@ function editor(ctx, row, copy=false) {
     check('启用渠道',!!enabled,v=>enabled=v)),extra,status);
   const payload=()=>{
     if(!type.value||!name.value.trim())throw new Error('请选择渠道类型并填写名称');
-    const config=Object.fromEntries([...fields].map(([key,control])=>[key,control.value]));
+    const config = {}, clear = [];
+    for (const [key, control] of fields) {
+      if (sensitive.has(key) && !edited.has(key)) continue;
+      if (sensitive.has(key) && saved && !control.value) clear.push(key);
+      else config[key] = control.value;
+    }
     config.allow_private=!!privateAllowed;
     return {id:saved?row.id:undefined,revision:saved?row.revision:undefined,name:name.value.trim(),type_id:type.value,
-      config,clear:[...clear],enabled:!!enabled,sort_order:Number(order.value),retries:Number(retries.value),reset};
+      config,clear,enabled:!!enabled,sort_order:Number(order.value),retries:Number(retries.value),reset};
   };
   foot.append(hint('测试会真实发送一条合成消息，不保存配置。'),
     button('测试发送',()=>invoke(status,async()=>{
@@ -147,7 +171,7 @@ export function channels(ctx) {
           stack(el('strong',{},row.name),hint(ctx.types[row.type_id]+' · '+row.id.slice(0,6)+' · 重试 '+row.retries+' 次'))),
         stack(actions(chip(row.enabled?'accepted':'suppressed',row.enabled?'已启用':'已停用'),
           row.paused?chip('failed','已熔断'):null,row.failures?hint('连续失败 '+row.failures+' 次'):null),
-          hint(tested.at?'最近测试 '+statusesLabel(tested)+' · '+date(tested.at):'尚未测试')),
+          hint(tested.at?'最近测试 '+statusesLabel(tested)+' · '+ctx.date(tested.at):'尚未测试')),
         actions(button('测试',()=>operation('测试',[row])),button('编辑',()=>editor(ctx,row)),
           button(row.enabled?'停用':'启用',()=>operation(row.enabled?'停用':'启用',[row])),
           button('复制',()=>editor(ctx,row,true)),button('删除',()=>operation('删除',[row]),'danger'))));

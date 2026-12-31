@@ -1,4 +1,4 @@
-import {button, date, el, loading, toast} from '../../../core/dom.js';
+import {button, el, loading, toast} from '../../../core/dom.js';
 import {lazyTabPanels} from '../../../core/lazy-tabs.js';
 import {actions,chip,hint,invoke,request,stack} from './controls.js';
 
@@ -29,6 +29,10 @@ export function notificationSettings(signal){
         throw new Error('其他管理员已修改策略，请保存本地内容后刷新页面。');
       }
       if(!ctx.dirty)ctx.editing=null;
+      const clock = new Intl.DateTimeFormat('zh-CN', {
+        timeZone: health.timezone, dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+      });
+      ctx.date = value => value ? clock.format(new Date(value)) : '—';
       Object.assign(ctx,{providers,policy,rows,health,types:Object.fromEntries(providers.map(p=>[p.type_id,p.label]))});
       draw();
     });
@@ -54,19 +58,15 @@ export function notificationSettings(signal){
       ['rules','事件与路由',async () => (await import('./rules.js')).rules(ctx)],
       ['records','消息记录',async () => (await import('./records.js')).records(ctx), {refresh:true}],
     ], {key:'notify_tab',label:'通知管理分类',signal});
-    const simulate = async () => {
-      const rules = await import('./rules.js');
-      if(!signal.aborted) rules.simulate(ctx,ctx.editing||undefined);
-    };
     const issues=[];
     if(health.circuits)issues.push(health.circuits+' 个渠道已熔断，测试成功后恢复');
     if(health.errors)issues.push('后台异常 '+health.errors+' 次，请检查服务日志');
-    if(health.oldest)issues.push('最早积压 '+date(health.oldest));
+    if(health.oldest)issues.push('最早积压 '+ctx.date(health.oldest));
     if(health.heartbeat&&Date.now()-Date.parse(health.heartbeat)>90000)issues.push('队列心跳已过期');
     panel.replaceChildren(el('div',{class:'nt-toolbar'},
       stack(actions(el('h2',{},'通知管理'),chip(paused?'partial':'accepted',paused?'已暂停':'运行中')),
-        hint('队列心跳 '+date(health.heartbeat)+' · 开启事件并启用渠道后才会推送')),
-      actions(button('刷新',reload),button('模拟策略',simulate),
+        hint('队列心跳 '+ctx.date(health.heartbeat)+' · '+health.timezone)),
+      actions(button('刷新',reload),
         button(paused?'恢复推送':'暂停推送',pause,paused?'primary':''))),
       stats,...(issues.length?[el('div',{class:'nt-note',role:'status'},issues.join(' · '))]:[]),tabs);
   }

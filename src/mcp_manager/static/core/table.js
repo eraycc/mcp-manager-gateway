@@ -369,7 +369,7 @@ export function enableTableDragging() {
       )
     )
       return;
-    const node = e.target.closest('.table-scroll');
+    const node = e.target.closest('.table-scroll, .tabs[data-scroll-tabs]');
     if (!node || node.scrollWidth <= node.clientWidth) return;
     drag = { node, id: e.pointerId, x: e.clientX, y: e.clientY, left: node.scrollLeft, active: false };
     suppress = null;
