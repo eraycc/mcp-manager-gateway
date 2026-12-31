@@ -104,7 +104,7 @@ async def test_unsaved_channel_test_does_not_persist(db_app):
     assert (await client.get(ROOT + "/events")).json()["total"] == 0
 
 
-async def test_preview_pause_revision_and_removal(db_app):
+async def test_reveal_pause_revision_and_removal(db_app):
     client = db_app.web
     policy = (await client.get(ROOT + "/policy")).json()
     assert (await client.post(ROOT + "/pause", json=policy)).status_code == 200
@@ -118,10 +118,16 @@ async def test_preview_pause_revision_and_removal(db_app):
     assert (await client.patch(path, json=update)).status_code == 422
     assert (await client.patch(path, json={"revision":"stale"})).status_code == 409
     assert "private-test" not in (await client.get(path)).text
-    sim = (await client.post(ROOT + "/simulate", json={"kind":"proposal"})).json()
-    assert sim[0]["reason"] == "disabled"
+    assert (await client.post(ROOT + "/simulate", json={})).status_code in (404, 405)
+    assert (await client.post(path + "/reveal", json={"revision":"stale"})).status_code == 409
+    exposed = await client.post(path + "/reveal", json={"revision": channel["revision"]})
+    assert exposed.status_code == 200 and "no-store" in exposed.headers["cache-control"]
+    assert exposed.json()["secret"] == "private-test"
+    logs = await client.get("/api/v1/audit-logs", params={"action": "notification.channel.reveal"})
+    assert logs.json()["total"] == 1 and "private-test" not in logs.text
     assert (await client.get(ROOT + "/events")).json()["total"] == 0
     client.headers.pop("X-CSRF-Token")
+    assert (await client.post(path + "/reveal", json=update)).status_code == 403
     assert (await client.request("DELETE",path,json=update)).status_code == 403
 
 
@@ -307,3 +313,91 @@ async def test_event_channels_exclude_disabled_and_future_targets(db_app):
         ("first", "login"), ("first", "proposal"), ("first", "scheduled_refresh"),
         ("second", "proposal"), ("second", "scheduled_refresh"), ("third", "scheduled_refresh"),
     ]
+
+
+async def test_history_limits_protect_active_and_restore(db_app):
+    client = db_app.web
+    path = ROOT + "/policy"
+    config = (await client.get(path)).json()
+    assert config["history_limit"] == 3 and "draft" not in config
+    assert (await client.put(path + "/draft", json={})).status_code in (404, 405)
+    for event in config["events"].values():
+        assert event["title"] and event["body"] and "{{time}}" in event["body"]
+        assert "unmatched" not in event
+    versions = []
+    for n in range(4):
+        config["events"]["login"].update(title="", body="", cooldown=n)
+        saved = await client.post(path + "/publish", json=config)
+        assert saved.status_code == 200
+        config = (await client.get(path)).json()
+        assert config["events"]["login"]["body"] == config["templates"]["login"]["body"]
+        versions.append(config["version"])
+    history = (await client.get(path + "/history")).json()
+    assert [v["version"] for v in history] == versions[:0:-1]
+    assert history[0]["active"] and not history[1]["active"]
+    stale = {"revision": config["revision"]}
+    assert (await client.request("DELETE", path + "/history/" + versions[-1], json=stale)).status_code == 409
+    result = await client.request("DELETE", path + "/history/" + versions[1], json=stale)
+    assert result.status_code == 200
+    assert (await client.put(path + "/history", json=dict(stale, history_limit=1))).status_code == 409
+    revision = result.json()["revision"]
+    assert (await client.put(path + "/history", json={"revision": revision, "history_limit": 0})).status_code == 422
+    result = await client.put(path + "/history", json={"revision": revision, "history_limit": 1})
+    assert result.status_code == 200
+    restored = dict(history[1]["document"], revision=result.json()["revision"])
+    assert (await client.post(path + "/publish", json=restored)).status_code == 200
+    [active] = (await client.get(path + "/history")).json()
+    assert active["active"] and active["version"] not in versions
+    assert active["document"]["events"]["login"]["cooldown"] == 2
+
+
+def test_rule_filter_and_template_precedence():
+    from datetime import UTC, datetime
+
+    from mcp_manager.operations.notifications import policy
+
+    config = policy.defaults()
+    setting = config["events"]["login"]
+    setting.update(enabled=True, title="Event", body="Hello {{name}}")
+    assert not policy.decide(setting, "a", {"role": "user"})[0]
+    setting["rules"] = [{"field": "role", "value": "admin", "action": "send", "title": "Admin"}]
+    setting = policy.validate(config)["events"]["login"]
+    assert policy.decide(setting, "a", {"role": "user"})[0] == "rule"
+    reason, rule = policy.decide(setting, "a", {"role": "admin"})
+    assert not reason and rule["title"] == "Admin" and rule["body"] == "Hello {{name}}"
+    stamp = datetime(2026, 1, 1, 19, tzinfo=UTC)
+    message = policy.render("login", {"name": "Alex"}, rule, stamp, "Asia/Shanghai", "")
+    assert message["timestamp"] == "2026-01-02T03:00:00+08:00"
+    setting["rules"][0]["action"] = "suppress"
+    assert policy.decide(setting, "a", {"role": "admin"})[0] == "rule"
+    assert not policy.decide(setting, "a", {"role": "user"})[0]
+
+
+async def test_notification_local_time_and_filters(db_app):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from mcp_manager.database import now, set_setting
+
+    client = db_app.web
+    await set_setting(db_app.db, "timezone", "Asia/Tokyo")
+    assert (await client.get(ROOT + "/health")).json()["timezone"] == "Asia/Tokyo"
+    channel = (await client.post(ROOT + "/channels", json={
+        "type_id": "webhook", "name": "test", "enabled": True, "config": {"url": "https://example.org"}})).json()
+    center = db_app.app.state.notifications
+
+    async def send(row, message, identity):
+        assert datetime.fromisoformat(message["timestamp"]).utcoffset() == timedelta(hours=9)
+        return {"status": "accepted"}
+
+    center.send = send
+    result = await client.post(ROOT + "/channels/" + channel["id"] + "/test", json={"revision": channel["revision"]})
+    assert result.json()["at"].endswith("+09:00")
+    doc = (await client.get(ROOT + "/policy")).json()
+    doc["events"]["login"]["enabled"] = True
+    await client.post(ROOT + "/policy/publish", json=doc)
+    local = now().astimezone(ZoneInfo("Asia/Tokyo")).replace(tzinfo=None)
+    await center.emit("login", "tz", {"name": "Demo"})
+    for offset, count in ((-1, 1), (1, 0)):
+        params = {"from": (local + timedelta(minutes=offset)).isoformat()}
+        assert (await client.get(ROOT + "/events", params=params)).json()["total"] == count

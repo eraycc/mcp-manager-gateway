@@ -8,13 +8,24 @@ export function navigate(name, params = {}) {
   const p = params instanceof URLSearchParams ? params : new URLSearchParams(params);
   location.hash = '/' + name + (p.size ? '?' + p : '');
 }
-export function tabPanels(entries, { key = 'tab', label = '选项卡', onChange = () => {} } = {}) {
+export function tabPanels(entries, { key = 'tab', label = '选项卡', persist = true, onChange = () => {} } = {}) {
   const root = el('div'),
     tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': label }),
     panels = el('div');
-  let current = route().params.get(key) || entries[0][0];
+  let current = (persist && route().params.get(key)) || entries[0][0];
   if (!entries.some((x) => x[0] === current)) current = entries[0][0];
   const buttons = [];
+  const scrollable = key === 'settings_tab' || key === 'notify_tab';
+  if (scrollable) {
+    tabs.dataset.scrollTabs = '';
+    tabs.addEventListener('wheel', (event) => {
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const before = tabs.scrollLeft;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? tabs.clientWidth : 1;
+      tabs.scrollLeft += event.deltaY * unit;
+      if (tabs.scrollLeft !== before) event.preventDefault();
+    }, { passive: false });
+  }
   const activate = (id, focus = false) => {
     current = id;
     entries.forEach(([k, , node], i) => {
@@ -24,13 +35,23 @@ export function tabPanels(entries, { key = 'tab', label = '选项卡', onChange 
       buttons[i].classList.toggle('active', k === id);
       if (k === id && focus) buttons[i].focus();
     });
-    const r = route();
-    r.params.set(key, id);
-    history.replaceState(null, '', '#/' + r.name + '?' + r.params);
+    if (persist) {
+      const r = route();
+      r.params.set(key, id);
+      history.replaceState(null, '', '#/' + r.name + '?' + r.params);
+    }
+    if (scrollable) requestAnimationFrame(() => {
+      if (!tabs.isConnected || current !== id) return;
+      const item = tabs.querySelector('.active').getBoundingClientRect();
+      const view = tabs.getBoundingClientRect();
+      if (item.right > view.right) tabs.scrollLeft += item.right - view.right;
+      else if (item.left < view.left) tabs.scrollLeft += item.left - view.left;
+    });
     onChange(id);
   };
   entries.forEach(([id, name, node], i) => {
     const b = button(name, () => activate(id));
+    if (scrollable) b.dataset.tableDragStart = '';
     b.id = key + '-tab-' + id;
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-controls', key + '-panel-' + id);

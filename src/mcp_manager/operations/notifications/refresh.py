@@ -101,7 +101,7 @@ class RefreshObserver:
                 context["recovered"] = True
             rule = center.current["events"]["scheduled_refresh"]
             # Failure runs need an edge as well, since Jobs stores only the diagnostic for a failed item.
-            if not rule["rules"] and rule["unmatched"] == "send":
+            if not rule["rules"]:
                 skip = None if rule["all_channels"] else rule["targets"]
         if skip is not None:
             await center.emit("mcp_invalidated", source, facts, skip=skip)

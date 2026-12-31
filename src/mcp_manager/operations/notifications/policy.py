@@ -1,4 +1,4 @@
-"""Deterministic formatting and routing shared by preview and dispatch."""
+"""Deterministic formatting and routing for notification delivery."""
 import re
 from zoneinfo import ZoneInfo
 
@@ -6,12 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 TITLES = {"login": "登录成功", "proposal": "提议待审批", "scheduled_refresh": "定时刷新",
           "mcp_invalidated": "MCP 失效与恢复"}
-SAMPLES = {
-    "login": {"name": "管理员", "role": "admin", "method": "密码", "ip": "192.0.*.*"},
-    "proposal": {"name": "管理员", "count": 2, "details": "文档检索、工单服务"},
-    "scheduled_refresh": {"count": 3, "details": "成功 1，失败 1，恢复 1，手动禁用 0", "severity": "warning"},
-    "mcp_invalidated": {"name": "工单服务", "phase": "opened", "count": 3, "severity": "error",
-                        "details": "连续失败 3 次，阈值 3，连接失败"},
+TEMPLATES = {
+    kind: {"title": "MMG · {{event}} {{name}}", "body": body + "\n{{time}}\n{{url}}"}
+    for kind, body in {
+        "login": "登录方式 {{method}}  {{ip}}",
+        "proposal": "新增 {{count}} 条待审批提议\n{{details}}",
+        "scheduled_refresh": "{{details}}",
+        "mcp_invalidated": "{{details}}",
+    }.items()
 }
 VARIABLES = ("name", "method", "ip", "role", "count", "details", "event", "phase", "severity", "time", "url")
 
@@ -40,7 +42,6 @@ class Setting(Schema):
     every: bool = False
     include_ip: bool = True
     rules: list[Rule] = Field(default_factory=list, max_length=50)
-    unmatched: str = "send"
 
 
 class Policy(Schema):
@@ -67,6 +68,19 @@ def interpolate(text, fields):
     return re.sub(r"\{\{(\w+)\}\}", replace, text)
 
 
+def resolved(document):
+    # Pre-0017 records used empty strings for templates and an explicit fallback.
+    events = {}
+    for kind, config in document["events"].items():
+        event = dict(config)
+        event.pop("unmatched", None)
+        for key, default in TEMPLATES[kind].items():
+            if not event[key].strip():
+                event[key] = default
+        events[kind] = event
+    return dict(document, events=events)
+
+
 def validate(document):
     try:
         policy = Policy.model_validate(document)
@@ -77,11 +91,12 @@ def validate(document):
     for event in policy.events.values():
         for source in [event, *event.rules]:
             interpolate(source.title + source.body, dict.fromkeys(VARIABLES, ""))
-        if event.unmatched not in ("send", "suppress") or any(
-                r.action not in ("send", "suppress") or r.field not in ("name", "role", "method", "phase", "severity")
-                for r in event.rules):
-            raise ValueError("请检查路由条件")
-    return policy.model_dump()
+        for rule in event.rules:
+            rule.value = rule.value.strip()
+            if (not rule.value or rule.action not in ("send", "suppress")
+                    or rule.field not in ("name", "role", "method", "phase", "severity")):
+                raise ValueError("请选择路由条件并填写匹配值")
+    return resolved(policy.model_dump())
 
 
 def decide(event, target, facts):
@@ -94,10 +109,13 @@ def decide(event, target, facts):
     for i, rule in enumerate(event["rules"]):
         if rule["targets"] and target not in rule["targets"]:
             continue
-        if facts.get(rule["field"]) == rule["value"]:
+        value = facts.get(rule["field"], "info" if rule["field"] == "severity" else None)
+        if value == rule["value"]:
             return ("rule" if rule["action"] == "suppress" else ""), dict(
                 event, title=rule["title"] or event["title"], body=rule["body"] or event["body"], rule=i+1)
-    return ("rule" if event["unmatched"] == "suppress" else ""), event
+    # A send rule is an allowlist across the event's subscriptions. Exclusions alone are a denylist.
+    limited = any(rule["action"] == "send" for rule in event["rules"])
+    return ("rule" if limited else ""), event
 
 
 def render(kind, facts, settings, stamp, timezone, url):
@@ -109,10 +127,7 @@ def render(kind, facts, settings, stamp, timezone, url):
                   url=url, severity=facts.get("severity", "info"))
     if not settings["include_ip"]:
         fields["ip"] = ""
-    title = settings["title"] or "MMG · {{event}} {{name}}"
-    template = settings["body"] or {
-        "login": "登录方式 {{method}}  {{ip}}",
-        "proposal": "新增 {{count}} 条待审批提议\n{{details}}",
-    }.get(kind, "{{details}}") + "\n{{time}}\n{{url}}"
+    title = settings["title"] or TEMPLATES[kind]["title"]
+    template = settings["body"] or TEMPLATES[kind]["body"]
     return {"title": interpolate(title, fields).strip()[:200], "content": interpolate(template, fields).strip()[:8192],
-                "event_type": kind, "severity": fields["severity"], "timestamp": stamp.isoformat()}
+                "event_type": kind, "severity": fields["severity"], "timestamp": stamp.astimezone(ZoneInfo(timezone)).isoformat()}

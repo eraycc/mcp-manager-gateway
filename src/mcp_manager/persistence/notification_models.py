@@ -32,6 +32,7 @@ class Policy(Base):
     document = Column(JSON, nullable=False)
     created = Column(UTCDateTime(), nullable=False)
     actor = Column(String(36), nullable=False)
+    retired = Column(Boolean, nullable=False, default=False, server_default="0")
     __table_args__ = (
         Index("ix_nt_policies_0", created),
     )
@@ -41,7 +42,7 @@ class Control(Base):
     __tablename__ = "notification_control"
     id = Column(String(36), primary_key=True)
     active = Column(String(36), nullable=False)
-    draft = Column(JSON, nullable=False)
+    history_limit = Column(Integer, nullable=False, default=3, server_default="3")
     paused = Column(Boolean, nullable=False)
     revision = Column(String(36), nullable=False)
 
