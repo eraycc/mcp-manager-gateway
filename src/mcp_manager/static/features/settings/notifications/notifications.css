@@ -1,0 +1,57 @@
+.nt-root, .nt-dialog { min-width: 0; overflow-wrap: anywhere; }
+.nt-root { padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.nt-root [hidden], .nt-dialog [hidden] { display: none !important; }
+.nt-root h2, .nt-dialog h2 { margin: 0; font-size: 18px; }
+.nt-stack, .nt-field { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.nt-stack:empty { display: none; }
+.nt-field { gap: 6px; align-content: start; }
+.nt-field input, .nt-field textarea, .nt-field select { width: 100%; min-width: 0; }
+.nt-required > span:first-child::after { content: " *"; color: var(--danger); }
+.nt-actions, .nt-toolbar, .nt-check { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.nt-toolbar { justify-content: space-between; gap: 12px; }
+.nt-check { cursor: pointer; min-height: 38px; flex-direction: row; }
+.nt-check input { width: 17px; height: 17px; accent-color: var(--accent); }
+.nt-hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+.nt-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: var(--subtle); padding: 16px 0; border-radius: 8px; row-gap: 12px; }
+.nt-stats > div { display: grid; gap: 4px; padding: 0 18px; border-inline-start: 1px solid var(--line); }
+.nt-stats strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.nt-stats > div:first-child { border: 0; }
+.nt-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(235px,100%),1fr)); align-items: start; gap: 16px; min-width: 0; }
+.nt-grid > * { min-width: 0; }
+.nt-dialog { width: 690px; color: var(--ink); }
+.nt-dialog[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; max-height: 92dvh; }
+.nt-dialog > .nt-actions { border-top: 1px solid var(--line); padding: 14px 20px; justify-content: flex-end; }
+.nt-section, .nt-row { border: 1px solid var(--line); padding: 16px; min-width: 0; border-radius: 8px; }
+.nt-section summary, .nt-root summary { cursor: pointer; color: var(--accent); font-weight: 550; }
+.nt-section details[open] > summary, details.nt-section[open] > summary { margin-bottom: 16px; }
+.nt-note { font-size: 13px; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--hover); }
+.nt-row { display:grid; grid-template-columns: minmax(150px,1fr) minmax(160px,1fr) auto; gap: 12px; align-items: center; transition: border-color var(--motion-fast); }
+.nt-row:hover { border-color: var(--control); }
+.nt-row > .nt-stack, .nt-row .nt-actions .nt-stack { gap: 4px; }
+.nt-row > .nt-actions:last-child { justify-content: flex-end; }
+.nt-chip, .nt-order { display:inline-flex; font-variant-numeric: tabular-nums; align-items:center; padding: 3px 9px; font-size: 12px; color: var(--muted); background: var(--subtle); border-radius: 12px; font-weight: 600; }
+.nt-order { border-radius: 4px; }
+.nt-failed { color: var(--danger); }
+.nt-accepted { color: var(--good); }
+.nt-pending, .nt-sending, .nt-expanding { color: var(--accent); }
+.nt-partial, .nt-unknown { color: var(--warning); }
+.nt-chip { background: color-mix(in srgb,currentColor 9%,var(--panel)); }
+.nt-empty { display:grid; justify-items:center; text-align:center; gap:10px; padding:46px 16px; border:1px dashed var(--control); border-radius:8px; }
+.nt-empty svg { width: 36px; height: 36px; color:var(--accent); }
+.nt-dialog pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--subtle); color:var(--ink); padding:12px; font:inherit; }
+.nt-root .tabs { flex-wrap: wrap; margin-bottom: 16px; }
+.nt-root button:focus-visible, .nt-dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media(max-width:1100px) {
+  .nt-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .nt-row > .nt-actions:last-child { grid-column: 1/-1; justify-content: flex-start; }
+}
+@media(max-width:680px) {
+  .nt-root { padding: 10px; }
+  .nt-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .nt-row { grid-template-columns: minmax(0,1fr); }
+  .nt-dialog .dialog-body { padding: 14px; }
+  .nt-root button, .nt-dialog button, .nt-check { min-height: 44px; }
+  .nt-section, .nt-row { padding: 12px; }
+  .nt-root .tabs button { padding-inline: 8px; }
+}
+@media(prefers-reduced-motion:reduce) { .nt-row { transition:none; } }

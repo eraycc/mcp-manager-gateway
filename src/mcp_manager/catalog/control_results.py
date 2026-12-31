@@ -7,11 +7,11 @@ from fastapi import HTTPException
 from jsonschema import ValidationError
 from sqlalchemy.orm import load_only
 
+from ..core.blocking import run_blocking
+from ..core.errors import GatewayError
 from ..core.services import catalog_owner
 from ..database import McpServer, now
 from ..diagnostics import safe_gateway_error
-from ..core.errors import GatewayError
-from ..core.blocking import run_blocking
 
 current_operation = ContextVar("catalog_operation", default=None)
 
@@ -123,6 +123,7 @@ async def record_result(catalog, row, user_id=None, *, error=None, kind="call",
             completed = completed[-256:]
         receipt["completed"] = completed
         health = dict(control.health or {})
+        previous_health = health.copy()
         projection_unchanged = candidate and clean_health(health)
         own_publication = receipt.get("refresh", {}).get("operation_id") == operation_id and operation_id is not None
         if error is None:
@@ -164,6 +165,9 @@ async def record_result(catalog, row, user_id=None, *, error=None, kind="call",
     if operation is not None:
         operation.success_version = version
     catalog._remember_health(scope, health)
+    if (previous_health.get("invalidated") != health.get("invalidated")
+            and getattr(catalog, "on_availability", None)):
+        await catalog.on_availability(scope, row.name, previous_health, health, sequence)
     if projection_unchanged:
         # The primary success sequence and bounded completion receipt are
         # committed even on this path. Only the unchanged disposable view is

@@ -2,11 +2,8 @@ import { button, el, toast } from '../../core/dom.js';
 import { check, field } from '../../core/forms.js';
 import { api } from '../../core/http.js';
 
-export async function embeddingSettings(signal) {
-  const [saved, system] = await Promise.all([
-    api('/settings/embedding', { signal }),
-    api('/settings', { signal }),
-  ]);
+export async function embeddingSettings(signal, system) {
+  const saved = await api('/settings/embedding', { signal });
   const card = el(
     'section',
     { class: 'card stack' },

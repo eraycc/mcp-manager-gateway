@@ -1,0 +1,88 @@
+"""Exercise the administrator UI with a synthetic receiver."""
+import asyncio
+import os
+
+from playwright.async_api import async_playwright, expect
+
+from browser.test_browser_profile_settings import login
+
+pytest_plugins = ("browser.test_browser_profile_settings",)
+
+
+async def test_notification_management(running_gateway):
+    app, _, url, _, _ = running_gateway
+    calls = []
+
+    async def deliver(channel, message, identity):
+        calls.append(channel.name)
+        return {"status": "failed", "reason": "auth", "message": "请检查令牌", "http_status": 403}
+    app.state.notifications.send = deliver
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_default_timeout(6000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        paths = []
+        page.on("request", lambda r: paths.append(r.url.split("?")[0]))
+        await login(page, url)
+        await page.goto(url + "/#/settings")
+        await page.get_by_role("tab", name="通知管理", exact=True).click()
+        await expect(page.get_by_role("button", name="保存设置", exact=True)).to_be_hidden()
+        await page.get_by_role("button", name="新建渠道", exact=True).click()
+        assert not any(path.endswith(("/notifications/rules.js", "/notifications/records.js")) for path in paths)
+        dialog = page.get_by_role("dialog")
+        await dialog.get_by_label("渠道类型").select_option("webhook")
+        await dialog.get_by_label("渠道名称").fill("运维组")
+        await dialog.get_by_label("目标地址").fill("https://example.org/sensitive")
+        await dialog.get_by_label("排序序号").fill("-5")
+        await dialog.get_by_role("button", name="测试发送").click()
+        await expect(dialog.get_by_text("请检查令牌", exact=False)).to_be_visible()
+        await dialog.get_by_role("button", name="保存渠道").click()
+        await expect(dialog).to_have_count(0)
+        paths.clear()
+        await page.reload()
+        await expect(page.get_by_text("运维组", exact=True)).to_be_visible()
+        assert not any(path.endswith(("/api/v1/settings", "/api/v1/about", "/mcp-oauth-settings.js",
+                                     "/identity-settings.js", "/notifications/records.js")) for path in paths)
+        assert "example.org/sensitive" not in await page.content()
+        await page.get_by_label("选择 运维组", exact=True).check()
+        page.on("dialog", lambda d: asyncio.create_task(d.accept()))
+        await page.get_by_role("button", name="批量测试").click()
+        await expect(page.get_by_text("请检查令牌", exact=False).first).to_be_visible()
+        assert calls == ["运维组", "运维组"]
+        await page.keyboard.press("Escape")
+        await page.set_viewport_size({"width": 375, "height": 810})
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        await page.set_viewport_size({"width": 1280, "height": 900})
+        await page.get_by_role("tab", name="通知渠道").click()
+        async with page.expect_response(lambda r: r.request.method == "PATCH" and "/channels/" in r.url) as changed:
+            await page.get_by_role("button",name="启用",exact=True).click()
+        assert (await changed.value).ok
+        await expect(page.get_by_text("已启用",exact=True)).to_be_visible()
+        await page.get_by_role("tab", name="事件与路由").click()
+        section = page.locator("article").filter(has=page.get_by_label("开启登录成功"))
+        await section.locator("summary").first.click()
+        group = section.get_by_role("group", name="登录成功的通知渠道")
+        await group.get_by_role("button", name="清空选择").click()
+        await expect(group.get_by_text("已选 0 / 1 个已启用渠道")).to_be_visible()
+        await group.get_by_role("button", name="全选当前已启用").click()
+        await expect(group.get_by_label("自动包含以后启用的渠道")).not_to_be_checked()
+        await expect(group.get_by_label("运维组", exact=False)).to_be_checked()
+        await page.get_by_label("开启登录成功").check()
+        async with page.expect_response(lambda response: response.url.endswith("/policy/publish")) as saved:
+            await page.get_by_role("button", name="发布策略").click()
+        assert (await saved.value).ok
+        await app.state.notifications.emit("login","ui-sample",{"name":"Sample","method":"密码"})
+        for _ in range(80):
+            if len(calls) >= 3:
+                break
+            await asyncio.sleep(.05)
+        await page.get_by_role("tab", name="消息记录").click()
+        await page.get_by_role("button", name="刷新记录").click()
+        await page.get_by_role("button", name="投递详情").click()
+        await page.get_by_role("button", name="刷新状态").click()
+        await expect(page.get_by_role("dialog").get_by_text("请检查令牌",exact=False)).to_be_visible()
+        assert not errors
+        await browser.close()

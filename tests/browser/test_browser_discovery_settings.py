@@ -2,6 +2,7 @@
 import os
 
 from playwright.async_api import async_playwright, expect
+
 from browser.test_browser_profile_settings import login
 
 pytest_plugins = ("browser.test_browser_profile_settings",)
@@ -133,4 +134,57 @@ async def test_embedded_resource_injection_switch_persists(running_gateway):
         assert (await web.get("/api/v1/settings")).json()["embedded_resource.inject"] is False
         await page.reload()
         await expect(toggle).not_to_be_checked()
+        await browser.close()
+
+
+async def test_settings_load_only_opened_tabs_and_keep_drafts(running_gateway):
+    _, web, url, _, _ = running_gateway
+    response = await web.patch("/api/v1/settings", json={"mcp_oauth_enabled": True})
+    assert response.status_code == 200
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url.split("?")[0]))
+        await login(page, url)
+        assert not any(path.endswith("/settings/settings.js") for path in requests)
+        requests.clear()
+        await page.goto(url + "/#/settings")
+        await expect(page.get_by_label("站点名称", exact=True)).to_be_visible()
+        deferred = ("/settings/embedding", "/settings/outbound-proxy", "/settings/storage", "/about",
+                    "/mcps", "/identity-settings.js", "/mcp-oauth-settings.js", "/notifications/index.js",
+                    "/translation-settings.js")
+        assert not [path for path in requests if path.endswith(deferred)]
+        assert await page.locator('[role="tabpanel"][hidden] > *').count() == 0
+        await page.get_by_role("tab", name="运行与日志").click()
+        idle = page.get_by_label("默认空闲回收时间（秒）", exact=True)
+        await idle.fill("723")
+
+        async def unavailable(route):
+            await route.fulfill(status=503, json={"detail": "代理配置暂不可用"})
+
+        await page.route("**/api/v1/settings/outbound-proxy", unavailable, times=1)
+        await page.get_by_role("tab", name="网络与代理").click()
+        await expect(page.get_by_role("alert").filter(has_text="代理配置暂不可用")).to_be_visible()
+        await page.get_by_role("button", name="重新加载", exact=True).click()
+        await expect(page.get_by_label("启用出站代理", exact=True)).to_be_visible()
+        await page.get_by_role("tab", name="工具检索").click()
+        await expect(page.get_by_label("最低语义相似度", exact=True)).to_be_visible()
+        await page.get_by_role("tab", name="运行与日志").click()
+        await expect(idle).to_have_value("723")
+        await page.get_by_role("tab", name="工具检索").click()
+        await expect(page.get_by_label("最低语义相似度", exact=True)).to_be_visible()
+        assert sum(path.endswith("/api/v1/settings/embedding") for path in requests) == 1
+        assert sum(path.endswith("/api/v1/settings") for path in requests) == 1
+        await page.get_by_role("tab", name="基本设置").click()
+        async with page.expect_request(lambda r: r.url.endswith("/api/v1/settings") and r.method == "PATCH") as save:
+            await page.get_by_role("button", name="保存设置", exact=True).click()
+        payload = (await save.value).post_data_json
+        assert payload["idle_seconds"] == 723
+        assert set(payload).isdisjoint({"mcp_oauth_enabled", "oauth_login_enabled", "translation_config",
+                                       "anonymous_mcp_ids", "update_auto_check"})
+        result = await (await save.value).response()
+        assert result.ok
+        assert (await web.get("/api/v1/settings")).json()["mcp_oauth_enabled"] is True
         await browser.close()

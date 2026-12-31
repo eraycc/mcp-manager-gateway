@@ -378,7 +378,10 @@ async def login(data: Login, request: Request, response: Response):
         ):
             raise HTTPException(401, "Invalid username or password")
         issue_session(s, request, response, user, days)
-        return public(user)
+        result = public(user)
+    if center := getattr(request.app.state, "notifications", None):
+        await center.login(request, user, "密码")
+    return result
 
 
 def issue_session(s, request, response, user, days):

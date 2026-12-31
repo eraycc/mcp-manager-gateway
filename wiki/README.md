@@ -13,6 +13,7 @@
 
 ### 管理员
 
+- [通知管理与告警排查](operations/notifications.md)
 - [服务管理与测试](guides/manage-services.md)
 - [Skills over MCP（Beta）与客户端排障](guides/skills-over-mcp.md)
 - [第三方登录、注册与用户绑定](guides/third-party-login.md)

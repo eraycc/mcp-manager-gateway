@@ -15,6 +15,10 @@ MAX_DETAILS_BYTES = 16384
 COMMON = {"mcp_id", "server_id", "token_id", "owner_id", "user_id", "proposal_id", "lease_id",
           "name", "revision", "result", "count", "job_id", "reason_code", "error_type", "user_agent"}
 POLICIES = {
+    **{"notification." + action: {"provider", "enabled", "sort_order", "allow_private"} for action in (
+        "channel.create", "channel.update", "channel.delete", "channel.test", "policy.draft",
+        "policy.publish", "policy.pause", "policy.resume", "records.delete", "resend",
+    )},
     **{"identity.oauth_" + action: {"slug", "result", "user_id"} for action in (
         "provider.create", "provider.update", "provider.delete", "login", "login_failed",
         "register", "bind", "unbind",

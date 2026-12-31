@@ -225,6 +225,8 @@ async def submit_proposals(app, user, token, value):
     await app.state.logs.audit("mcp.proposal.submit", user.id,
         {"count": len(result), "ids": [item["id"] for item in result]},
         username=user.username, source="gateway", target_type="proposal")
+    if center := getattr(app.state, "notifications", None):
+        await center.proposal(rows, user)
     return {"items": result, "message": "MCP 提议已提交，请前往控制面板审批"}
 
 

@@ -7,6 +7,16 @@ import { navigate, route } from '../../core/navigation.js';
 import { tablePage } from '../../core/table.js';
 
 const labels = {
+  'notification.channel.create': '创建通知渠道',
+  'notification.channel.update': '修改通知渠道',
+  'notification.channel.delete': '删除通知渠道',
+  'notification.channel.test': '测试通知渠道',
+  'notification.policy.draft': '保存通知草稿',
+  'notification.policy.publish': '发布通知策略',
+  'notification.policy.pause': '暂停推送',
+  'notification.policy.resume': '恢复推送',
+  'notification.records.delete': '删除消息记录',
+  'notification.resend': '重发通知',
   'identity.login': '登录',
   'identity.login_failed': '登录失败',
   'identity.logout': '退出登录',
@@ -45,6 +55,7 @@ const labels = {
   'logs.rebuild': '重建日志索引',
 };
 const categories = {
+  notification: '通知管理',
   identity: '身份认证',
   token: '访问令牌',
   user: '用户权限',

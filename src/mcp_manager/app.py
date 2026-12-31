@@ -25,13 +25,19 @@ from .database import User, get_setting, now
 from .gateway import leases_api
 from .gateway.runtime import Lease, Runtime, RuntimeCapacity
 from .identity import identity
-from .identity.access import scope_limits
+from .identity.access import admin_user, scope_limits, web_authorizer
 from .identity.lease_access import lease_scopes
+from .identity_providers.common import PrivateRoute
+from .identity_providers.common import limit as admin_limit
+from .identity_providers.common import payload as admin_payload
 from .jobs.job_store import JobStore
 from .jobs.jobs import Jobs
-from .network import outbound_api
+from .network import notification_transport, outbound_api
 from .operations import operations_api
+from .operations.notifications import api as notification_api
+from .operations.notifications.center import Center
 from .operations.settings import apply_runtime_settings
+from .persistence import notification_models
 from .proposals import proposals
 from .protocol.transports import connect, load_transport_plugins
 from .search.embeddings import EmbeddingIndex
@@ -207,10 +213,14 @@ async def _scheduled_refresh(app):
     if state.refresh_next is None:
         state.refresh_next = trigger.get_next_fire_time(None, current)
     elif current >= state.refresh_next:
-        targets = await state.catalog.refresh_targets()
-        await state.jobs.submit(
-            "mcp.scheduled_refresh", targets, lambda target: _scheduled_refresh_target(state, target)
-        )
+        center = getattr(state, "notifications", None)
+        if center and center.enabled("scheduled_refresh"):
+            await center.refresh.submit(lambda target: _scheduled_refresh_target(state, target))
+        else:
+            targets = await state.catalog.refresh_targets()
+            await state.jobs.submit(
+                "mcp.scheduled_refresh", targets, lambda target: _scheduled_refresh_target(state, target)
+            )
         state.refresh_next = trigger.get_next_fire_time(state.refresh_next, current)
 
 
@@ -389,6 +399,11 @@ def create_app(config=None):
             workers.push_async_callback(state.storage_governor.close)
             state.storage_governor.start()
             await state.jobs.start()
+            state.notifications = Center(state, notification_models, notification_transport)
+            workers.push_async_callback(state.notifications.close)
+            await state.notifications.start()
+            state.catalog.on_availability = state.notifications.refresh.transition
+            state.catalog.index.on_availability = state.notifications.refresh.transition
             apply_runtime_settings(state, await operations_api.read_settings(state.db))
             if hasattr(state, "protocol"):
                 await resources.enter_async_context(state.protocol.session_manager.run())
@@ -413,6 +428,8 @@ def create_app(config=None):
     from .identity_providers import bindings, flows, registration
     from .identity_providers.management import router as providers_router
     from .identity_providers.platforms import bootstrap as login_providers
+    app.include_router(notification_api.routes(
+        notification_models, admin_user, web_authorizer, PrivateRoute, admin_payload, admin_limit))
     app.state.login_providers = login_providers
     app.state.bound_platform_count = bindings.bound_platform_count
     for login_router in (providers_router, bindings.router, flows.router, registration.router):

@@ -2,7 +2,7 @@ import { button, el, loading } from '../../core/dom.js';
 import { check, field, selectField } from '../../core/forms.js';
 import { api } from '../../core/http.js';
 
-export async function grants(value = {}) {
+export async function grants(value = {}, signal) {
   const mode = selectField('服务范围', value.scope_mode || 'selected', [
       ['selected', '仅指定服务'],
       ['all', '全部获授权服务（含未来新增）'],
@@ -56,7 +56,7 @@ export async function grants(value = {}) {
       listQuery = new URLSearchParams({ page: String(page), page_size: '50', q: search.input.value.trim() });
     if (protocol.input.value) listQuery.set('transport', protocol.input.value);
     list.replaceChildren(loading('正在加载服务摘要…'));
-    const result = await api('/mcps?' + listQuery);
+    const result = await api('/mcps?' + listQuery, { signal });
     if (request !== epoch) return;
     items = result.items || [];
     total = result.total || 0;

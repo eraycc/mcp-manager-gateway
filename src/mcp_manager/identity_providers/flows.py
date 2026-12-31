@@ -137,6 +137,8 @@ async def complete(request, provider, flow, subject, profile):
             cookie(response, PENDING_COOKIE, raw, flow.redirect_uri.startswith("https:"), 900)
             return response
     await audit(request, action, row.slug, actor.id)
+    if action == "login" and (center := getattr(state, "notifications", None)):
+        await center.login(request, actor, row.slug)
     return response
 
 
