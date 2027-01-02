@@ -17,8 +17,12 @@ REFRESH_SUMMARY = (
 )
 LEGACY_REFRESH = "{{details}}\n{{time}}\n{{url}}"
 
+NAMED_TITLE = "MMG · {{event}} {{name}}"
+LEGACY_REFRESH_TEMPLATES = {"title": NAMED_TITLE, "body": LEGACY_REFRESH}
+
 TEMPLATES = {
-    kind: {"title": "MMG · {{event}} {{name}}", "body": body + "\n{{time}}\n{{url}}"}
+    kind: {"title": "MMG · {{event}}" if kind == "scheduled_refresh" else NAMED_TITLE,
+           "body": body + "\n{{time}}\n{{url}}"}
     for kind, body in {
         "login": "登录方式 {{method}}  {{ip}}",
         "proposal": "新增 {{count}} 条待审批提议\n{{details}}",
@@ -92,7 +96,7 @@ def resolved(document):
         event = dict(config)
         event.pop("unmatched", None)
         for key, default in TEMPLATES[kind].items():
-            if not event[key].strip() or (kind == "scheduled_refresh" and key == "body" and event[key] == LEGACY_REFRESH):
+            if not event[key].strip() or (kind == "scheduled_refresh" and event[key] == LEGACY_REFRESH_TEMPLATES[key]):
                 event[key] = default
         events[kind] = event
     return dict(document, events=events)

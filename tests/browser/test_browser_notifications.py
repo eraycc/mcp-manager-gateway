@@ -79,7 +79,7 @@ async def test_notification_management(running_gateway):
         assert "{{success.details}}" not in await body.input_value()
         await dialog.get_by_role("button", name="插入成功列表").click()
         assert "{{success.details}}" in await body.input_value()
-        await dialog.get_by_role("button", name="取消").click()
+        await dialog.get_by_role("button", name="取消", exact=True).click()
         section = page.locator("article").filter(has=page.get_by_label("开启登录成功"))
         await section.get_by_role("button", name="配置", exact=True).click()
         group = dialog.get_by_role("group", name="登录成功的通知渠道")
@@ -200,7 +200,7 @@ async def test_event_channel_picker_search_paging_and_cancel(running_gateway):
         await group.get_by_label("搜索渠道").fill("运维-00")
         await expect(group.get_by_label("运维-00", exact=False)).to_be_checked()
         await expect(group.get_by_text("已选 2 / 12 个已启用渠道")).to_be_visible()
-        await dialog.get_by_role("button", name="取消").click()
+        await dialog.get_by_role("button", name="取消", exact=True).click()
         await edit.click()
         await expect(group.get_by_text("已选 12 / 12 个已启用渠道")).to_be_visible()
         await page.set_viewport_size({"width": 375, "height": 810})
@@ -210,4 +210,69 @@ async def test_event_channel_picker_search_paging_and_cancel(running_gateway):
         await dialog.get_by_role("button", name="应用配置").click()
         await edit.click()
         await expect(group.get_by_text("已选 10 / 12 个已启用渠道")).to_be_visible()
+        await browser.close()
+
+
+async def test_notification_template_variables(running_gateway):
+    _, _, url, _, _ = running_gateway
+    common = {"event", "severity", "time", "url"}
+    scheduled = {f"{group}.{part}" for group in ("success", "failed", "recovered", "disabled", "incomplete")
+                 for part in ("number", "details")}
+    events = {
+        "登录成功": {"name", "method", "ip", "role"},
+        "提议待审批": {"name", "count", "details"},
+        "MCP 失效与恢复": {"name", "count", "details", "phase"},
+        "定时刷新": scheduled | {"count", "details", "duration", "notes"},
+    }
+    async with async_playwright() as pw:
+        executable = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+        browser = await pw.chromium.launch(headless=True, executable_path=executable if os.path.exists(executable) else None)
+        page = await browser.new_page(viewport={"width": 1280, "height": 800})
+        page.set_default_timeout(6000)
+        await login(page, url)
+        await page.goto(url + "/#/settings?settings_tab=notifications&notify_tab=rules")
+        dialog = page.get_by_role("dialog")
+        guide = dialog.get_by_role("group", name="可用变量")
+        for label, fields in events.items():
+            section = page.locator("article").filter(has=page.get_by_label("开启" + label))
+            edit = section.get_by_role("button", name="配置", exact=True)
+            await edit.click()
+            await dialog.get_by_role("tab", name="消息模板").click()
+            await expect(guide).to_be_visible()
+            tokens = {"{{" + key + "}}" for key in common | fields}
+            assert set(await guide.locator(".nt-variable-chips button").all_text_contents()) == tokens
+            rows = guide.locator(".nt-variable-row")
+            assert set(await rows.locator("code").all_text_contents()) == tokens
+            assert await rows.evaluate_all(
+                "rows => rows.every(r => r.children.length === 3 && [...r.children].every(c => c.textContent.trim()))"
+            )
+            title = dialog.get_by_label("标题模板", exact=True)
+            body = dialog.get_by_label("正文模板", exact=True)
+            if label == "登录成功":
+                initial = await body.input_value()
+                await guide.get_by_role("button", name="插入 {{ip}}", exact=True).click()
+                await expect(body).to_have_value(initial + "{{ip}}")
+                initial = await title.input_value()
+                await guide.get_by_role("button", name="标题", exact=True).click()
+                await guide.get_by_role("button", name="插入 {{role}}", exact=True).press("Enter")
+                await expect(title).to_have_value(initial + "{{role}}")
+            await title.fill("前占位后")
+            await title.evaluate("e => e.setSelectionRange(1, 3)")
+            await guide.get_by_role("button", name="插入 {{event}}", exact=True).click()
+            await expect(title).to_have_value("前{{event}}后")
+            await expect(title).to_be_focused()
+            await page.set_viewport_size({"width": 375, "height": 810})
+            assert await dialog.evaluate("e => e.scrollWidth <= e.clientWidth && e.clientWidth <= innerWidth")
+            assert await guide.evaluate("e => e.scrollWidth <= e.clientWidth")
+            await body.fill("正文")
+            await body.evaluate("e => e.setSelectionRange(1, 1)")
+            await rows.filter(has_text="{{time}}").click()
+            await expect(body).to_be_focused()
+            await dialog.get_by_role("button", name="应用配置").click()
+            await page.set_viewport_size({"width": 1280, "height": 800})
+            await edit.click()
+            await dialog.get_by_role("tab", name="消息模板").click()
+            await expect(title).to_have_value("前{{event}}后")
+            await expect(body).to_have_value("正{{time}}文")
+            await dialog.get_by_role("button", name="取消", exact=True).click()
         await browser.close()

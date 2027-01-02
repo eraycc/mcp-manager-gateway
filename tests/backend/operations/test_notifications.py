@@ -407,6 +407,17 @@ async def test_notification_local_time_and_filters(db_app):
         assert (await client.get(ROOT + "/events", params=params)).json()["total"] == count
 
 
+def test_refresh_title_offers_only_available_variables():
+    from mcp_manager.operations.notifications import policy
+
+    doc = policy.defaults()
+    event = doc["events"]["scheduled_refresh"]
+    for old in ("", "MMG · {{event}} {{name}}", "刷新了 {{count}} 项"):
+        event["title"] = old
+        title = policy.resolved(doc)["events"]["scheduled_refresh"]["title"]
+        assert title == (old if "{{count}}" in old else "MMG · {{event}}")
+
+
 def test_refresh_sections_templates_and_incomplete():
     from datetime import UTC, datetime
 

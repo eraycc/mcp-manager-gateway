@@ -171,10 +171,54 @@
   .nt-attempt button { min-height: 40px; }
   .nt-delivery-dialog > .nt-actions { padding: 10px 12px; }
 }
-.nt-refresh-vars {
-  display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr));
-  gap: 6px 20px;
+.nt-variables { border-top: 1px solid var(--line); padding-top: 14px; gap: 10px; }
+.nt-variable-target, .nt-variable-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-variable-target button, .nt-variable-chips button {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 7px;
 }
-.nt-refresh-vars .nt-actions { justify-content: space-between; }
-.nt-refresh-vars button { font-family: monospace; font-size: 12px; min-height: 34px; padding: 5px 9px; }
+.nt-variable-chips button, .nt-variable-row code {
+  font: 500 12px/1.5 ui-monospace, Consolas, monospace;
+  color: var(--accent);
+}
+.nt-variable-target button[aria-pressed=true], .nt-variable-chips button:hover {
+  background: color-mix(in srgb,var(--accent) 9%,var(--panel));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.nt-variable-list { border: 1px solid var(--line); border-radius: 10px; }
+.nt-variable-head, .nt-variable-row {
+  display: grid;
+  grid-template-columns: 166px minmax(0,1.25fr) minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.nt-variable-head { color: var(--muted); background: var(--subtle); border-radius: 9px 9px 0 0; }
+.nt-variable-row {
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  box-shadow: none;
+}
+.nt-variable-row:last-child { border-radius: 0 0 9px 9px; }
+.nt-variable-row:hover, .nt-variable-row:focus-visible { background: var(--hover); }
+.nt-variable-example { white-space: pre-line; color: var(--muted); }
+@media (max-width: 640px) {
+  .nt-variable-target button, .nt-variable-chips button { min-height: 44px; }
+  .nt-variable-head { display: none; }
+  .nt-variable-row { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .nt-variable-row:first-of-type { border: 0; border-radius: 9px 9px 0 0; }
+  .nt-variable-example::before { content: "示例值　"; font-weight: 500; }
+}
