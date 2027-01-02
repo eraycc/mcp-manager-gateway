@@ -3,10 +3,10 @@ import time
 from contextlib import asynccontextmanager
 
 import pytest
-from backend.catalog.test_exact_route_scalability import gateway_context, invoke
 
-from mcp_manager.core.services import alias
+from backend.catalog.test_exact_route_scalability import gateway_context, invoke
 from mcp_manager.core.errors import GatewayError
+from mcp_manager.core.services import alias
 
 
 async def healthy_service(h, kind="oauth", isolation="service"):
@@ -216,7 +216,6 @@ async def test_internal_scope_retry_counts_one_final_refresh_failure(db_app, mon
 @pytest.mark.parametrize("isolation", ["service", "user"])
 async def test_other_user_success_resets_only_the_correct_owner(db_app, isolation):
     from backend.upstream_oauth.test_oauth_recovery import actor
-
     from mcp_manager.database import User
 
     row, faults, context = await healthy_service(db_app, "http", isolation)
@@ -405,3 +404,21 @@ async def test_real_scheduled_jobs_share_manual_and_call_failure_budget(db_app, 
     await scheduled_failure(1)
     await scheduled_failure(2)
     await scheduled_failure(3)
+
+
+async def test_latest_refresh_filter_distinct_from_runtime_threshold(db_app):
+    row, faults, context = await healthy_service(db_app, "http")
+    path = "/api/v1/mcps?status=refresh_failed"
+    faults["discovery"] = True
+    for _ in range(2):
+        await refresh(db_app, row, scheduled=True, fail=True)
+        result = await db_app.web.get(path)
+        assert result.status_code == 200
+        assert [item["id"] for item in result.json()["items"]] == [row.id]
+        assert (await db_app.web.get("/api/v1/mcps?status=failed")).json()["total"] == 0
+    faults["discovery"] = False
+    await refresh(db_app, row)
+    assert (await db_app.web.get(path)).json()["total"] == 0
+    faults["disconnect"] = True
+    await call(db_app, row, context, fail=True)
+    assert (await db_app.web.get(path)).json()["total"] == 0

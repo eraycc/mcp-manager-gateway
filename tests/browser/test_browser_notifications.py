@@ -70,6 +70,16 @@ async def test_notification_management(running_gateway):
         assert (await changed.value).ok
         await expect(page.get_by_text("已启用",exact=True)).to_be_visible()
         await page.get_by_role("tab", name="事件与路由").click()
+        scheduled = page.locator("article").filter(has=page.get_by_label("开启定时刷新"))
+        await scheduled.get_by_role("button", name="配置", exact=True).click()
+        await dialog.get_by_role("tab", name="消息模板").click()
+        body = dialog.get_by_label("正文模板", exact=True)
+        await expect(body).to_be_visible()
+        assert "{{failed.details}}" in await body.input_value()
+        assert "{{success.details}}" not in await body.input_value()
+        await dialog.get_by_role("button", name="插入成功列表").click()
+        assert "{{success.details}}" in await body.input_value()
+        await dialog.get_by_role("button", name="取消").click()
         section = page.locator("article").filter(has=page.get_by_label("开启登录成功"))
         await section.get_by_role("button", name="配置", exact=True).click()
         group = dialog.get_by_role("group", name="登录成功的通知渠道")
@@ -92,7 +102,23 @@ async def test_notification_management(running_gateway):
         assert (await saved.value).ok
         await page.get_by_role("button", name="历史策略").click()
         await expect(dialog.get_by_text("当前生效策略")).to_have_count(1)
-        await expect(dialog.get_by_label("最多保留策略数")).to_have_value("3")
+        limit = dialog.get_by_label("最多保留策略数")
+        save_limit = dialog.get_by_role("button", name="保存", exact=True)
+        await expect(limit).to_have_value("3")
+        await expect(save_limit).to_be_visible()
+        for width in (1280, 375, 320):
+            await page.set_viewport_size({"width": width, "height": 820})
+            boxes = [await element.bounding_box() for element in
+                     (dialog.get_by_text("最多保留策略数", exact=True), limit, save_limit)]
+            centers = [box["y"] + box["height"] / 2 for box in boxes]
+            assert max(centers) - min(centers) < 2
+            assert boxes[1]["width"] <= 88 and boxes[2]["x"] + boxes[2]["width"] < width
+        await page.set_viewport_size({"width": 1280, "height": 900})
+        await limit.fill("5")
+        async with page.expect_response(lambda r: r.url.endswith("/policy/history") and r.request.method == "PUT") as saved_limit:
+            await save_limit.click()
+        assert (await saved_limit.value).ok
+        assert (await (await saved_limit.value).json())["history_limit"] == 5
         await dialog.get_by_role("button", name="关闭").click()
         await app.state.notifications.emit("login","ui-sample",{"name":"Sample","method":"密码"})
         for _ in range(80):
@@ -106,7 +132,15 @@ async def test_notification_management(running_gateway):
         await expect(size).to_have_css("width", "104px")
         await page.get_by_label("跳转页码").fill("1")
         await page.get_by_role("button", name="跳转", exact=True).click()
+        table = page.get_by_role("table", name="通知消息记录")
+        for title in ("事件", "对象", "事件状态", "投递状态"):
+            await expect(table.get_by_role("columnheader", name=title, exact=True)).to_be_visible()
+        await expect(table.get_by_text("全部失败")).to_be_visible()
         await page.get_by_role("button", name="投递详情").click()
+        await expect(dialog.get_by_text("MMG · 登录成功 Sample", exact=True)).to_be_visible()
+        await expect(dialog.locator(".nt-message-body")).to_contain_text("登录方式 密码")
+        await page.set_viewport_size({"width": 375, "height": 810})
+        assert await dialog.evaluate("e=>e.scrollWidth<=e.clientWidth&&e.clientWidth<=innerWidth")
         await page.get_by_role("button", name="刷新状态").click()
         await expect(page.get_by_role("dialog").get_by_text("请检查令牌",exact=False)).to_be_visible()
         assert not errors

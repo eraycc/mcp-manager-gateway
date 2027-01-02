@@ -1,6 +1,8 @@
 """Notification administration and dispatch through the real application."""
 import asyncio
 
+import pytest
+
 ROOT = "/api/v1/notifications"
 
 
@@ -48,7 +50,6 @@ def test_provider_codes_and_partial_acceptance():
 
 
 def test_transport_blocks_private_and_metadata():
-    import pytest
 
     from mcp_manager.network.notification_transport import check_address
     for ip in ("127.0.0.1", "::1", "::ffff:169.254.169.254", "169.254.169.254", "100.100.100.200"):
@@ -162,6 +163,8 @@ async def test_retries_keep_each_attempt(db_app, monkeypatch):
     attempts = sorted(detail["deliveries"], key=lambda item:item["attempt"])
     assert [i["status"] for i in attempts] == ["failed", "failed", "accepted"]
     assert "sensitive" not in str(detail)
+    assert (await client.get(ROOT + "/events?status=failed")).json()["total"] == 0
+    assert (await client.get(ROOT + "/events?status=accepted")).json()["total"] == 1
     for i, c in enumerate((0, 5, -1, 11)):
         result = await client.post(ROOT + "/channels", json={
             "name": str(i), "type_id":"webhook", "retries":c})
@@ -196,7 +199,8 @@ def test_all_providers_and_safe_rate_limits():
     assert parse("feishu", 200, {"code": 11232})["retryable"]
 
 
-async def test_scheduled_summary_and_frozen_delete(db_app):
+@pytest.mark.parametrize('threshold', [1, 3])
+async def test_scheduled_summary_and_frozen_delete(db_app, threshold):
     from datetime import timedelta
 
     from backend.gateway.test_consecutive_operation_failures import healthy_service
@@ -218,7 +222,7 @@ async def test_scheduled_summary_and_frozen_delete(db_app):
     await client.post(ROOT + "/policy/publish", json=doc)
     _row, faults, _ = await healthy_service(db_app,"http")
     await set_setting(db_app.db, "refresh_enabled", True)
-    app.state.catalog.startup_failure_threshold = 1
+    app.state.catalog.startup_failure_threshold = threshold
     for index, fail in enumerate((True,False)):
         faults["discovery"] = fail
         app.state.refresh_next = application.now()-timedelta(seconds=1)
@@ -401,3 +405,116 @@ async def test_notification_local_time_and_filters(db_app):
     for offset, count in ((-1, 1), (1, 0)):
         params = {"from": (local + timedelta(minutes=offset)).isoformat()}
         assert (await client.get(ROOT + "/events", params=params)).json()["total"] == count
+
+
+def test_refresh_sections_templates_and_incomplete():
+    from datetime import UTC, datetime
+
+    from mcp_manager.operations.notifications import policy
+    from mcp_manager.operations.notifications.refresh import summarize
+
+    keys = ["healthy", "broken", "fixed", "unknown", "cancelled", "missing"]
+    plan = {"names": {v: v for v in keys}, "items": keys + ["broken"], "recovered": ["fixed"],
+            "disabled": ["off"], "missing": 0}
+    job = {"created_at": "2027-01-01T00:00:00", "updated_at": "2027-01-01T00:00:04", "status": "completed"}
+    result = {0: {"ok": True}, 1: {"ok": False, "code": "discovery_failed"}, 2: {"ok": True},
+              3: {"outcome_unknown": True}, 4: {"cancelled": True}, 6: {"ok": True}}
+    facts = summarize(plan, result, job)
+    assert facts["failed.number"] == 1 and facts["incomplete.number"] == 3
+    assert facts["recovered.number"] == facts["success.number"] == facts["disabled.number"] == 1
+    assert facts["severity"] == "warning"
+    doc = policy.resolved(policy.defaults())
+    event = doc["events"]["scheduled_refresh"]
+
+    def render(values):
+        return policy.render("scheduled_refresh", values, event, datetime.now(UTC), "Asia/Shanghai", "")["content"]
+
+    body = render(facts)
+    assert "成功 1" in body and "手动禁用 1" in body and "耗时 4.0 秒" in body
+    assert "healthy" not in body and "off" not in body and "broken" in body and "fixed" in body
+    assert "unknown" in body and "cancelled" in body and "missing" in body
+    assert "healthy" not in facts["details"] and "broken" in facts["details"]
+    assert summarize(plan, {}, job)["severity"] == "warning"
+    assert summarize(plan, {i: {"ok": True} for i in range(7)}, job)["severity"] == "success"
+    event["body"] = "{{success.details}}\n{{disabled.details}}"
+    policy.validate(doc)
+    assert "healthy" in render(facts) and "off" in render(facts)
+    event["body"] = "{{success.secret}}"
+    with pytest.raises(ValueError):
+        policy.validate(doc)
+
+
+def test_email_wrapping_and_escape(monkeypatch):
+    import json
+
+    from mcp_manager.network import notification_transport as transport
+    from mcp_manager.operations.notifications.providers import build
+
+    class Mail:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def send_message(self, mail, **kwargs):
+            messages.append(mail)
+            return {}
+
+    messages = []
+    monkeypatch.setattr(transport.smtplib, "SMTP", Mail)
+    cfg = {"sender": "a@example.org", "recipients": "b@example.org", "token": "example",
+           "host": "example.org", "port": "465", "security": "SSL"}
+    message = {"title": "通知", "content": "a<b>\n" + "x"*250}
+    transport._mail(cfg, message, "")
+    payload = json.loads(build("resend", cfg, message, "example")["content"])
+    assert messages[0].get_body(("plain",)).get_content().strip() == payload["text"] == message["content"]
+    for html in (messages[0].get_body(("html",)).get_content(), payload["html"]):
+        assert "&lt;b&gt;" in html and "pre-wrap" in html and "break-word" in html
+
+
+async def test_routed_content_and_delivery_status(db_app):
+    web = db_app.web
+    center = db_app.app.state.notifications
+    results = {}
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def send(channel, message, identity):
+        results[channel.name] = message
+        entered.set()
+        await release.wait()
+        return {"status": "accepted" if channel.name == "A" else "failed"}
+
+    center.send = send
+    targets = []
+    for name in ("A", "B"):
+        item = (await web.post(ROOT + "/channels", json={
+            "name": name, "type_id": "webhook", "enabled": True,
+            "config": {"url": "https://example.org/" + name}})).json()
+        targets.append(item["id"])
+    settings = (await web.get(ROOT + "/policy")).json()
+    settings["events"]["mcp_invalidated"].update(enabled=True, rules=[
+        {"field": "phase", "value": "recovered", "targets": [target], "title": name,
+         "body": name + " {{name}} {{time}}"} for name, target in zip(("A", "B"), targets, strict=True)])
+    assert (await web.post(ROOT + "/policy/publish", json=settings)).is_success
+    identity = await center.emit("mcp_invalidated", "a", {"phase": "recovered", "name": "demo"})
+    try:
+        await asyncio.wait_for(entered.wait(), 10)
+        assert (await web.get(ROOT + "/events?status=sending")).json()["total"] == 1
+    finally:
+        release.set()
+    for _ in range(120):
+        detail = (await web.get(ROOT + "/events/" + identity)).json()
+        if detail["state"] == "partial":
+            break
+        await asyncio.sleep(.05)
+    assert detail["event_status"] == "recovered" and detail["object"] == "demo"
+    assert (await web.get(ROOT + "/events?status=partial")).json()["total"] == 1
+    assert (await web.get(ROOT + "/events?status=failed")).json()["total"] == 0
+    assert len(detail["deliveries"]) == 2
+    for item in detail["deliveries"]:
+        expected = results[item["name"]]
+        assert item["notification"] == {key: expected[key] for key in ("title", "content")}

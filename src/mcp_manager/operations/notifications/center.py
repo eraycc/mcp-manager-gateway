@@ -22,6 +22,22 @@ BACKOFF = (5, 20, 60, 120, 240, 300, 300, 300, 300, 300)
 PENDING = ("pending", "sending")
 
 
+def delivery_state(states):
+    # A suppressed destination did not participate in delivery.
+    attempts = states - {"suppressed"}
+    if not attempts:
+        return "suppressed"
+    if "sending" in attempts:
+        return "sending"
+    if "pending" in attempts:
+        return "pending"
+    if attempts == {"accepted"}:
+        return "accepted"
+    if attempts & {"accepted", "partial"}:
+        return "partial"
+    return "unknown" if "unknown" in attempts else "failed"
+
+
 def uid():
     return str(uuid4())
 
@@ -87,7 +103,7 @@ class Center:
         await session.flush()
         p, e = self.m.Policy, self.m.Event
         needed = select(e.id).where(e.version == p.id, (e.expires > now()) |
-                                    e.state.in_(("expanding", "pending"))).exists()
+                                    e.state.in_(("expanding", *PENDING))).exists()
         await session.execute(delete(p).where(p.retired.is_(True), ~needed).execution_options(synchronize_session=False))
 
     async def close(self):
@@ -201,15 +217,13 @@ class Center:
         d = self.m.Delivery
         states = set({target: status for target, status in await s.execute(
             select(d.target, d.status).where(d.event_id == event.id).order_by(d.attempt))}.values())
-        event.state = ("pending" if states.intersection(PENDING) else
-                       next(iter(states)) if len(states) == 1 else "partial")
+        event.state = delivery_state(states)
 
     def config(self, channel):
         return channel.config | self.state.catalog.unseal(channel.secrets)
 
-    async def message(self, event, target, doc):
+    def message(self, event, target, doc, timezone):
         _, settings = policy.decide(doc["events"][event.kind], target, event.facts)
-        timezone = await get_setting(self.db, "timezone", "Asia/Shanghai")
         origin = (self.state.config.public_url or "").rstrip("/")
         parsed = urlsplit(origin)
         route = {"login": "profile", "proposal": "proposals"}.get(event.kind, "mcps")
@@ -259,6 +273,7 @@ class Center:
             return fail("invalid_config")
 
     async def dispatch(self, identity):
+        timezone = await get_setting(self.db, "timezone", "Asia/Shanghai")
         m = self.m
         async with self.db.locked() as s:
             item = await s.get(m.Delivery, identity)
@@ -299,10 +314,20 @@ class Center:
             if not await budget(s, m.Window, key, 60, minute_limit):
                 item.available = now() + timedelta(seconds=5)
                 return
+            try:
+                message = self.message(event, item.target, doc, timezone)
+            except (ValueError, KeyError) as exc:
+                self.fault(exc)
+                item.status, item.finished, item.result = "failed", now(), providers.failure("invalid_config")
+                await self.aggregate(s, event)
+                return
+            # Commit only the rendered text before I/O. Never persist provider credentials or request bodies.
+            item.result = dict(item.result, notification={"title": message["title"], "content": message["content"]})
             item.status, item.started = "sending", now()
+            if event.state != "expanding":
+                event.state = "sending"
         start = time.monotonic()
         try:
-            message = await self.message(event, item.target, doc)
             result = await self.send(channel, message, identity)
         except Exception as exc:  # noqa: BLE001 - isolate provider and observer failures
             self.fault(exc)
@@ -338,12 +363,12 @@ class Center:
             interrupted = (await s.scalars(select(m.Delivery).where(
                 m.Delivery.status == "sending", m.Delivery.started < stamp-timedelta(minutes=2)).limit(50))).all()
             for item in interrupted:
-                item.status, item.finished, item.result = "unknown", stamp, providers.failure("interrupted")
+                item.status, item.finished, item.result = "unknown", stamp, item.result | providers.failure("interrupted")
                 await self.aggregate(s, await s.get(m.Event, item.event_id))
             for table, condition in (
                 (m.Window, m.Window.expires < stamp),
                 (m.Event, (m.Event.created < stamp-timedelta(days=self.current["retention_days"])) &
-                 m.Event.state.not_in(["expanding", "pending"]))):
+                 m.Event.state.not_in(("expanding", *PENDING)))):
                 ids = list(await s.scalars(select(table.id).where(condition).limit(250)))
                 if ids:
                     if table == m.Event:

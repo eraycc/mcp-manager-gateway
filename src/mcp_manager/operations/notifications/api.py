@@ -91,7 +91,8 @@ def filters(m, params, zone):
     if params.get("channel"):
         details.append(d.target == params["channel"])
     if params.get("status"):
-        details.append(d.status == params["status"])
+        status = params["status"]
+        clauses.append(e.state.in_(("pending", "expanding")) if status == "pending" else e.state == status)
     if details:
         clauses.append(e.id.in_(select(d.event_id).where(*details)))
     for key in ("from", "to"):
@@ -115,12 +116,31 @@ def page(params):
 
 
 def event_view(row):
-    return {k: getattr(row, k) for k in ("id", "kind", "title", "state", "version", "created", "expires", "count")}
+    facts = row.facts
+    status = None
+    if row.kind == "scheduled_refresh":
+        severity = facts.get("severity")
+        if severity in ("warning", "error"):
+            status = "failed" if facts.get("failed.number") else "incomplete"
+            if "failed.number" not in facts:
+                status = "failed"
+        else:
+            status = "recovered" if severity == "success" else "success"
+    elif row.kind == "mcp_invalidated":
+        status = facts.get("phase")
+    elif row.kind == "login":
+        status = "success"
+    elif row.kind == "proposal":
+        status = "submitted"
+    view = {k: getattr(row, k) for k in ("id", "kind", "title", "state", "version", "created", "expires", "count")}
+    return dict(view, event_status=status, object=facts.get("name") or None)
 
 
 def delivery_view(row):
-    return {k: getattr(row, k) for k in ("id", "target", "name", "provider", "priority", "status", "result",
+    view = {k: getattr(row, k) for k in ("id", "target", "name", "provider", "priority", "status",
                                           "attempt", "created", "available", "started", "finished", "via")}
+    result = dict(row.result)
+    return dict(view, notification=result.pop("notification", None), result=result)
 
 
 def routes(m, admin, authorize, private_route, payload, limit):
@@ -253,7 +273,7 @@ def routes(m, admin, authorize, private_route, payload, limit):
             doc = (await s.get(m.Policy, ctrl.active)).document
             return dict(policy.resolved(doc), version=ctrl.active, revision=ctrl.revision, paused=ctrl.paused,
                         history_limit=ctrl.history_limit, templates=policy.TEMPLATES,
-                        labels=policy.TITLES, variables=policy.VARIABLES)
+                        labels=policy.TITLES, variables=policy.VARIABLES, refresh_fields=policy.REFRESH_FIELDS)
 
     @router.get("/policy/history")
     async def history(request: Request):
@@ -300,7 +320,7 @@ def routes(m, admin, authorize, private_route, payload, limit):
         action = request.url.path.split("/")[-1]
         body = await data(request)
         document = {k: v for k, v in body.items() if k not in {
-            "history_limit", "templates", "labels", "variables", "paused", "version", "revision"}}
+            "history_limit", "templates", "labels", "variables", "refresh_fields", "paused", "version", "revision"}}
         if action not in ("pause", "resume"):
             document = policy.validate(document)
         async with center.db.locked() as s:
@@ -316,7 +336,7 @@ def routes(m, admin, authorize, private_route, payload, limit):
                 if ctrl.paused:
                     await s.execute(update(m.Delivery).where(m.Delivery.status == "pending")
                                     .values(status="suppressed", finished=now(), result={"reason": "paused"}))
-                    for row in await s.scalars(select(m.Event).where(m.Event.state == "pending")):
+                    for row in await s.scalars(select(m.Event).where(m.Event.state.in_(PENDING))):
                         await center.aggregate(s, row)
                     for row in await s.scalars(select(m.Event).where(m.Event.state == "expanding")):
                         row.facts = dict(row.facts, _reason="paused")
@@ -348,12 +368,7 @@ def routes(m, admin, authorize, private_route, payload, limit):
         async with request.app.state.db.session() as s:
             total = await s.scalar(select(func.count()).select_from(query.subquery()))
             rows = (await s.scalars(query.order_by(m.Event.created.desc(), m.Event.id).offset(offset).limit(size))).all()
-            counts = {r.id: {} for r in rows}
-            d = m.Delivery
-            for identity, status, count in await s.execute(select(d.event_id, d.status, func.count()).where(
-                    d.event_id.in_(list(counts))).group_by(d.event_id, d.status)):
-                counts[identity][status] = count
-            return {"total": total, "items": [dict(event_view(r), counts=counts[r.id]) for r in rows]}
+            return {"total": total, "items": [event_view(r) for r in rows]}
 
     @router.get("/events/{identity}")
     async def details(request: Request, identity: str):
@@ -364,8 +379,20 @@ def routes(m, admin, authorize, private_route, payload, limit):
             total = await s.scalar(select(func.count()).select_from(d).where(d.event_id == identity))
             items = await s.scalars(select(d).where(d.event_id == identity).order_by(
                 d.priority, d.name, d.target, d.attempt.desc()).offset(offset).limit(size))
+            deliveries = [delivery_view(v) for v in items]
+            # Older attempts did not store snapshots. Only show explicitly labelled reconstructions.
+            if any(v["started"] and not v["notification"] for v in deliveries):
+                saved = await s.get(m.Policy, row.version)
+                if saved:
+                    center = request.app.state.notifications
+                    zone = (await timezone(center.db)).key
+                    for attempt in deliveries:
+                        if attempt["started"] and not attempt["notification"]:
+                            msg = center.message(row, attempt["target"], saved.document, zone)
+                            attempt["notification"] = {"title": msg["title"], "content": msg["content"]}
+                            attempt["reconstructed"] = True
             return dict(event_view(row), facts={k: v for k, v in row.facts.items() if not k.startswith("_")},
-                        total=total, deliveries=[delivery_view(v) for v in items])
+                        total=total, deliveries=deliveries)
 
     @router.post("/deliveries/{identity}/resend", status_code=202)
     async def resend(request: Request, identity: str):
@@ -399,7 +426,7 @@ def routes(m, admin, authorize, private_route, payload, limit):
                      provider=channel.type_id, event_id=event.id, via=identity, created=now(), available=now(),
                      attempt=original.attempt+1, request_id=ref, result={}, status="pending", priority=channel.sort_order)
             s.add(item)
-            event.state = "pending"
+            await center.aggregate(s, event)
         center.wakeup.set()
         await audit(request, "resend", actor, item.id, provider=item.provider)
         return delivery_view(item)

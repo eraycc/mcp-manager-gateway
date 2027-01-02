@@ -70,7 +70,7 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
 
     if page < 1 or not 1 <= page_size <= 200:
         raise HTTPException(422, "Invalid pagination")
-    if status not in {"", "running", "ready", "stopped", "failed"}:
+    if status not in {"", "running", "ready", "stopped", "failed", "refresh_failed"}:
         raise HTTPException(422, "Invalid status")
     cat = request.app.state.catalog
     actor = await web_authorizer(request, require_admin=False)()
@@ -101,7 +101,13 @@ async def listing(request: Request, q: str = "", page: int = 1, page_size: int =
         if status:
             # Runtime status is not a persisted SQL column; filter only tiny metadata candidates.
             candidates = list((await session.scalars(candidates_query)).all())
-            ids = [row.id for row in candidates if lightweight_status(cat, row, actor.id) == status]
+            if status == "refresh_failed":
+                # Use current owner and credential generation even before the first page is opened.
+                ids = set()
+                await cat.index_scopes([row for row in candidates if row.mode != "disabled"], actor.id,
+                                       refresh_failures=ids)
+            else:
+                ids = [row.id for row in candidates if lightweight_status(cat, row, actor.id) == status]
             filters.append(McpServer.id.in_(ids))
             statement = statement.where(McpServer.id.in_(ids))
         total = await session.scalar(select(func.count()).select_from(McpServer).where(*filters))
