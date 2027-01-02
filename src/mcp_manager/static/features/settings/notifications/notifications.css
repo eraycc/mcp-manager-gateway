@@ -105,6 +105,14 @@
 .nt-event-cards { grid-template-columns: repeat(auto-fit,minmax(min(380px,100%),1fr)); }
 .nt-event-cards > details { grid-column: 1 / -1; }
 .nt-event-cards article { align-content: space-between; gap: 18px; }
+.nt-event-heading {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) max-content;
+  align-items: center;
+  gap: 2px 10px;
+}
+.nt-event-heading .nt-check { flex-wrap: nowrap; white-space: nowrap; }
+.nt-event-heading .nt-hint { grid-column: 1 / -1; }
 .nt-event-editor { width: 790px; }
 .nt-picker .pagination { flex-wrap: wrap; gap: 8px; padding: 0; }
 .nt-picker .pagination select { width: 104px; }
