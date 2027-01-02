@@ -1,4 +1,5 @@
 import {button, el, toast} from '../../../core/dom.js';
+import {variableGuide} from './template-variables.js';
 import {channelPicker} from './channel-picker.js';
 import {tabPanels} from '../../../core/navigation.js';
 import {api} from '../../../core/http.js';
@@ -13,30 +14,6 @@ function bound(object,key,item){
   item.oninput=()=>object[key]=item.type==='number'?Number(item.value):item.value;
   return item;
 }
-function refreshFields(editor, keys){
-  const names={success:'成功',failed:'失败',recovered:'已恢复',disabled:'手动禁用',incomplete:'未完成'};
-  const body=editor.querySelector('textarea');
-  body.rows=10;
-  let target=body;
-  editor.addEventListener('focusin',e=>{
-    if(e.target.matches('input,textarea'))target=e.target;
-  });
-  const list=el('div',{class:'nt-refresh-vars'});
-  for(const key of keys){
-    const [kind,type]=key.split('.');
-    const name=names[kind]?names[kind]+(type==='number'?'数量':'列表'):({duration:'耗时',notes:'作业说明'})[kind];
-    const token='{{'+key+'}}';
-    const insert=button(token,()=>{
-      target.setRangeText(token,target.selectionStart,target.selectionEnd,'end');
-      target.dispatchEvent(new Event('input',{bubbles:true}));
-      target.focus();
-    });
-    insert.setAttribute('aria-label','插入'+name);
-    list.append(actions(hint(name),insert));
-  }
-  return stack(hint('点击变量可插入标题或正文。列表每行一个服务，空列表不占行。'),list);
-}
-
 function template(source,defaults){
   const fallback=defaults?'留空恢复默认内容':'留空沿用事件模板';
   const fields=stack(
@@ -151,14 +128,13 @@ export function rules(ctx) {
         const cooldown=bound(value,'cooldown',input(value.cooldown,{type:'number',min:0,max:86400,required:''}));
         const editor=template(value,source.templates[key]);
         const scheduled=key==='scheduled_refresh';
+        if(scheduled)editor.querySelector('textarea').rows=10;
         const tabs=tabPanels([
           ['channels','接收渠道',stack(channelPicker(ctx,value,title+'的通知渠道'))],
           ['format','消息模板',stack(editor,
             grid(label('冷却时间（秒）',cooldown),switches),
             scheduled?hint('关闭每次通知时，仅本次刷新失败、已恢复、未完成或调度异常时发送。未完成表示任务中断、取消或没有明确结果。'):null,
-            scheduled?refreshFields(editor,source.refresh_fields):null,
-            hint('可用变量 '+(scheduled?['details','count','event','severity','time','url']:source.variables)
-              .map(k=>'{{'+k+'}}').join(' ')))],
+            variableGuide(editor,key,source))],
           ['rules','发送条件',conditions(ctx,key,value)],
         ],{key:'event_options',label:title+'的配置分类',persist:false});
         pane.body.append(tabs);
