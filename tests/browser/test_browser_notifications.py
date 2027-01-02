@@ -190,15 +190,21 @@ async def test_event_channel_picker_search_paging_and_cancel(running_gateway):
         await page.goto(url + "/#/settings?settings_tab=notifications&notify_tab=rules")
         cards = page.locator(".nt-event-cards article")
         await expect(cards).to_have_count(4)
+        await expect(cards.locator("label")).to_have_text(["启用通知"] * 4)
+        # Skip the sidebar transition when measuring cards across the mobile breakpoint.
+        await page.emulate_media(reduced_motion="reduce")
         for width in (375, 680, 1280):
             await page.set_viewport_size({"width": width, "height": 810})
-            assert await cards.evaluate_all("""cards => cards.every(card => {
-                const heading = card.querySelector('strong').getBoundingClientRect();
-                const label = card.querySelector('label');
-                const box = label.getBoundingClientRect();
-                return box.left >= heading.right && box.top <= heading.top && box.bottom >= heading.bottom
-                    && card.scrollWidth <= card.clientWidth && label.innerText.trim() === '启用通知';
-            })"""), width
+            await page.wait_for_function("""() => {
+                const cards = document.querySelectorAll('.nt-event-cards article');
+                return cards.length === 4 && [...cards].every(card => {
+                    const heading = card.querySelector('strong').getBoundingClientRect();
+                    const box = card.querySelector('label').getBoundingClientRect();
+                    return heading.width > 0 && box.left >= heading.right
+                        && box.top <= heading.top && box.bottom >= heading.bottom
+                        && card.scrollWidth <= card.clientWidth;
+                });
+            }""")
         section = page.get_by_role("article", name="登录成功", exact=True)
         edit = section.get_by_role("button", name="配置", exact=True)
         await edit.click()
