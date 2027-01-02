@@ -70,7 +70,7 @@ async def test_notification_management(running_gateway):
         assert (await changed.value).ok
         await expect(page.get_by_text("已启用",exact=True)).to_be_visible()
         await page.get_by_role("tab", name="事件与路由").click()
-        scheduled = page.locator("article").filter(has=page.get_by_label("开启定时刷新"))
+        scheduled = page.get_by_role("article", name="定时刷新", exact=True)
         await scheduled.get_by_role("button", name="配置", exact=True).click()
         await dialog.get_by_role("tab", name="消息模板").click()
         body = dialog.get_by_label("正文模板", exact=True)
@@ -80,7 +80,7 @@ async def test_notification_management(running_gateway):
         await dialog.get_by_role("button", name="插入成功列表").click()
         assert "{{success.details}}" in await body.input_value()
         await dialog.get_by_role("button", name="取消", exact=True).click()
-        section = page.locator("article").filter(has=page.get_by_label("开启登录成功"))
+        section = page.get_by_role("article", name="登录成功", exact=True)
         await section.get_by_role("button", name="配置", exact=True).click()
         group = dialog.get_by_role("group", name="登录成功的通知渠道")
         await group.get_by_role("button", name="清空选择").click()
@@ -96,7 +96,7 @@ async def test_notification_management(running_gateway):
         await expect(dialog.get_by_label("等于", exact=True)).to_have_value("admin")
         await dialog.get_by_role("button", name="移除", exact=True).click()
         await dialog.get_by_role("button", name="应用配置").click()
-        await page.get_by_label("开启登录成功").check()
+        await section.get_by_role("checkbox", name="启用通知", exact=True).check()
         async with page.expect_response(lambda response: response.url.endswith("/policy/publish")) as saved:
             await page.get_by_role("button", name="保存策略").click()
         assert (await saved.value).ok
@@ -188,7 +188,18 @@ async def test_event_channel_picker_search_paging_and_cancel(running_gateway):
         page.set_default_timeout(6000)
         await login(page, url)
         await page.goto(url + "/#/settings?settings_tab=notifications&notify_tab=rules")
-        section = page.locator("article").filter(has=page.get_by_label("开启登录成功"))
+        cards = page.locator(".nt-event-cards article")
+        await expect(cards).to_have_count(4)
+        for width in (375, 680, 1280):
+            await page.set_viewport_size({"width": width, "height": 810})
+            assert await cards.evaluate_all("""cards => cards.every(card => {
+                const heading = card.querySelector('strong').getBoundingClientRect();
+                const label = card.querySelector('label');
+                const box = label.getBoundingClientRect();
+                return box.left >= heading.right && box.top <= heading.top && box.bottom >= heading.bottom
+                    && card.scrollWidth <= card.clientWidth && label.innerText.trim() === '启用通知';
+            })"""), width
+        section = page.get_by_role("article", name="登录成功", exact=True)
         edit = section.get_by_role("button", name="配置", exact=True)
         await edit.click()
         dialog = page.get_by_role("dialog", name="配置登录成功")
@@ -234,7 +245,7 @@ async def test_notification_template_variables(running_gateway):
         dialog = page.get_by_role("dialog")
         guide = dialog.get_by_role("group", name="可用变量")
         for label, fields in events.items():
-            section = page.locator("article").filter(has=page.get_by_label("开启" + label))
+            section = page.get_by_role("article", name=label, exact=True)
             edit = section.get_by_role("button", name="配置", exact=True)
             await edit.click()
             await dialog.get_by_role("tab", name="消息模板").click()

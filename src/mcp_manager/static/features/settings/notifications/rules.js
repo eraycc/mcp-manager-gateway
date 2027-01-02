@@ -149,9 +149,9 @@ export function rules(ctx) {
             status.textContent='已应用「'+title+'」配置，保存策略后生效。';
           },'primary'));
       };
-      content.append(el('article',{class:'nt-section nt-stack'},
-        el('div',{class:'nt-toolbar'},stack(el('strong',{},title),hint(desc[key])),
-          check('开启'+title,event.enabled,v=>event.enabled=v)),
+      content.append(el('article',{class:'nt-section nt-stack','aria-label':title},
+        el('div',{class:'nt-event-heading'},el('strong',{},title),
+          check('启用通知',event.enabled,v=>event.enabled=v),hint(desc[key])),
         el('div',{class:'nt-toolbar'},actions(
           chip(count?'pending':'suppressed',(event.all_channels?'自动订阅 ':'已选 ')+count+' 个渠道'),
           hint(event.rules.length?event.rules.length+' 条条件':'触发即发送'),
