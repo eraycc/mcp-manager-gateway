@@ -18,7 +18,7 @@ import anyio
 import httpx
 import httpx2
 from jsonschema import Draft202012Validator
-from mcp import Client
+from mcp import Client, types
 from mcp.client.sse import sse_client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
@@ -27,11 +27,12 @@ from mcp.extensions.skills.types import GET_SKILL, LIST_SKILLS, GetSkillRequestP
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import ValidationError
 
-from ..core.services import check_url
+from ..core.errors import GatewayError
+from ..core.interaction import connection_features, current_exchange
+from ..core.services import ServerSpec, check_url
 from ..environment import connection_config, environment_value, stdio_environment
 from ..network.outbound import get_outbound_client
-from ..core.errors import GatewayError
-from ..core.services import ServerSpec
+from .interactions import PROXY_MIDDLEWARE, LegacyRelay
 
 BUILTIN_TRANSPORTS = {"stdio", "streamable-http", "sse", "rest"}
 PLUGINS = {}
@@ -517,7 +518,8 @@ class RestConnection(CapabilityConnection):
 
 
 class SdkConnection(CapabilityConnection):
-    def __init__(self, client, config=None, oauth_failure=None):
+    def __init__(self, client, config=None, oauth_failure=None, *, relay=None):
+        self.relay = relay
         self.client = client
         self.config = config or {}
         self.oauth_failure = oauth_failure
@@ -525,7 +527,27 @@ class SdkConnection(CapabilityConnection):
     async def _request(self, method, *args, **kwargs):
         from .tool_headers import single_dispatch_method
 
-        dispatch = single_dispatch_method(self.client, method)
+        exchange = current_exchange.get()
+        if hasattr(self.client, "session") and method in {"call_tool", "get_prompt", "read_resource"}:
+            dispatch = getattr(self.client.session, method)
+            kwargs["allow_input_required"] = True
+            if exchange:
+                kwargs.update(request_state=exchange.state, input_responses=exchange.answers)
+                if exchange.features.apps and exchange.extensions:
+                    kwargs["meta"] = exchange.extensions
+        else:
+            dispatch = single_dispatch_method(self.client, method)
+        if not self.relay or not exchange or method not in {"call_tool", "get_prompt", "read_resource"}:
+            return await self._send(dispatch, *args, **kwargs)
+        self.relay.ask = exchange.ask
+        self.relay.modes = exchange.features.modes
+        self.relay.completed = exchange.completed
+        try:
+            return await self._send(dispatch, *args, **kwargs)
+        finally:
+            self.relay.ask = None
+
+    async def _send(self, dispatch, *args, **kwargs):
         if self.oauth_failure is None:
             return await dispatch(*args, **kwargs)
         if self.oauth_failure.done():
@@ -730,6 +752,12 @@ async def connect(spec: ServerSpec):
                                      proxy=config.get("proxy")) as http:
             yield RestConnection(config, http)
         return
+    profile = connection_features.get()
+    relay = LegacyRelay() if profile and profile.legacy and profile.modes else None
+    options = {"middleware": PROXY_MIDDLEWARE}
+    if relay:
+        options.update(elicitation_callback=relay.callback, message_handler=relay.on_message,
+                       elicitation_capabilities=types.ElicitationCapability(**profile.elicitation()))
     timeout = float(config.get("startup_timeout", 30))
     if spec.transport == "stdio":
         source = StdioServerParameters(command=config["command"], args=config.get("args", []),
@@ -740,12 +768,13 @@ async def connect(spec: ServerSpec):
         else:
             from .posix_transport import posix_stdio
             source = posix_stdio(source, max_message_bytes=DiscoveryBudget.from_config(config).max_message_bytes)
-        client = Client(source, extensions=[SkillsClientExtension()], read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
+        client = Client(source, extensions=[SkillsClientExtension()], cache=None, **options,
+                        read_timeout_seconds=float(config.get("call_timeout", 60)))
         # The timeout scope encloses the SDK's scopes; disable its deadline once ready.
         with anyio.fail_after(timeout) as startup:
             async with client:
                 startup.deadline = float("inf")
-                yield SdkConnection(client, config)
+                yield SdkConnection(client, config, relay=relay)
     else:
         oauth_failure = asyncio.get_running_loop().create_future()
 
@@ -785,12 +814,13 @@ async def connect(spec: ServerSpec):
                                  httpx_client_factory=sse_http_factory)
                       if spec.transport == "sse" else
                       streamable_http_client(config["url"], http_client=http))
-            client = Client(source, extensions=[SkillsClientExtension()], read_timeout_seconds=float(config.get("call_timeout", 60)), cache=None)
+            client = Client(source, extensions=[SkillsClientExtension()], cache=None, **options,
+                        read_timeout_seconds=float(config.get("call_timeout", 60)))
             try:
                 with anyio.fail_after(timeout) as startup:
                     async with client:
                         startup.deadline = float("inf")
-                        yield SdkConnection(client, config, oauth_failure if hooks else None)
+                        yield SdkConnection(client, config, oauth_failure if hooks else None, relay=relay)
             except Exception:
                 if oauth_failure.done():
                     raise oauth_failure.result() from None

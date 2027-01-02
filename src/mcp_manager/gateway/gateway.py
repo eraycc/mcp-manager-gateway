@@ -4,6 +4,7 @@ import hashlib
 import json
 import secrets
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 from urllib.parse import unquote
 
@@ -23,6 +24,7 @@ from starlette.routing import Route
 from ..about import NAME, VERSION
 from ..core.endpoints import MCP_PATH, OAUTH_MCP_PATH
 from ..core.errors import GatewayError
+from ..core.interaction import app_only, current_exchange
 from ..core.services import alias, catalog_owner
 from ..database import ApiToken, User
 from ..identity.access import active_principal, authenticate_token
@@ -32,8 +34,10 @@ from ..persistence.oauth_grants import active_keys
 from ..proposals.proposals import list_proposals, resource_index, submit_proposals
 from ..protocol import skills
 from ..protocol.schema_validation import ToolInputValidationError
+from . import apps
 from .capability_reads import check_read_scope, read_access
 from .discovery import DISCOVERY, Discovery, result_json, validate_meta, validation_error
+from .interactions import host_features, interactive
 from .principals import owner
 from .resource_discovery import RESOURCE_TOOLS
 from .resource_notifications import ResourceNotifications, ResourceServer
@@ -169,6 +173,10 @@ async def release(lease_id: str, request: Request):
     return await gateway.disconnect_lease(lease_id)
 
 
+def ui_binding(scope, server_id):
+    return (*scope[:-1], next(item for item in scope[-1] if item[0] == server_id))
+
+
 class Gateway:
     def __init__(self, app):
         self.app = app
@@ -210,6 +218,7 @@ class Gateway:
         await self.bindings.revoke(self.app.state.runtime, token_id, self.close_session)
 
     async def reap(self):
+        self.app.state.runtime.continuations.discard()
         await self.bindings.reap(
             self.app.state.runtime, self._valid_owners, self.close_session, self.disconnect_lease,
         )
@@ -438,11 +447,29 @@ class Gateway:
             return types.CallToolResult(isError=True,
                 content=[types.TextContent(type="text", text=message)], structuredContent={"error": error})
 
+    @interactive
     async def _call_tool(self, ctx, params):
         request = ctx.request
-        user, token, _ = await self.principal(request)
+        user, token, allowed = await self.principal(request)
         name, arguments = params.name, params.arguments or {}
         discovery = token and token.discovery_mode == "discovery"
+        exchange = current_exchange.get()
+        if discovery:
+            exchange.features = replace(exchange.features, apps=False)
+            if exchange.handle is not None and name not in {"gateway_call", "gateway_read_resource"}:
+                raise GatewayError("invalid_continuation", "This method cannot resume an interaction")
+        elif exchange.features.apps and "__" not in name:
+            # A widget may have a hard-coded local tool name. Never guess its
+            # owner in an aggregate route, even if only one tool currently matches.
+            rows = await self.app.state.catalog.rows(ids=allowed, metadata_only=True)
+            visible = [r for r in rows if r.mode != "disabled"]
+            if len(visible) == 1:
+                row = visible[0]
+                tool = await self.app.state.catalog.tool_definition(row, name, user.id if user else None)
+                if tool:
+                    ui = (tool.get("_meta") or {}).get("ui") or {}
+                    if "app" in ui.get("visibility", ["app", "model"]):
+                        name = alias(row.slug, name)
         if discovery and name == "gateway_mcp_proposals":
             if not token.enable_mcp_proposal or not user or user.role != "admin":
                 raise GatewayError("forbidden", "This administrator token cannot access MCP proposals")
@@ -703,6 +730,8 @@ class Gateway:
             if discovery:
                 raise validation_error(exc, name=name) from None
             raise
+        if isinstance(result, dict) and result.get("resultType") == "input_required":
+            return types.InputRequiredResult.model_validate(result)
         return result
 
     def skills_enabled(self):
@@ -819,13 +848,21 @@ class Gateway:
                 row, value = await self._resource_value(request, user, token, rows, uri, arguments,
                                                         health=health, log=log)
             log.response(value)
+            if value.get("resultType") == "input_required":
+                return row, types.InputRequiredResult.model_validate(value)
             if source == "native":
                 value.pop("skill", None)
                 return row, types.ReadResourceResult.model_validate(value)
             return row, value
 
     async def _resource_value(self, request, user, token, rows, uri, arguments=None, *, health, log):
-        candidate = next((r for r in rows if uri.startswith("mcp-manager://" + r.id + "/")), None)
+        ui = uri.startswith(apps.PREFIX)
+        if ui:
+            exchange = current_exchange.get()
+            if not exchange or not exchange.features.apps or getattr(token, "discovery_mode", None) == "discovery":
+                raise ValueError("Resource not authorized")
+        scheme = apps.PREFIX if ui else "mcp-manager://"
+        candidate = next((r for r in rows if uri.startswith(scheme + r.id + "/")), None)
         if not candidate:
             raise ValueError("Resource not authorized")
         catalog = self.app.state.catalog
@@ -838,6 +875,9 @@ class Gateway:
         await health.bind(row, user.id if user else None)
         prefix = "mcp-manager://" + row.id + "/"
         original = uri[len(prefix):]
+        if ui:
+            expected = await self.search_scope(request, user, token, [r for r in rows if r.mode != "disabled"])
+            original = apps.resolve_uri(uri, row.id, ui_binding(expected, row.id), catalog.config.jwt_secret)
         log.target(row)
         if original.startswith("_embedded/"):
             log.target(row, kind="embedded", name=original)
@@ -884,6 +924,8 @@ class Gateway:
                     health=health, log=log, user=user, token=token, target_id=row.id,
                 )
                 value = prompt.model_dump(mode="json", by_alias=True, exclude_none=True)
+                if isinstance(prompt, types.InputRequiredResult):
+                    return row, value
                 text = await asyncio.to_thread(json.dumps, value, ensure_ascii=False)
                 return row, dict(value, contents=[{"uri": uri, "mimeType": "application/json", "text": text}])
         if arguments:
@@ -905,6 +947,10 @@ class Gateway:
             authorize=authorize_resource,
         )
         await authorize_resource()
+        if result.get("resultType") == "input_required":
+            return row, result
+        if ui:
+            return row, apps.app_content(result, uri, original)
         result = dict(result, contents=[
             dict(content, uri=prefix + content["uri"])
             for content in result.get("contents", [])
@@ -913,6 +959,8 @@ class Gateway:
 
     async def read_resource_tool(self, request, user, token, rows, uri, arguments=None):
         row, result = await self.resource_value(request, user, token, rows, uri, arguments)
+        if isinstance(result, types.InputRequiredResult):
+            return result
         return result_json({
             "mcp": {"id": row.id, "name": row.name, "slug": row.slug},
             **result,
@@ -951,7 +999,8 @@ class Gateway:
         temporary = await self.temporary_summaries(ctx.request, user, token, rows) if kind == "resources" else []
         guide = (skills.guide_catalog().skills[skills.GUIDE_URI]
                  if kind in {"skills", "resources"} and self.guide_enabled() else None)
-        version = fingerprint([expected, "native", kind, temporary, guide.resources[0].digest if guide else None])
+        ui = host_features(ctx).apps and getattr(token, "discovery_mode", None) != "discovery"
+        version = fingerprint([expected, "native", ui, kind, temporary, guide.resources[0].digest if guide else None])
         cursor = getattr(params, "cursor", None)
         offset = decode_cursor(cursor, version, catalog.config.jwt_secret)
         # Session snapshots precede the built-in guide, then the upstream directory.
@@ -965,11 +1014,12 @@ class Gateway:
         by_id = {row.id: row for row in rows}
         generations = [item["generation"] for item in indexed.values() if item.get("generation")]
         if legacy:
-            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001)
+            total, entries = await catalog.index.query_tool_entries(generations, kind=kind, limit=1001, model_only=not ui and kind == "tools")
             records = [(by_id[entry.server_id], entry) for entry in entries]
             for row in legacy:
                 cached = catalog.cached_view(row, user.id if user else None)
-                records.extend((row, value) for value in cached[kind])
+                records.extend((row, value) for value in cached[kind]
+                               if ui or kind != "tools" or not app_only(value))
             if len(records) > 1000 or total > 1000:
                 raise GatewayError("catalog_migration_required", "Legacy catalogs need explicit upgrade before large native listings")
             records.sort(key=lambda pair: (pair[0].slug, (
@@ -979,7 +1029,7 @@ class Gateway:
             total, selected = len(records), records[static_offset:static_offset + static_limit]
         else:
             total, entries = await catalog.index.query_tool_entries(
-                generations, kind=kind, offset=static_offset, limit=static_limit
+                generations, kind=kind, offset=static_offset, limit=static_limit, model_only=not ui and kind == "tools"
             )
             selected = [(by_id[entry.server_id], entry) for entry in entries]
         total += len(temporary) + int(guide is not None)
@@ -1004,12 +1054,19 @@ class Gateway:
             )
             if original is None:
                 raise GatewayError("catalog_changed", "Catalog changed during native paging")
+            def project(uri, server_id=row.id):
+                return apps.project_uri(uri, server_id, ui_binding(expected, server_id), catalog.config.jwt_secret)
+
             if kind in {"tools", "prompts"}:
+                if kind == "tools":
+                    original = apps.project_tool(original, project if ui else None)
                 original = dict(original, name=alias(row.slug, original["name"]))
             elif kind == "skills":
                 original = skills.project(row.id, original)
             elif kind == "resources":
-                original = dict(original, uri="mcp-manager://" + row.id + "/" + original["uri"])
+                uri = original["uri"]
+                original = dict(original, uri=project(uri) if ui and apps.ui_uri(uri)
+                                else "mcp-manager://" + row.id + "/" + uri)
             else:
                 original = dict(original, uriTemplate="mcp-manager://" + row.id + "/" + original["uriTemplate"])
             value = await asyncio.to_thread(entry_type.model_validate, original)
@@ -1030,6 +1087,7 @@ class Gateway:
     async def list_templates(self, ctx, params):
         return await self.native_page(ctx, params, kind="templates")
 
+    @interactive
     async def read_resource(self, ctx, params):
         user, token, allowed = await self.principal(ctx.request)
         rows = await self.app.state.catalog.rows(ids=allowed, metadata_only=True)
@@ -1051,6 +1109,7 @@ class Gateway:
     async def list_prompts(self, ctx, params):
         return await self.native_page(ctx, params, kind="prompts")
 
+    @interactive
     async def get_prompt(self, ctx, params):
         from ..catalog.catalog_operations import operation
 
@@ -1062,7 +1121,10 @@ class Gateway:
             operation(state.catalog, kind="call") as health,
         ):
             result = await self._get_prompt(ctx, params, health=health, log=log, user=user, token=token)
-            log.event["response_summary"] = {"messages": len(result.messages)}
+            if isinstance(result, types.InputRequiredResult):
+                log.event["status"] = "input_required"
+            else:
+                log.event["response_summary"] = {"messages": len(result.messages)}
             return result
 
     async def _get_prompt(self, ctx, params, *, health, log, user, token, target_id=None):
@@ -1122,6 +1184,8 @@ class Gateway:
             original_name, params.arguments or {}, authorize=authorize,
         )
         await authorize()
+        if result.get("resultType") == "input_required":
+            return types.InputRequiredResult.model_validate(result)
         return types.GetPromptResult.model_validate(result)
 
 

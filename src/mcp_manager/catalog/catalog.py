@@ -1021,6 +1021,14 @@ class Catalog:
         try:
             if tool is None:
                 raise GatewayError("tool_not_found", "Tool is absent from the current MCP directory")
+            from ..core.interaction import app_only, current_exchange
+
+            exchange = current_exchange.get()
+            def check_visibility(definition):
+                if app_only(definition) and not (source == "native" and exchange and exchange.features.apps):
+                    raise GatewayError("tool_not_found", "Tool not found in authorized directory")
+
+            check_visibility(tool)
             await self.validate_tool_arguments(tool, arguments, report_input_schema=report_input_schema)
             if authorize:
                 await authorize()
@@ -1035,6 +1043,7 @@ class Catalog:
                 current_tool = await self.tool_definition(row, name, user.id if user else None)
                 if current_tool is None:
                     raise GatewayError("tool_not_found", "Tool is absent from the current MCP directory")
+                check_visibility(current_tool)
                 await self.validate_tool_arguments(current_tool, arguments, report_input_schema=report_input_schema)
                 validate_header_schema(current_tool.get("inputSchema", {}))
                 context["tool"] = current_tool
@@ -1045,7 +1054,13 @@ class Catalog:
                 result = await self.runtime.call(spec, lease.id, name, arguments, authorize=before_dispatch)
             finally:
                 tool_context.reset(binding)
-            event.update(status="tool_error" if result.get("isError") else "success", result=result)
+            if result.get("resultType") == "input_required":
+                event.update(status="input_required")
+                if authorize:
+                    await authorize()
+                return result
+            logged = {k: v for k, v in result.items() if k != "_meta"} if exchange and exchange.features.apps else result
+            event.update(status="tool_error" if result.get("isError") else "success", result=logged)
             # A tool-level failure is a valid response from a live MCP.
             # Keep it in call logs, never in startup/catalog failure diagnostics.
             response = result

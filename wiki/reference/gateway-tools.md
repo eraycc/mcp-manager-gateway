@@ -54,6 +54,8 @@ discovery Token 默认提供三个核心工具。资源与提议工具按 Token 
 
 ## `gateway_call`
 
+支持 MRTR 的客户端通过协议层回答下游问题，`requestState` 和 `inputResponses` 放在 `tools/call.params`，不要写进 `gateway_call.arguments`。交互页面使用原生工具模式。参见 [MCP Apps 与用户输入](../guides/mcp-interactions.md)。
+
 ~~~json
 {
   "name": "example__tool",

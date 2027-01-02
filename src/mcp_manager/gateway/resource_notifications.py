@@ -22,6 +22,7 @@ class ResourceServer(Server):
 
     def get_capabilities(self, *args, **kwargs):
         capabilities = super().get_capabilities(*args, **kwargs)
+        capabilities.extensions = {**(capabilities.extensions or {}), "io.modelcontextprotocol/ui": {}}
         if capabilities.resources is not None:
             capabilities.resources.list_changed = True
         if capabilities.prompts is not None:

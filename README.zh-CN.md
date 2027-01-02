@@ -80,6 +80,10 @@ mmg stdio --url http://127.0.0.1:8765 --token "YOUR_MCP_MANAGER_TOKEN"
 
 MMG 聚合上游原生技能、可生成完整清单的资源型技能和内置 [MMG 使用指南](SKILL/mmg/SKILL.md)。升级后请刷新发现缓存。客户端可用 `skills/list` 发现技能，启用资源工具后也可用 `gateway_search_resources` 检索 `{"kind":"skill"}`。详见[来源标签、配置和客户端排障](wiki/guides/skills-over-mcp.md)。
 
+### MCP Apps 和用户交互
+
+交互组件需要使用原生模式令牌和支持 Apps 的宿主。升级后请刷新目标服务的能力目录。MMG 将 UI 资源路由到获准访问的服务，宿主负责渲染和征询用户。原生工具和 `gateway_call` 均可转发多轮交互。详见[客户端能力与兼容范围](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/mcp-interactions.md)。
+
 ### OAuth
 
 OAuth 保留预注册、CIMD 和 DCR。自动发现授权服务器元数据时要求声明 PKCE S256。新表单可选择是否为后台刷新申请离线访问。[OAuth 设置](wiki/guides/oauth.md)

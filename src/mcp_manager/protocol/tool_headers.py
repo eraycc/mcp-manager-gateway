@@ -10,12 +10,17 @@ from ..core.errors import GatewayError
 tool_context = ContextVar("mmg_tool_context", default=None)
 
 
+def bridge_options():
+    from .interactions import PROXY_MIDDLEWARE
+    return {"middleware": PROXY_MIDDLEWARE}
+
+
 def single_dispatch_method(client, method):
     # Client.call_tool in SDK 2.4 can re-list and resend on HEADER_MISMATCH.
     # A gateway must return that error to its caller. The public session API
     # still mirrors cached headers and validates results, without replay.
-    if method == "call_tool":
-        return getattr(client, "session", client).call_tool
+    if method in {"call_tool", "get_prompt", "read_resource"}:
+        return getattr(getattr(client, "session", client), method)
     return getattr(client, method)
 
 

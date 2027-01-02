@@ -7,8 +7,9 @@ from jsonschema import Draft202012Validator, SchemaError, ValidationError
 from mcp import types
 from referencing.exceptions import Unresolvable
 
-from ..paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
 from ..core.errors import GatewayError
+from ..core.interaction import app_only
+from ..paging import MAX_MCP_BYTES, McpPageBuilder, decode_cursor, envelope_bytes
 from ..protocol.schema_validation import LOCAL_SCHEMA_REGISTRY
 from ..search.tool_index import document, fingerprint, normalize, query_text, rank, schema_text
 
@@ -524,13 +525,13 @@ class Discovery:
         query = query_text(arguments.get("tool", ""))
         exact_names = requested
         if query:
-            exact_total, _entries = await catalog.index.query_tool_entries(generations, exact_names=[query], limit=0)
+            exact_total, _entries = await catalog.index.query_tool_entries(generations, model_only=True, exact_names=[query], limit=0)
             if exact_total:
                 exact_names, query = [query], ""
         search_status = {"mode": "keyword", "semantic_status": "not_needed"}
         if query and exact_names is None:
             total, candidates = await catalog.index.query_tool_entries(
-                generations,
+                generations, model_only=True,
                 query=query,
                 offset=0,
                 limit=200,
@@ -571,7 +572,7 @@ class Discovery:
             entries = candidates[offset:offset + arguments.get("limit", 20)]
         else:
             total, entries = await catalog.index.query_tool_entries(
-                generations,
+                generations, model_only=True,
                 query=query,
                 exact_names=exact_names,
                 offset=offset,
@@ -582,7 +583,7 @@ class Discovery:
         missing = []
         if requested:
             for value in requested:
-                found, _entries = await catalog.index.query_tool_entries(generations, exact_names=[value], limit=0)
+                found, _entries = await catalog.index.query_tool_entries(generations, model_only=True, exact_names=[value], limit=0)
                 if not found:
                     missing.append(value)
         builder = await asyncio.to_thread(
@@ -623,14 +624,15 @@ class Discovery:
         for row in selected:
             if row.id in indexed:
                 generations = [indexed[row.id]["generation"]] if indexed[row.id].get("generation") else []
-                total, entries = await catalog.index.query_tool_entries(generations, limit=1001)
+                total, entries = await catalog.index.query_tool_entries(generations, model_only=True, limit=1001)
                 if total > 1000:
                     raise DiscoveryError("catalog_migration_required", "Mixed legacy catalogs need explicit upgrade before large searches")
                 for entry in entries:
                     records[entry.gateway_name] = (row, entry)
             else:
                 for tool in catalog.cached_view(row, scopes[row.id].owner if row.isolation == "user" else None)["tools"]:
-                    records[alias(row.slug, tool["name"])] = (row, tool)
+                    if not app_only(tool):
+                        records[alias(row.slug, tool["name"])] = (row, tool)
             if len(records) > 1000:
                 raise DiscoveryError("catalog_migration_required", "Legacy catalogs need explicit upgrade before large searches")
         requested = arguments.get("tools")

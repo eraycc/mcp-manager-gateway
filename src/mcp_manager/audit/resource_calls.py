@@ -60,6 +60,9 @@ class ResourceCall:
         self.event["uri_template"] = safe_uri(item["uriTemplate"])
 
     def response(self, value):
+        if value.get("resultType") == "input_required":
+            self.event["status"] = "input_required"
+            return
         if "messages" in value:
             summary = {"messages": len(value["messages"])}
         elif "contents" in value:
@@ -100,7 +103,8 @@ async def resource_call(store, user, token, **metadata):
                          error_code=code, error_type=category)
             raise
         else:
-            event["status"] = "success"
+            if event.get("status") != "input_required":
+                event["status"] = "success"
         finally:
             event["duration_ms"] = round((time.monotonic() - started) * 1000, 3)
             try:
