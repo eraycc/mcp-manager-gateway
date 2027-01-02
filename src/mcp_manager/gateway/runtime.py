@@ -14,7 +14,9 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from ..core.errors import GatewayError, oauth_http_401
+from ..core.interaction import Features, connection_features, current_exchange
 from ..core.services import ServerSpec
+from .interactions import Continuations
 from .principals import matches_token
 from .protocol_errors import is_connection_failure, is_request_error
 
@@ -244,6 +246,7 @@ class Instance:
 
 
 class Runtime:
+    """Own connections and pending interaction state."""
     def __init__(
         self,
         connector,
@@ -255,6 +258,7 @@ class Runtime:
         bridge_missed_heartbeats: int = 3,
         capacity: RuntimeCapacity | None = None,
     ):
+        self.continuations = Continuations(clock)
         self.connector = connector
         self.clock = clock
         self.idle_seconds = idle_seconds
@@ -362,6 +366,9 @@ class Runtime:
     def _key(self, spec: ServerSpec, lease: Lease):
         scope = lease.id if spec.isolation == "session" else (
             lease.user_id if spec.isolation == "user" else "service")
+        exchange = current_exchange.get()
+        if exchange and exchange.features.legacy and exchange.features.modes:
+            return spec.id, spec.revision, spec.credential_scope, (lease.id, exchange.features.modes), scope
         return spec.id, spec.revision, spec.credential_scope, scope
 
     async def _owner(self, instance: Instance):
@@ -413,6 +420,7 @@ class Runtime:
                     instance.error = str(callback_error)
                     instance.failure = callback_error
         finally:
+            self.continuations.discard(instance=instance.generation)
             instance.connection = None
             if instance.phase != "failed":
                 instance.phase = "stopped"
@@ -519,7 +527,7 @@ class Runtime:
                 self._available(spec)
                 self.check_lease(lease_id)
                 other = next((i for k, i in self.instances.items() if k != key and k[0] == key[0]
-                              and k[-1] == key[-1] and not i.closed.is_set()), None)
+                              and k[3:] == key[3:] and not i.closed.is_set()), None)
                 if other:
                     if other.phase not in {"draining", "stopping"}:
                         asyncio.create_task(self._stop_instance(other, reason=(
@@ -559,10 +567,21 @@ class Runtime:
                                     1,
                                     min(256, int(spec.config.get("concurrency", 1))),
                                 )
+                                if len(key) == 5:
+                                    concurrency = 1
                                 instance.semaphore = asyncio.Semaphore(concurrency)
                                 self.instances[key] = instance
                         if not retry_room:
-                            instance.owner = asyncio.create_task(self._owner(instance))
+                            exchange = current_exchange.get()
+                            # Long-lived owners must not capture input responses or a host session.
+                            profile = exchange.features if exchange else Features()
+                            token = current_exchange.set(None)
+                            feature_token = connection_features.set(profile)
+                            try:
+                                instance.owner = asyncio.create_task(self._owner(instance))
+                            finally:
+                                connection_features.reset(feature_token)
+                                current_exchange.reset(token)
                     if not retry_room:
                         instance.refs.add(lease_id)
             if retry_room:
@@ -641,6 +660,9 @@ class Runtime:
                 raise GatewayError("stopped", "MCP is draining or stopped")
             if business:
                 lease.touched = instance.last_activity = self.clock()
+            exchange = current_exchange.get() if operation in {"call", "read_resource", "get_prompt"} else None
+            if exchange:
+                binding = self.continuations.claim(exchange, lease, instance, operation, args)
             dispatched = True
             lease.in_flight += 1
             method = getattr(instance.connection, operation, None)
@@ -659,7 +681,13 @@ class Runtime:
             if business:
                 lease.call_count += 1
                 lease.last_call_tick = self.clock()
-            return await asyncio.wait_for(method(*args), timeout)
+            result = await asyncio.wait_for(method(*args), timeout)
+            if exchange and isinstance(result, dict) and result.get("resultType") == "input_required":
+                self.check_lease(lease_id)
+                if instance.phase != "ready":
+                    raise GatewayError("stopped", "Connection closed during interaction")
+                return self.continuations.issue(exchange, binding, lease, instance, result)
+            return result
         except GatewayError as exc:
             # The SDK transport has terminated after the HTTP challenge. Retire
             # only this connection. Other scopes and the stored grant remain valid.
@@ -819,6 +847,7 @@ class Runtime:
         lease = self.leases.get(lease_id)
         if if_expired and (not lease or not self.lease_expired(lease)):
             return False
+        self.continuations.discard(lease=lease_id)
         self.leases.pop(lease_id, None)
         affected = [instance for instance in self.instances.values() if lease_id in instance.refs]
         operation_id = None
@@ -841,7 +870,8 @@ class Runtime:
             lock = self._locks.setdefault(instance.key, asyncio.Lock())
             async with lock:
                 instance.refs.discard(lease_id)
-                stop = not keep_alive and not instance.refs and instance.spec.mode == "lazy"
+                stop = not instance.refs and (len(instance.key) == 5 or (
+                    not keep_alive and instance.spec.mode == "lazy"))
             if stop:
                 await self._stop_instance(instance, only_unreferenced=True,
                                           reason="lease_expired" if if_expired else reason,

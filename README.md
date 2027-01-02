@@ -80,6 +80,10 @@ In `gateway_search_mcps`, a `lazy` service can be `stopped` with a `ready` catal
 
 MMG publishes native skills, eligible resource-based skills and its built-in [agent guide](https://github.com/eraycc/mcp-manager-gateway/blob/master/SKILL/mmg/SKILL.md). Refresh discovery after upgrading. Clients can use `skills/list` or search with `gateway_search_resources` and `{"kind":"skill"}` when resource tools are enabled. [Source labels, setup and client troubleshooting](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/skills-over-mcp.md)
 
+### MCP Apps and user input
+
+Use a native token and an Apps-capable host for interactive widgets. Refresh the server catalog after upgrading. MMG routes UI resources back to the authorized server. The host renders the page and handles user input. Both native tools and `gateway_call` support multi-round elicitation. See [host capabilities and compatibility](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/mcp-interactions.md).
+
 ### OAuth
 
 OAuth keeps pre-registration, CIMD and DCR. Automatic metadata discovery requires PKCE S256. New forms let you choose offline access for background refresh. [OAuth settings](https://github.com/eraycc/mcp-manager-gateway/blob/master/wiki/guides/oauth.md)

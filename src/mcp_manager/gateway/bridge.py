@@ -15,9 +15,11 @@ from mcp.server.stdio import stdio_server
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 
 from ..about import NAME, VERSION
+from ..core.interaction import current_exchange
+from ..protocol.tool_headers import bridge_options, single_dispatch_method
+from .interactions import bridge_request
 from .protocol_errors import is_request_error
 from .resource_notifications import ResourceNotifications, ResourceServer
-from ..protocol.tool_headers import single_dispatch_method
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +121,7 @@ class BridgeUpstream:
                     ) as http,
                     Client(
                         streamable_http_client(self.base + "/mcp", http_client=http),
-                        extensions=[SkillsClientExtension()], cache=None,
+                        extensions=[SkillsClientExtension()], cache=None, **bridge_options(),
                         read_timeout_seconds=300,
                     ) as client,
                     self.resource_events(client),
@@ -137,7 +139,7 @@ class BridgeUpstream:
             raise RuntimeError("Bridge connection closed")
         result = asyncio.get_running_loop().create_future()
         try:
-            self.queue.put_nowait((result, method, args, kwargs))
+            self.queue.put_nowait((result, method, args, kwargs, current_exchange.get()))
         except asyncio.QueueFull:
             raise RuntimeError("Bridge request queue is full; retry later") from None
         try:
@@ -152,6 +154,10 @@ class BridgeUpstream:
 
     async def dispatch(self, client, current, method, args, kwargs):
         try:
+            exchange = current_exchange.get()
+            if exchange and method in {"call_tool", "read_resource", "get_prompt"}:
+                kwargs.update(allow_input_required=True, input_responses=exchange.answers,
+                              request_state=exchange.handle, meta=exchange.extensions or None)
             result = await single_dispatch_method(client, method)(*args, **kwargs)
         except asyncio.CancelledError:
             if not current.done():
@@ -185,7 +191,7 @@ class BridgeUpstream:
                         if item is None:
                             await asyncio.gather(*in_flight, return_exceptions=True)
                             return
-                        current, method, args, kwargs = item
+                        current, method, args, kwargs, exchange = item
                         if current.cancelled():
                             continue
                         try:
@@ -197,7 +203,12 @@ class BridgeUpstream:
                                 self.stale = False
                                 client = await stack.enter_async_context(self.connection())
                             if not current.cancelled():
-                                task = asyncio.create_task(self.dispatch(client, current, method, args, kwargs))
+                                token = current_exchange.set(exchange)
+                                try:
+                                    task = asyncio.create_task(self.dispatch(client, current, method, args, kwargs))
+                                finally:
+                                    current_exchange.reset(token)
+                                current.add_done_callback(lambda fut, t=task: t.cancel() if fut.cancelled() else None)
                                 in_flight.add(task)
                                 task.add_done_callback(in_flight.discard)
                         except Exception as exc:  # noqa: BLE001 -- reconnect on SDK boundary failures.
@@ -224,25 +235,32 @@ class BridgeUpstream:
 
 
 def create_bridge_server(upstream):
+    @bridge_request
     async def tools(ctx, params):
         return await upstream.request("list_tools", cursor=params.cursor if params else None, cache_mode="bypass")
 
+    @bridge_request
     async def call(ctx, params):
         return await upstream.request("call_tool", params.name, params.arguments or {})
 
+    @bridge_request
     async def resources(ctx, params):
         return await upstream.request("list_resources", cursor=params.cursor if params else None, cache_mode="bypass")
 
+    @bridge_request
     async def templates(ctx, params):
         return await upstream.request("list_resource_templates", cursor=params.cursor if params else None,
                                       cache_mode="bypass")
 
+    @bridge_request
     async def read(ctx, params):
-        return await upstream.request("read_resource", params.uri, cache_mode="bypass")
+        return await upstream.request("read_resource", params.uri)
 
+    @bridge_request
     async def prompts(ctx, params):
         return await upstream.request("list_prompts", cursor=params.cursor if params else None, cache_mode="bypass")
 
+    @bridge_request
     async def prompt(ctx, params):
         return await upstream.request("get_prompt", params.name, params.arguments or {})
 

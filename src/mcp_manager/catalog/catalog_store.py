@@ -423,6 +423,9 @@ class CatalogStore:
                 if isinstance(entry.get(field), str):
                     summary[field] = entry[field][:limit]
             if kind == "tools":
+                from ..core.interaction import app_only
+                if app_only(entry):
+                    summary["app_only"] = True
                 annotations = tool_annotation_summary(entry.get("annotations"))
                 if annotations:
                     summary["annotations"] = annotations
@@ -654,7 +657,7 @@ class CatalogStore:
 
     async def query_tool_entries(self, generations, *, kind="tools", query="", exact_names=None, offset=0, limit=20,
                                  uri_prefix="", display_name=None, static_only=False, separate_skills=False,
-                                 hide_skill_uris=False):
+                                 hide_skill_uris=False, model_only=False):
         """Filter/count/page lightweight rows in SQL before any contract or artifact read."""
         self._check_kind(kind)
         if query and exact_names is None and kind == "tools":
@@ -682,6 +685,8 @@ class CatalogStore:
                                or self._search_cache_bytes > self._search_cache_max_bytes):
                             removed, _ = self._search_cache.popitem(last=False)
                             self._search_cache_bytes -= self._search_sizes.pop(removed)
+            if model_only:
+                candidates = [c for c in candidates if not c.summary.get("app_only")]
             total = len(candidates)
             return total, list(candidates[offset:offset + limit]) if limit else []
         # Exact name hits are selective. Keep authorization as a residual
@@ -692,6 +697,8 @@ class CatalogStore:
         if separate_skills and kind in {"resources", "skills"}:
             kind_filter = grouped_kind(CatalogEntry, CatalogEntry.original_name, _also_listed_as("skills"), kind)
         filters = [generation_column.in_(select(ALLOWED.c.id)), kind_filter]
+        if model_only and kind == "tools":
+            filters.append(CatalogEntry.summary["app_only"].as_boolean().is_not(True))
         if hide_skill_uris and kind in {"resources", "templates"}:
             filters.append(~func.lower(CatalogEntry.original_name).startswith("skill://"))
         if kind == "resources" and hide_skill_uris:
