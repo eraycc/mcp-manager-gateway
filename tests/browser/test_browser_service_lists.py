@@ -111,6 +111,7 @@ async def test_current_page_select_all_jump_size_filter_and_list_scope(console_p
     page, url = console_page
     await mock_records(page, "/mcps", [service(i) for i in range(23)], [])
     await page.goto(url + "/#/mcps?page_size=10")
+    await expect(page.locator('option[value="refresh_failed"]')).to_have_text("最近刷新失败")
     await page.get_by_role("checkbox", name="选择当前页", exact=True).check()
     await expect(page.get_by_text("已选 10 项", exact=True)).to_be_visible()
     await page.get_by_label("跳转页码", exact=True).fill("3")

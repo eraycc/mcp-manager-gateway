@@ -89,6 +89,7 @@ export async function mcps(main, signal, { refresh, isAdmin }) {
           ['running', '运行中'],
           ['ready', '就绪'],
           ['stopped', '已停止'],
+          ['refresh_failed', '最近刷新失败'],
           ['failed', '连续失败'],
         ],
       ],

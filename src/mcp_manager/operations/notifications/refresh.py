@@ -1,9 +1,11 @@
 """Summarize completed jobs by ordinal without decoding redacted item labels."""
 from contextvars import ContextVar
+from datetime import datetime
 
 from sqlalchemy import select
 
 from ...database import now
+from . import policy
 
 _current = ContextVar("notification_refresh", default=None)
 
@@ -64,7 +66,8 @@ class RefreshObserver:
             await state.jobs.submit("mcp.scheduled_refresh", targets, target, on_created=created)
         except Exception:
             await center.emit("scheduled_refresh", "rejected-" + now().isoformat(),
-                              {"details": "调度未受理，请检查后台作业容量", "severity": "error"},
+                              dict(summarize(snapshot, {}, None), severity="error", notes="调度未受理，请检查后台作业容量",
+                                   details="调度未受理，请检查后台作业容量"),
                               subject="rejected")
             raise
 
@@ -141,33 +144,50 @@ def summarize(plan, results, job):
     names = plan["names"]
     for i, server in enumerate(plan["items"]):
         groups.setdefault(server, []).append(results.get(i, {}))
-    sections = {"成功": [], "失败": [], "已恢复": [], "手动禁用": plan["disabled"], "未完成": []}
+    sections = {key: [] for key in policy.REFRESH_GROUPS}
+    sections["disabled"] = plan["disabled"]
+    recovered = set(plan.get("recovered", []))
     for server, rows in groups.items():
         name = names[server]
         failures = [r for r in rows if r and not r.get("ok") and not r.get("cancelled") and not r.get("outcome_unknown")]
         if failures:
             code = str(failures[0].get("code") or "operation_failed")[:48]
-            sections["失败"].append(f"{name}（{len(failures)}/{len(rows)} · {code}）")
+            sections["failed"].append(f"{name}（{len(failures)}/{len(rows)} · {code}）")
         elif any(not r.get("ok") for r in rows):
-            sections["未完成"].append(name)
-        elif server in plan.get("recovered", []):
-            sections["已恢复"].append(name)
+            sections["incomplete"].append(name)
+        elif server in recovered:
+            sections["recovered"].append(name)
         else:
-            sections["成功"].append(name)
-    lines = [f"{label} {len(values)}" + (" · " + "、".join(values[:10]) if values else "")
-             for label, values in sections.items()]
+            sections["success"].append(name)
+    notes = []
     if plan.get("opened"):
-        affected = list(dict.fromkeys(plan["opened"]))
-        lines.append(f"其中新失效 {len(affected)} · " + "、".join(names[key] for key in affected[:10]))
+        notes.append(f"其中新失效 {len(set(plan['opened']))} 个")
     if plan["missing"]:
-        lines.append("无有效授权主体 " + str(plan["missing"]))
-    incomplete = not job or job["status"] in ("interrupted", "failed", "cancelled")
-    if incomplete:
-        lines.append("作业未正常完成")
+        notes.append("无有效授权主体 " + str(plan["missing"]))
+    interrupted = not job or job["status"] in ("interrupted", "failed", "cancelled")
+    if interrupted:
+        notes.append("作业未正常完成")
+    failed = interrupted or sections["failed"] or sections["incomplete"]
+    facts = {"count": len(groups), "notes": "\n".join(notes), "duration": "",
+             "severity": "warning" if failed else "success" if sections["recovered"] else "info"}
     if job:
-        from datetime import datetime
         duration = datetime.fromisoformat(job["updated_at"]) - datetime.fromisoformat(job["created_at"])
-        lines.append(f"耗时 {duration.total_seconds():.1f} 秒")
-    failed = incomplete or sections["失败"] or sections["未完成"]
-    return {"details": "\n".join(lines), "count": len(groups),
-                "severity": "warning" if failed else "success" if sections["已恢复"] else "info"}
+        facts["duration"] = f"耗时 {duration.total_seconds():.1f} 秒"
+    for key, values in sections.items():
+        facts[key + ".number"] = len(values)
+        facts[key + ".details"] = detail_lines(values)
+    facts["details"] = policy.refresh_text(policy.REFRESH_SUMMARY, facts)
+    return facts
+
+
+def detail_lines(values):
+    lines = []
+    length = 0
+    for i, value in enumerate(values):
+        line = "• " + " ".join(value.splitlines())
+        if length + len(line) > 2400:
+            lines.append(f"… 另有 {len(values) - i} 个")
+            break
+        lines.append(line)
+        length += len(line) + 1
+    return "\n".join(lines)

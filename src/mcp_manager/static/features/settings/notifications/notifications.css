@@ -71,7 +71,27 @@
 @supports not (-webkit-text-security: disc) {
   .nt-dialog textarea.nt-masked { color: transparent; caret-color: var(--ink); }
 }
-.nt-dialog .nt-history-limit { max-width: 160px; }
+.nt-history-setting, .nt-history-setting .nt-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.nt-history-setting .nt-field > span::after { content: "："; }
+.nt-history-setting .nt-history-limit {
+  width: 80px;
+  height: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 6px;
+}
+.nt-history-setting button { height: 38px; padding-inline: 18px; }
+@media(max-width:680px) {
+  .nt-history-setting, .nt-history-setting .nt-field { gap: 6px; font-size: 13px; }
+  .nt-history-setting .nt-history-limit { width: 66px; height: 44px; }
+  .nt-history-setting button { padding-inline: 12px; height: 44px; }
+}
 .nt-root .nt-records { min-width: 0; }
 .nt-records .pagination { flex-wrap: wrap; gap: 8px; }
 .nt-records .pagination select { width: 104px; }
@@ -115,3 +135,46 @@
   .nt-event-editor .tabs { gap: 10px; }
   .nt-event-editor > .nt-actions { padding: 10px 14px; }
 }
+
+.nt-delivery-dialog { width: 820px; }
+.nt-delivery-dialog .dialog-body { grid-auto-rows: max-content; align-content: start; }
+.nt-message {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--subtle);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+}
+.nt-message select { width: auto; max-width: 100%; }
+.nt-message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  min-height: 5em;
+  max-height: min(34dvh,350px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.nt-attempts { border-block: 1px solid var(--line); min-width: 0; }
+.nt-attempt { display: grid; gap: 4px; padding: 9px 0; font-size: 13px; }
+.nt-attempt + .nt-attempt { border-top: 1px solid var(--line); }
+.nt-attempt .nt-stack { gap: 3px; }
+.nt-attempt .nt-actions:empty { display: none; }
+.nt-attempt .nt-toolbar { gap: 6px; }
+.nt-attempt button { min-height: 30px; padding: 4px 9px; font-size: 13px; }
+.nt-delivery-dialog .pagination { flex-wrap: wrap; padding: 0; }
+@media(max-width:680px) {
+  .nt-message { padding: 12px; }
+  .nt-attempt button { min-height: 40px; }
+  .nt-delivery-dialog > .nt-actions { padding: 10px 12px; }
+}
+.nt-refresh-vars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr));
+  gap: 6px 20px;
+}
+.nt-refresh-vars .nt-actions { justify-content: space-between; }
+.nt-refresh-vars button { font-family: monospace; font-size: 12px; min-height: 34px; padding: 5px 9px; }

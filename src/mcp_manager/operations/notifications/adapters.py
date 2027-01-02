@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlencode, urlsplit
 
+from ...core.notification_mail import mail_html
 from .formats import bounded, json_object, render_json, serverchan, sign, split
 
 
@@ -124,7 +125,8 @@ def resend(req):
     req.bearer()
     req.headers["Idempotency-Key"] = req.identity
     c = req.config
-    payload = {"from": c["sender"], "to": split(c["recipients"]), "subject": req.title, "text": req.body}
+    payload = {"from": c["sender"], "to": split(c["recipients"]), "subject": req.title,
+               "text": req.body, "html": mail_html(req.body)}
     if c.get("reply_to"):
         payload["reply_to"] = c["reply_to"]
     return payload

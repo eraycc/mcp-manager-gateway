@@ -6,12 +6,23 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 TITLES = {"login": "登录成功", "proposal": "提议待审批", "scheduled_refresh": "定时刷新",
           "mcp_invalidated": "MCP 失效与恢复"}
+REFRESH_GROUPS = {"success": "成功", "failed": "失败", "recovered": "已恢复",
+                  "disabled": "手动禁用", "incomplete": "未完成"}
+REFRESH_FIELDS = tuple(f"{key}.{part}" for key in REFRESH_GROUPS for part in ("number", "details")) + (
+    "duration", "notes")
+REFRESH_SUMMARY = (
+    "成功 {{success.number}}\n失败 {{failed.number}}\n{{failed.details}}\n"
+    "已恢复 {{recovered.number}}\n{{recovered.details}}\n手动禁用 {{disabled.number}}\n"
+    "未完成 {{incomplete.number}}\n{{incomplete.details}}\n{{notes}}\n{{duration}}"
+)
+LEGACY_REFRESH = "{{details}}\n{{time}}\n{{url}}"
+
 TEMPLATES = {
     kind: {"title": "MMG · {{event}} {{name}}", "body": body + "\n{{time}}\n{{url}}"}
     for kind, body in {
         "login": "登录方式 {{method}}  {{ip}}",
         "proposal": "新增 {{count}} 条待审批提议\n{{details}}",
-        "scheduled_refresh": "{{details}}",
+        "scheduled_refresh": REFRESH_SUMMARY,
         "mcp_invalidated": "{{details}}",
     }.items()
 }
@@ -63,9 +74,15 @@ def interpolate(text, fields):
         if match[1] not in fields:
             raise ValueError("模板使用了未登记的变量")
         return str(fields[match[1]])
-    if "{{" in re.sub(r"\{\{(\w+)\}\}", "", text):
+    if "{{" in re.sub(r"\{\{(\w+(?:\.\w+)?)\}\}", "", text):
         raise ValueError("请检查模板变量格式")
-    return re.sub(r"\{\{(\w+)\}\}", replace, text)
+    return re.sub(r"\{\{(\w+(?:\.\w+)?)\}\}", replace, text)
+
+
+def refresh_text(template, fields):
+    # Omit empty list lines without removing intentional spacing in custom templates.
+    empty = {"{{" + k + "}}" for k in REFRESH_FIELDS if not fields.get(k)}
+    return "\n".join(interpolate(line, fields) for line in template.split("\n") if line.strip() not in empty)
 
 
 def resolved(document):
@@ -75,7 +92,7 @@ def resolved(document):
         event = dict(config)
         event.pop("unmatched", None)
         for key, default in TEMPLATES[kind].items():
-            if not event[key].strip():
+            if not event[key].strip() or (kind == "scheduled_refresh" and key == "body" and event[key] == LEGACY_REFRESH):
                 event[key] = default
         events[kind] = event
     return dict(document, events=events)
@@ -88,9 +105,11 @@ def validate(document):
         raise ValueError("策略字段或取值无效，请检查 " + ".".join(map(str, exc.errors()[0]["loc"]))) from None
     if set(policy.events) != set(TITLES):
         raise ValueError("事件类型不完整")
-    for event in policy.events.values():
+    for kind, event in policy.events.items():
+        fields = dict.fromkeys(VARIABLES + (REFRESH_FIELDS if kind == "scheduled_refresh" else ()), "")
         for source in [event, *event.rules]:
-            interpolate(source.title + source.body, dict.fromkeys(VARIABLES, ""))
+            interpolate(source.title, fields)
+            interpolate(source.body, fields)
         for rule in event.rules:
             rule.value = rule.value.strip()
             if (not rule.value or rule.action not in ("send", "suppress")
@@ -129,5 +148,15 @@ def render(kind, facts, settings, stamp, timezone, url):
         fields["ip"] = ""
     title = settings["title"] or TEMPLATES[kind]["title"]
     template = settings["body"] or TEMPLATES[kind]["body"]
-    return {"title": interpolate(title, fields).strip()[:200], "content": interpolate(template, fields).strip()[:8192],
+    if kind == "scheduled_refresh":
+        fields.update({k: str(facts.get(k, "")) for k in REFRESH_FIELDS})
+        if "success.number" not in facts and template == TEMPLATES[kind]["body"]:
+            template = LEGACY_REFRESH
+        content = refresh_text(template, fields)
+    else:
+        content = interpolate(template, fields)
+    content = content.strip()
+    if len(content) > 8192:
+        content = content[:8180] + "\n…（正文已截断）"
+    return {"title": interpolate(title, fields).strip()[:200], "content": content,
                 "event_type": kind, "severity": fields["severity"], "timestamp": stamp.astimezone(ZoneInfo(timezone)).isoformat()}

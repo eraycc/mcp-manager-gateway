@@ -6,11 +6,11 @@ import smtplib
 import socket
 import ssl
 from email.message import EmailMessage
-from html import escape
 from urllib.parse import urlsplit
 
 import httpx
 
+from ..core.notification_mail import mail_html
 from .outbound import _request_routing, _tls_options, load_config
 from .pinned_proxy import PinnedProxyTransport
 
@@ -88,7 +88,7 @@ def _mail(config, message, address):
     mail["From"], mail["To"] = config["sender"], ", ".join(recipients)
     mail["Subject"] = message["title"].replace("\n", " ").replace("\r", " ")
     mail.set_content(message["content"])
-    mail.add_alternative("<pre>" + escape(message["content"]) + "</pre>", subtype="html")
+    mail.add_alternative(mail_html(message["content"]), subtype="html")
 
     class PinnedSMTP(smtplib.SMTP):
         def _get_socket(self, host, port, timeout):

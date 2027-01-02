@@ -769,7 +769,7 @@ class Catalog:
             raise GatewayError("catalog_unavailable", "Directory version fence is unavailable")
         return version, identity
 
-    async def index_scopes(self, rows, user_id=None):
+    async def index_scopes(self, rows, user_id=None, *, refresh_failures=None):
         """Batch primary authority and credentials; no oversized SQLite IN lists."""
         from sqlalchemy.orm import load_only
 
@@ -801,6 +801,8 @@ class Catalog:
                     health = control.health if control and (control.revision, control.credential_generation) == (
                         scope.revision, scope.credential_generation) else {}
                     self._remember_health(scope, health)
+                    if refresh_failures is not None and health.get("last_refresh_failure_at"):
+                        refresh_failures.add(scope.server_id)
                 result.update(scopes)
         return result
 

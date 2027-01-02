@@ -13,6 +13,30 @@ function bound(object,key,item){
   item.oninput=()=>object[key]=item.type==='number'?Number(item.value):item.value;
   return item;
 }
+function refreshFields(editor, keys){
+  const names={success:'成功',failed:'失败',recovered:'已恢复',disabled:'手动禁用',incomplete:'未完成'};
+  const body=editor.querySelector('textarea');
+  body.rows=10;
+  let target=body;
+  editor.addEventListener('focusin',e=>{
+    if(e.target.matches('input,textarea'))target=e.target;
+  });
+  const list=el('div',{class:'nt-refresh-vars'});
+  for(const key of keys){
+    const [kind,type]=key.split('.');
+    const name=names[kind]?names[kind]+(type==='number'?'数量':'列表'):({duration:'耗时',notes:'作业说明'})[kind];
+    const token='{{'+key+'}}';
+    const insert=button(token,()=>{
+      target.setRangeText(token,target.selectionStart,target.selectionEnd,'end');
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+      target.focus();
+    });
+    insert.setAttribute('aria-label','插入'+name);
+    list.append(actions(hint(name),insert));
+  }
+  return stack(hint('点击变量可插入标题或正文。列表每行一个服务，空列表不占行。'),list);
+}
+
 function template(source,defaults){
   const fallback=defaults?'留空恢复默认内容':'留空沿用事件模板';
   const fields=stack(
@@ -125,11 +149,16 @@ export function rules(ctx) {
         if(key==='mcp_invalidated')switches.append(check('同时通知恢复',value.recovery,v=>value.recovery=v));
         if(key==='login')switches.append(check('包含脱敏 IP',value.include_ip,v=>value.include_ip=v));
         const cooldown=bound(value,'cooldown',input(value.cooldown,{type:'number',min:0,max:86400,required:''}));
+        const editor=template(value,source.templates[key]);
+        const scheduled=key==='scheduled_refresh';
         const tabs=tabPanels([
           ['channels','接收渠道',stack(channelPicker(ctx,value,title+'的通知渠道'))],
-          ['format','消息模板',stack(template(value,source.templates[key]),
-            hint('可用变量 '+source.variables.map(k=>'{{'+k+'}}').join(' ')),
-            grid(label('冷却时间（秒）',cooldown),switches))],
+          ['format','消息模板',stack(editor,
+            grid(label('冷却时间（秒）',cooldown),switches),
+            scheduled?hint('关闭每次通知时，仅本次刷新失败、已恢复、未完成或调度异常时发送。未完成表示任务中断、取消或没有明确结果。'):null,
+            scheduled?refreshFields(editor,source.refresh_fields):null,
+            hint('可用变量 '+(scheduled?['details','count','event','severity','time','url']:source.variables)
+              .map(k=>'{{'+k+'}}').join(' ')))],
           ['rules','发送条件',conditions(ctx,key,value)],
         ],{key:'event_options',label:title+'的配置分类',persist:false});
         pane.body.append(tabs);
@@ -201,7 +230,7 @@ export function rules(ctx) {
           el('details',{},el('summary',{},'查看配置'),el('pre',{},JSON.stringify(item.document,null,2)))));
       }
     }
-    const update=button('保存保留数量',()=>invoke(error,async()=>{
+    const update=button('保存',()=>invoke(error,async()=>{
       const value=limit.valueAsNumber;
       if(!Number.isInteger(value)||value<1||value>100)throw new Error('请填写 1 至 100 的整数');
       if(value<rows.length&&!confirm('这会删除最早的 '+(rows.length-value)+' 条历史策略，继续吗？'))return;
@@ -209,8 +238,14 @@ export function rules(ctx) {
       Object.assign(source,result);
       await refresh();
       toast('保留数量已更新','success');
-    }));
-    pane.body.append(actions(label('最多保留策略数',limit),update),
+    }),'primary');
+    limit.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){
+        event.preventDefault();
+        update.click();
+      }
+    });
+    pane.body.append(el('div',{class:'nt-history-setting'},label('最多保留策略数',limit),update),
       hint('包含当前生效策略。超出数量时自动删除最早的历史策略，载入编辑不会立即生效。'),error,list);
     await invoke(error,refresh);
   };
